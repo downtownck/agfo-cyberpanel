@@ -1,4 +1,8 @@
-## 0.5.1 — Current delta
+## 0.5.2 — Current delta
+
+Empty systemd timer arrays may be absent from show output, even with --all. Verification accepts that documented formatter behavior while preserving all nonempty-calendar, scalar identity and interval checks. Runner observes the worker's status for up to five seconds and surfaces failures seen during that window; later outcomes remain in the private status file. No existing DNS records or timing policy are changed by this compatibility fix.
+
+## 0.5.1 — Retained upgrade behavior
 
 Managed upgrades run asynchronously from a checksummed private staging copy. The worker waits up to 25 minutes for the maintenance and DNS locks, holds those descriptors throughout the transaction, and reads live configuration and menu only after acquisition. Waiting does not stop the timer or DNS service. Queue/wait/install/menu-verification outcomes remain distinct. Manual DNS sync now respects the maintenance gate. These changes address the reported 0.5.0 seven-and-a-half-second lock timeout; the 0.5.0 feature scope is retained.
 

@@ -68,8 +68,12 @@ def verify_schedule(run=None):
 
     if one('LoadState')!='loaded' or one('FragmentPath')!=FRAGMENT or one('Unit')!=SERVICE:
         raise RuntimeError('Unexpected loaded DNS timer or target service')
-    if not values['TimersCalendar'] or any(value.strip() for value in values['TimersCalendar']):
-        raise RuntimeError('DNS timer has an unexpected calendar schedule')
+    # systemctl's special a(sst) printer emits one line per calendar entry.
+    # An empty array emits NO line, even with --all (systemd v255). Absence
+    # here is valid; scalar identity/timing properties remain mandatory.
+    calendars=[value.strip() for value in values['TimersCalendar'] if value.strip()]
+    if calendars:
+        raise RuntimeError('DNS timer has an unexpected calendar schedule: '+ '; '.join(calendars)[:200])
     if one('OnClockChange')!='no' or one('OnTimezoneChange')!='no':
         raise RuntimeError('DNS timer has unexpected clock-change triggers')
     if not _duration_is(one('AccuracyUSec'),10) or not _duration_is(one('RandomizedDelayUSec'),0):

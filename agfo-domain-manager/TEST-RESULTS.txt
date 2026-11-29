@@ -1,31 +1,34 @@
-AGFO Domain Manager 0.5.1 — verification record
+AGFO Domain Manager 0.5.2 — verification record
 Release date: 2026-11-30 (Europe/Istanbul)
 Interpreter: Python 3.12.14
 Command: python3 -m unittest discover -v
-Result: 197 tests run; 195 passed; 2 skipped (root-dependent existing tests).
+Result: 204 tests run; 202 passed; 2 skipped (root-dependent existing tests).
 
 Completed checks:
-- Real separate-process flock contention: automatic continuation after release,
-  no installation/service mutation while waiting, bounded timeout, both locks
-  released after failure, and DNS lock released before restarting the timer.
-- Persistent staging survives deletion of Runner's source; checksums, required
-  launcher, active-job deduplication, launch acknowledgment races, job identity
-  and failed versus installed/menu-pending outcomes tested.
-- Manual DNS sync returns409 during an exclusive maintenance lock and does not
-  call systemctl; the normal202 path and gate release remain verified.
-- 37 Python files parsed using Python3.8 syntax rules.
+- Empty TimersCalendar arrays may be omitted, including with --all. Verified
+  against systemd v255 src/systemctl/systemctl-show.c and the generic fallback
+  in src/shared/bus-print-properties.c; regression fixtures match that output.
+- Complete upgrade succeeds with omitted-calendar output. Actual calendar
+  triggers still cause rollback; real interval, clock and identity checks remain.
+- Runner observes initial private status for a bounded five seconds and reports
+  delayed failure, early completion or actual ongoing phase correctly. Safely
+  attributable early worker validation failures update the status record.
+- Previous real subprocess flock, private staging, checksum, authentication,
+  TXT normalization, no-mail transaction and rollback tests remain passing.
+- 37 Python files parsed using Python 3.8 syntax rules.
 - 5 Bash scripts passed bash -n; 3 embedded scripts passed node --check.
-- All51 members from the retained0.5.0 archive remain present.
+- All 53 members from the retained 0.5.1 archive remain present.
 - git diff --check passed.
 
 Scope:
 File operations, checksums, local HTTPS and subprocess flock contention are real.
-Systemd launch/service operations, database, DNS, SSH and CyberPanel calls are
-simulated in unit tests. No live Netcup deployment, real PowerDNS/MySQL write,
-production menu rendering or production DNS replication was performed here.
-Python3.8 compatibility was syntax checked; runtime tests used Python3.12.14.
-The server-side background job and deferred menu verifier must still execute
-on the target. A queued message is not proof of completed installation.
+Systemd manager/service operations, database, DNS, SSH and CyberPanel calls are
+simulated in unit tests. The timer-format finding was verified in upstream
+source, not against this user's live systemctl output. No live Netcup install,
+real PowerDNS/MySQL write, production menu rendering or DNS replication ran here.
+Python 3.8 compatibility was syntax checked; tests ran on Python 3.12.14.
+A queued or waiting status is not proof of completed installation. The target
+must complete the background upgrade and the separate menu verification.
 
 Full test output:
 
@@ -58,6 +61,8 @@ test_soa_normalization (test_dns_sync.Sync.test_soa_normalization) ... ok
 test_dropin_additional_monotonic_trigger_is_rejected (test_dns_timer.DNSTimer.test_dropin_additional_monotonic_trigger_is_rejected) ... ok
 test_dropin_calendar_or_clock_triggers_are_rejected (test_dns_timer.DNSTimer.test_dropin_calendar_or_clock_triggers_are_rejected) ... ok
 test_effective_15_minute_schedule_in_either_array_format (test_dns_timer.DNSTimer.test_effective_15_minute_schedule_in_either_array_format) ... ok
+test_empty_calendar_array_can_be_omitted_or_explicitly_blank (test_dns_timer.DNSTimer.test_empty_calendar_array_can_be_omitted_or_explicitly_blank) ... ok
+test_empty_calendar_line_cannot_hide_real_or_invalid_entry (test_dns_timer.DNSTimer.test_empty_calendar_line_cannot_hide_real_or_invalid_entry) ... ok
 test_loaded_sixty_second_override_is_rejected (test_dns_timer.DNSTimer.test_loaded_sixty_second_override_is_rejected) ... ok
 test_missing_or_duplicate_properties_do_not_pass (test_dns_timer.DNSTimer.test_missing_or_duplicate_properties_do_not_pass) ... ok
 test_render_is_one_boot_and_one_repeating_15_minute_timer (test_dns_timer.DNSTimer.test_render_is_one_boot_and_one_repeating_15_minute_timer) ... ok
@@ -196,6 +201,7 @@ test_full_payload_copied_credentials_preserved_and_reload_pending (test_upgrade.
 test_inactive_timer_stays_inactive (test_upgrade.ManagedUpgrade.test_inactive_timer_stays_inactive) ... ok
 test_new_directory_modes_survive_private_umask (test_upgrade.ManagedUpgrade.test_new_directory_modes_survive_private_umask) ... ok
 test_progress_exception_releases_both_acquired_locks (test_upgrade.ManagedUpgrade.test_progress_exception_releases_both_acquired_locks) ... ok
+test_real_calendar_trigger_still_rolls_back_upgrade (test_upgrade.ManagedUpgrade.test_real_calendar_trigger_still_rolls_back_upgrade) ... ok
 test_rollback_conflict_does_not_leave_panel_stopped (test_upgrade.ManagedUpgrade.test_rollback_conflict_does_not_leave_panel_stopped) ... ok
 test_root_and_file_guards_remain_enforced (test_upgrade.ManagedUpgrade.test_root_and_file_guards_remain_enforced) ... ok
 test_stale_menu_plan_cannot_overwrite_admin_change (test_upgrade.ManagedUpgrade.test_stale_menu_plan_cannot_overwrite_admin_change) ... ok
@@ -210,16 +216,20 @@ test_rebuilt_archive_is_exact_and_preserves_other_tool_index (test_upgrade.Packa
 test_same_version_different_bytes_cannot_replace_archive (test_upgrade.PackageArchive.test_same_version_different_bytes_cannot_replace_archive) ... ok
 test_source_change_after_validation_is_not_archived (test_upgrade.PackageArchive.test_source_change_after_validation_is_not_archived) ... ok
 test_active_different_version_is_rejected_without_creating_job (test_upgrade_queue.DurableUpgradeQueue.test_active_different_version_is_rejected_without_creating_job) ... ok
+test_completion_during_observation_reports_menu_pending (test_upgrade_queue.DurableUpgradeQueue.test_completion_during_observation_reports_menu_pending) ... ok
 test_detected_worker_failure_is_not_returned_as_queued_success (test_upgrade_queue.DurableUpgradeQueue.test_detected_worker_failure_is_not_returned_as_queued_success) ... ok
 test_failed_launch_keeps_candidate_and_never_reports_installed (test_upgrade_queue.DurableUpgradeQueue.test_failed_launch_keeps_candidate_and_never_reports_installed) ... ok
+test_failure_after_launch_is_observed_and_reported_without_full_wait (test_upgrade_queue.DurableUpgradeQueue.test_failure_after_launch_is_observed_and_reported_without_full_wait) ... ok
 test_lost_launch_acknowledgment_does_not_overwrite_worker_progress (test_upgrade_queue.DurableUpgradeQueue.test_lost_launch_acknowledgment_does_not_overwrite_worker_progress) ... ok
 test_manifest_must_list_background_launcher (test_upgrade_queue.DurableUpgradeQueue.test_manifest_must_list_background_launcher) ... ok
+test_observation_reports_actual_waiting_phase_and_returns_within_five_seconds (test_upgrade_queue.DurableUpgradeQueue.test_observation_reports_actual_waiting_phase_and_returns_within_five_seconds) ... ok
 test_payload_checksum_is_rechecked_after_copy (test_upgrade_queue.DurableUpgradeQueue.test_payload_checksum_is_rechecked_after_copy) ... ok
 test_run_failure_is_reported_and_staged_evidence_is_retained (test_upgrade_queue.DurableUpgradeQueue.test_run_failure_is_reported_and_staged_evidence_is_retained) ... ok
 test_run_pins_manifest_bytes_in_addition_to_payload_checksums (test_upgrade_queue.DurableUpgradeQueue.test_run_pins_manifest_bytes_in_addition_to_payload_checksums) ... ok
 test_run_rejects_payload_tampering_before_upgrade (test_upgrade_queue.DurableUpgradeQueue.test_run_rejects_payload_tampering_before_upgrade) ... ok
 test_run_rejects_wrong_job_path_and_execution_directory (test_upgrade_queue.DurableUpgradeQueue.test_run_rejects_wrong_job_path_and_execution_directory) ... ok
 test_run_uses_staged_source_and_reports_progress_before_menu_pending (test_upgrade_queue.DurableUpgradeQueue.test_run_uses_staged_source_and_reports_progress_before_menu_pending) ... ok
+test_safe_job_records_candidate_permission_failure_before_payload_validation (test_upgrade_queue.DurableUpgradeQueue.test_safe_job_records_candidate_permission_failure_before_payload_validation) ... ok
 test_same_version_active_job_is_not_duplicated (test_upgrade_queue.DurableUpgradeQueue.test_same_version_active_job_is_not_duplicated) ... ok
 test_submit_copies_only_verified_payload_outside_runner_and_keeps_private_state (test_upgrade_queue.DurableUpgradeQueue.test_submit_copies_only_verified_payload_outside_runner_and_keeps_private_state) ... ok
 test_block_unknown (test_web_executor.WebTests.test_block_unknown) ... ok
@@ -230,6 +240,6 @@ test_forward_wrong_status (test_web_executor.WebTests.test_forward_wrong_status)
 test_static (test_web_executor.WebTests.test_static) ... ok
 
 ----------------------------------------------------------------------
-Ran 197 tests in 6.995s
+Ran 204 tests in 6.853s
 
 OK (skipped=2)

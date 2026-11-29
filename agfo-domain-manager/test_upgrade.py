@@ -19,15 +19,15 @@ import upgrade_dashboard as upgrade
 
 
 def release_source(folder):
-    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.5.1\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
-           'VERSION':b'0.5.1\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
+    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.5.2\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
+           'VERSION':b'0.5.2\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
            'new_module.py':b'# new helper\n','examples/new.csv':b'domain,mode\nexample.test,park\n'}
     rows=[]
     for name,data in files.items():
         path=folder/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         rows.append({'path':name,'mode':0o755 if name.endswith('.sh') else 0o644,
                      'sha256':hashlib.sha256(data).hexdigest()})
-    manifest={'slug':'agfo-domain-manager','version':'0.5.1','date':'2026-11-30','files':rows}
+    manifest={'slug':'agfo-domain-manager','version':'0.5.2','date':'2026-11-30','files':rows}
     (folder/'release.json').write_text(json.dumps(manifest,indent=2))
     return files,manifest
 
@@ -72,7 +72,7 @@ class PackageArchive(unittest.TestCase):
         (target/'index.json').write_text(json.dumps({'tools':{'other':unrelated}}))
         kept=archive.retain(self.source,target)
         self.assertEqual(kept['sha256'],metadata['sha256'])
-        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.5.1.zip').read_bytes(),first.read_bytes())
+        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.5.2.zip').read_bytes(),first.read_bytes())
         self.assertEqual(json.loads((target/'index.json').read_text())['tools']['other'],unrelated)
 
     def test_same_version_different_bytes_cannot_replace_archive(self):
@@ -160,7 +160,7 @@ class ManagedUpgrade(unittest.TestCase):
         if args[:2]==('systemctl','show'):
             return '\n'.join(['LoadState=loaded','FragmentPath='+str(self.timer),'Unit='+upgrade.DNS,
                 'TimersMonotonic={ OnBootUSec=15min ; next_elapse=0 } { OnUnitInactiveUSec=15min ; next_elapse=1h }',
-                'TimersCalendar=','OnClockChange=no','OnTimezoneChange=no','AccuracyUSec=10s','RandomizedDelayUSec=0'])
+                'OnClockChange=no','OnTimezoneChange=no','AccuracyUSec=10s','RandomizedDelayUSec=0'])
         if args[:2]==('systemctl','daemon-reload'):self.reloads.append(self.timer.read_bytes())
         if args[:2] in (('systemctl','stop'),('systemctl','start')):
             if args[-1]==upgrade.UNIT:self.panel_active=args[1]=='start'
@@ -228,7 +228,7 @@ class ManagedUpgrade(unittest.TestCase):
                 release();worker.join(7)
         self.assertFalse(worker.is_alive());self.assertEqual(errors,[])
         self.assertEqual(states,['waiting-dns','preflight','installing'])
-        self.assertEqual((self.app/'VERSION').read_text(),'0.5.1\n')
+        self.assertEqual((self.app/'VERSION').read_text(),'0.5.2\n')
         self.assertFalse(any(event[:2]==('systemctl','stop') and event[-1]==upgrade.DNS for event in self.events))
         self.assert_locks_free()
 
@@ -269,7 +269,7 @@ class ManagedUpgrade(unittest.TestCase):
         self.assertEqual(waits[0][0],waits[1][0]);self.assert_locks_free()
 
     def test_supported_versions_include_050_and_retry_of_051(self):
-        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1'):
+        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.2'):
             with self.subTest(version=version):
                 self.manifest.write_text(json.dumps(dict(self.old_manifest,version=version)))
                 (self.app/'VERSION').write_text(version+'\n')
@@ -281,6 +281,18 @@ class ManagedUpgrade(unittest.TestCase):
         self.timer_active=False;self.execute()
         self.assertFalse(self.timer_active)
         self.assertFalse(any(e[-1]==upgrade.TIMER and e[:2] in (('systemctl','start'),('systemctl','enable')) for e in self.events))
+
+    def test_real_calendar_trigger_still_rolls_back_upgrade(self):
+        command=self.command
+        def with_calendar(*args,**kwargs):
+            result=command(*args,**kwargs)
+            if args[:2]==('systemctl','show') and 'TimersMonotonic=' in result:
+                return result+'\nTimersCalendar={ OnCalendar=*-*-* *:*:00 ; next_elapse=0 }'
+            return result
+        with patch.object(upgrade,'run',side_effect=with_calendar),self.assertRaisesRegex(RuntimeError,'calendar schedule'):
+            self.execute()
+        self.assert_restored();self.assertTrue(self.timer_active)
+        self.assertEqual(self.timer.read_bytes(),self.old_timer)
 
     def test_timer_restoration_releases_dns_but_keeps_dashboard_gate(self):
         retain=self.keep.side_effect

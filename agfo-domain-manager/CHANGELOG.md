@@ -1,3 +1,9 @@
+## 0.5.2 — 2026-11-30
+
+- Fix false calendar-schedule rejection: systemctl's timer-array printer omits an empty TimersCalendar array even with --all. Accept absence or explicitly empty output while retaining real calendar, clock-change, wrong interval and identity checks.
+- Exercise the complete upgrade against omitted-calendar output; verify that an actual calendar trigger still causes a guarded rollback.
+- Observe background progress for up to five seconds in Runner, surface an observed failure directly, and print the actual ongoing phase with a status command. Record safely attributable early worker validation failures.
+
 ## 0.5.1 — 2026-11-30
 
 - Fix the reported upgrade failure when a normal DNS reconciliation holds `dns.lock` for more than 7.5 seconds. Queue managed upgrades from a complete, verified private copy outside Runner's temporary directory.

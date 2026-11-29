@@ -8,11 +8,13 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 import package_archive
@@ -21,6 +23,7 @@ import upgrade_dashboard
 STATE = Path('/var/lib/agfo/domain-manager')
 ROOT_UID = 0
 WAIT_SECONDS = 25 * 60
+OBSERVE_SECONDS = 5.0
 BUSY_STATES = {'active', 'activating', 'reloading', 'deactivating'}
 UNIT_RE = re.compile(r'agfo-domain-manager-upgrade-[0-9a-f]{12}\.service')
 REQUIRED = {'upgrade_queue.py', 'upgrade_dashboard.py', 'package_archive.py',
@@ -118,6 +121,35 @@ def _service_state(unit):
     return fields['ActiveState']
 
 
+def _status_help(path):
+    print('Read current status as root: /usr/bin/python3 -m json.tool ' + shlex.quote(str(path)), flush=True)
+
+
+def _phase(value):
+    print('Current phase: ' + str(value.get('state', 'unknown')) + ' — ' +
+          str(value.get('message', 'See the status file.'))[:300], flush=True)
+
+
+def _observe(job):
+    """Observe initial status briefly; the durable worker keeps its own deadline."""
+    deadline = time.monotonic() + OBSERVE_SECONDS
+    previous = None
+    while True:
+        latest = _read(STATE / 'upgrade-status.json')
+        if latest.get('job_id') != job['job_id']:
+            raise RuntimeError('Upgrade status identity changed during submission')
+        phase = (latest.get('state'), latest.get('message'))
+        if phase != previous:
+            _phase(latest)
+            previous = phase
+        if latest.get('state') in ('failed', 'installed-menu-pending'):
+            return latest
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return latest
+        time.sleep(min(0.25, remaining))
+
+
 def submit(source):
     if os.geteuid() != ROOT_UID:
         raise RuntimeError('Root required')
@@ -134,7 +166,8 @@ def submit(source):
             if previous.get('version') != release['version']:
                 raise RuntimeError('A different upgrade version is already running')
             print('Upgrade already queued or running; no duplicate job created.', flush=True)
-            print('Status: ' + str(current), flush=True)
+            _phase(previous)
+            _status_help(current)
             return dict(previous, already_queued=True)
         job_id = secrets.token_hex(6)
         directory = STATE / ('revision-upgrade-' + job_id)
@@ -177,19 +210,17 @@ def submit(source):
                     'Service launch could not be confirmed; inspect the recorded unit before retrying.',
                     expected_state='queued', error_type=type(exc).__name__)
             raise RuntimeError('Background upgrade launch could not be confirmed')
-        latest = _read(current)
-        if latest.get('job_id') != job_id:
-            raise RuntimeError('Upgrade status identity changed during submission')
+        _status_help(current)
+        print('Service: ' + job['unit'], flush=True)
+        print('Observing initial progress for up to 5 seconds; the background worker continues independently.', flush=True)
+        latest = _observe(job)
         if latest.get('state') == 'failed':
             raise RuntimeError('Background upgrade failed: ' + str(latest.get('message', 'see status file'))[:200])
         if latest.get('state') == 'installed-menu-pending':
             print('AGFO Domain Manager ' + job['version'] + ' installed; menu reload pending.', flush=True)
         else:
-            print('AGFO Domain Manager ' + job['version'] + ' queued; NOT installed yet.', flush=True)
-            print('The worker waits up to 25 minutes for running operations, then upgrades automatically.', flush=True)
-            print('No active DNS operation is stopped. Runner may now close safely.', flush=True)
-        print('Status: ' + str(current), flush=True)
-        print('Service: ' + job['unit'], flush=True)
+            print('AGFO Domain Manager ' + job['version'] + ' is ' + str(latest.get('state')) + '; NOT installed yet.', flush=True)
+            print('The background job continues after Runner closes; use the status command above to check its outcome.', flush=True)
         return dict(latest, already_queued=False)
 
 
@@ -206,12 +237,15 @@ def run_job(job_path):
     expected = STATE / ('revision-upgrade-' + job_id)
     candidate = expected / 'payload'
     if (job_path != expected / 'job.json' or job.get('directory') != str(expected)
-            or job.get('unit') != 'agfo-domain-manager-upgrade-' + job_id + '.service'
-            or Path(__file__).resolve().parent != candidate
-            or job.get('version') != upgrade_dashboard.VERSION):
+            or job.get('unit') != 'agfo-domain-manager-upgrade-' + job_id + '.service'):
         raise ValueError('Upgrade job must execute from its verified staged payload')
-    _directory(candidate)
     try:
+        # Once the canonical job identity is safe, report early validation
+        # failures too; otherwise Runner would keep showing a queued job.
+        if (Path(__file__).resolve().parent != candidate
+                or job.get('version') != upgrade_dashboard.VERSION):
+            raise ValueError('Upgrade job must execute from its verified staged payload')
+        _directory(candidate)
         release, _ = package_archive.payload(candidate)
         if (release['version'] != job['version'] or
                 hashlib.sha256((candidate / 'release.json').read_bytes()).hexdigest() != job['manifest_sha256']):
