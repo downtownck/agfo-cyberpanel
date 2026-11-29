@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
-APP_VERSION=0.5.0
+APP_VERSION=0.5.1
 APP=/opt/agfo-domain-manager
 STATE=/var/lib/agfo/domain-manager
 MANIFEST=/var/lib/agfo/installed/agfo-domain-manager.json
@@ -11,13 +11,13 @@ UNIT=agfo-domain-manager-dns
 SRC=$(cd -- "$(dirname -- "$0")" && pwd)
 [ "$(id -u)" = 0 ] || { echo 'Root required'; exit 1; }
 PYTHONPATH="$SRC" python3 -c 'import package_archive; from pathlib import Path; package_archive.payload(Path(package_archive.__file__).parent)'
-# A managed 0.4.x installation uses a guarded in-place update; authentication and DNS data are preserved; the owned menu and timer are upgraded.
+# Managed upgrades run from a verified durable copy, outside Runner's HTTP request.
 if [ -f "$MANIFEST" ] && [ -f "$STATE/panel-config.json" ] && python3 - "$MANIFEST" <<'PYUP'
 import json,sys
-m=json.load(open(sys.argv[1]));sys.exit(0 if m.get('slug')=='agfo-domain-manager' and m.get('version') in ('0.4.0','0.4.1','0.4.2','0.5.0') else 1)
+m=json.load(open(sys.argv[1]));sys.exit(0 if m.get('slug')=='agfo-domain-manager' and m.get('version') in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1') else 1)
 PYUP
 then
- exec python3 "$SRC/upgrade_dashboard.py"
+ exec python3 "$SRC/upgrade_queue.py" submit
 fi
 for P in python3 mysql pdnsutil pdns_control dig tailscale systemctl ssh; do command -v "$P" >/dev/null || { echo "Missing: $P"; exit 1; }; done
 systemctl is-active --quiet pdns || { echo 'PowerDNS is not active'; exit 1; }

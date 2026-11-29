@@ -1,9 +1,14 @@
 import contextlib
+import fcntl
 import hashlib
 import io
 import json
 import os
+import select
+import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 import zipfile
 from pathlib import Path
@@ -14,17 +19,36 @@ import upgrade_dashboard as upgrade
 
 
 def release_source(folder):
-    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.5.0\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
-           'VERSION':b'0.5.0\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
+    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.5.1\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
+           'VERSION':b'0.5.1\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
            'new_module.py':b'# new helper\n','examples/new.csv':b'domain,mode\nexample.test,park\n'}
     rows=[]
     for name,data in files.items():
         path=folder/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         rows.append({'path':name,'mode':0o755 if name.endswith('.sh') else 0o644,
                      'sha256':hashlib.sha256(data).hexdigest()})
-    manifest={'slug':'agfo-domain-manager','version':'0.5.0','date':'2026-11-30','files':rows}
+    manifest={'slug':'agfo-domain-manager','version':'0.5.1','date':'2026-11-30','files':rows}
     (folder/'release.json').write_text(json.dumps(manifest,indent=2))
     return files,manifest
+
+
+@contextlib.contextmanager
+def held_lock(path):
+    """A real, independent process holds this descriptor until stdin releases it."""
+    child=subprocess.Popen([sys.executable,'-u','-c',
+        'import fcntl,os,sys; fd=os.open(sys.argv[1],os.O_CREAT|os.O_RDWR,0o600); '
+        'fcntl.flock(fd,fcntl.LOCK_EX); print("locked",flush=True); sys.stdin.readline()',str(path)],
+        stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+    def release():
+        if child.poll() is None:child.communicate('release\n',timeout=5)
+    try:
+        if not select.select([child.stdout],[],[],5)[0] or child.stdout.readline().strip()!='locked':
+            raise AssertionError('Independent lock holder did not become ready')
+        yield release
+    finally:
+        try:release()
+        except subprocess.TimeoutExpired:child.kill();child.communicate()
+        for stream in (child.stdin,child.stdout,child.stderr):stream.close()
 
 
 class PackageArchive(unittest.TestCase):
@@ -48,7 +72,7 @@ class PackageArchive(unittest.TestCase):
         (target/'index.json').write_text(json.dumps({'tools':{'other':unrelated}}))
         kept=archive.retain(self.source,target)
         self.assertEqual(kept['sha256'],metadata['sha256'])
-        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.5.0.zip').read_bytes(),first.read_bytes())
+        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.5.1.zip').read_bytes(),first.read_bytes())
         self.assertEqual(json.loads((target/'index.json').read_text())['tools']['other'],unrelated)
 
     def test_same_version_different_bytes_cannot_replace_archive(self):
@@ -143,8 +167,19 @@ class ManagedUpgrade(unittest.TestCase):
             if args[-1]==upgrade.TIMER:self.timer_active=args[1]=='start'
         return ''
 
-    def execute(self):
-        with contextlib.redirect_stdout(io.StringIO()):upgrade.main()
+    def execute(self,**kwargs):
+        with contextlib.redirect_stdout(io.StringIO()):upgrade.main(**kwargs)
+
+    def assert_locks_free(self):
+        for name in ('dashboard-upgrade.lock','dns.lock'):
+            with open(self.state/name,'a') as handle:
+                fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+
+    def assert_not_started(self):
+        self.assertEqual(self.events,[])
+        self.assert_restored()
+        self.assertTrue(self.timer_active)
+        self.assertEqual(list(self.state.glob('revision-*')),[])
 
     def assert_restored(self):
         for name,data in self.old_files.items():self.assertEqual((self.app/name).read_bytes(),data)
@@ -170,11 +205,104 @@ class ManagedUpgrade(unittest.TestCase):
         self.assert_restored();self.assertTrue(self.timer_active)
         self.assertEqual(self.template.read_bytes(),b'old menu');self.assertFalse(self.tag.exists())
         self.assertFalse(self.registry.parent.exists());self.assertEqual(self.reloads[-1],self.old_timer)
+        self.assert_locks_free()
+
+    def test_active_dns_process_finishes_then_upgrade_runs_without_interruption(self):
+        waiting=threading.Event();states=[];errors=[]
+        def progress(state,message):
+            states.append(state)
+            if state=='waiting-dns':waiting.set()
+        def apply():
+            try:self.execute(progress=progress,wait_seconds=5)
+            except BaseException as exc:errors.append(exc)
+        with held_lock(self.state/'dns.lock') as release:
+            worker=threading.Thread(target=apply)
+            worker.start()
+            try:
+                self.assertTrue(waiting.wait(3),'Updater did not wait for the live DNS operation')
+                self.assert_not_started()
+                with open(self.state/'dashboard-upgrade.lock','a') as handle:
+                    with self.assertRaises(BlockingIOError):fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                release()
+            finally:
+                release();worker.join(7)
+        self.assertFalse(worker.is_alive());self.assertEqual(errors,[])
+        self.assertEqual(states,['waiting-dns','preflight','installing'])
+        self.assertEqual((self.app/'VERSION').read_text(),'0.5.1\n')
+        self.assertFalse(any(event[:2]==('systemctl','stop') and event[-1]==upgrade.DNS for event in self.events))
+        self.assert_locks_free()
+
+    def test_dns_wait_timeout_does_not_read_preflight_or_change_timer(self):
+        with held_lock(self.state/'dns.lock'),patch.object(upgrade,'_upgrade_locked') as preflight:
+            with self.assertRaisesRegex(RuntimeError,'Timed out waiting for DNS operation'):
+                self.execute(wait_seconds=.03)
+            preflight.assert_not_called()
+            self.assert_not_started()
+            with open(self.state/'dashboard-upgrade.lock','a') as handle:
+                fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        self.assert_locks_free()
+
+    def test_web_wait_timeout_does_not_open_dns_lock_or_read_preflight(self):
+        with held_lock(self.state/'dashboard-upgrade.lock'),patch.object(upgrade,'_upgrade_locked') as preflight:
+            with self.assertRaisesRegex(RuntimeError,'Timed out waiting for panel jobs'):
+                self.execute(wait_seconds=.03)
+            preflight.assert_not_called()
+            self.assertFalse((self.state/'dns.lock').exists())
+            self.assert_not_started()
+        self.assert_locks_free()
+
+    def test_progress_exception_releases_both_acquired_locks(self):
+        def fail(state,message):raise RuntimeError('Progress destination unavailable')
+        with self.assertRaisesRegex(RuntimeError,'Progress destination unavailable'):
+            self.execute(progress=fail)
+        self.assert_not_started();self.assert_locks_free()
+
+    def test_both_locks_share_one_monotonic_deadline(self):
+        waits=[]
+        def acquire(handle,deadline,state,progress):
+            waits.append((deadline,state))
+            fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        with patch.object(upgrade,'_wait_lock',side_effect=acquire),patch.object(upgrade,'_upgrade_locked') as apply:
+            self.execute(wait_seconds=11)
+            apply.assert_called_once()
+        self.assertEqual([state for deadline,state in waits],['waiting-web','waiting-dns'])
+        self.assertEqual(waits[0][0],waits[1][0]);self.assert_locks_free()
+
+    def test_supported_versions_include_050_and_retry_of_051(self):
+        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1'):
+            with self.subTest(version=version):
+                self.manifest.write_text(json.dumps(dict(self.old_manifest,version=version)))
+                (self.app/'VERSION').write_text(version+'\n')
+                with patch.object(upgrade.menu_integration,'prepare_live',side_effect=RuntimeError('reached menu preflight')):
+                    with self.assertRaisesRegex(RuntimeError,'reached menu preflight'):self.execute()
+                self.assert_locks_free()
 
     def test_inactive_timer_stays_inactive(self):
         self.timer_active=False;self.execute()
         self.assertFalse(self.timer_active)
         self.assertFalse(any(e[-1]==upgrade.TIMER and e[:2] in (('systemctl','start'),('systemctl','enable')) for e in self.events))
+
+    def test_timer_restoration_releases_dns_but_keeps_dashboard_gate(self):
+        retain=self.keep.side_effect
+        checked=[]
+        def command(*args,**kwargs):
+            if args==('systemctl','start',upgrade.TIMER):
+                with open(self.state/'dns.lock','a') as handle:
+                    fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                with open(self.state/'dashboard-upgrade.lock','a') as handle:
+                    with self.assertRaises(BlockingIOError):fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                checked.append(True)
+            return self.command(*args,**kwargs)
+        with patch.object(upgrade,'run',side_effect=command):
+            for outcome in ('rollback','success'):
+                with self.subTest(outcome=outcome):
+                    self.keep.side_effect=ValueError('archive unavailable') if outcome=='rollback' else retain
+                    if outcome=='rollback':
+                        with self.assertRaisesRegex(ValueError,'archive unavailable'):self.execute()
+                        self.assert_restored()
+                    else:self.execute()
+                    self.assertTrue(self.timer_active);self.assert_locks_free()
+        self.assertEqual(len(checked),2)
 
     def test_unchanged_menu_and_tag_have_reload_receipt(self):
         self.tag.write_text('existing tag')

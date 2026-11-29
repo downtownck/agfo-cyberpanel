@@ -78,6 +78,6 @@ PY
 # Queue only after all immediate writes and manifest updates have succeeded.
 python3 "$APP/panel_setup.py" queue-menu
 SUCCESS=1
-printf '\nAGFO DOMAIN MANAGER 0.5.0\nPanel: %s\n' "$PUBLIC"
+printf '\nAGFO DOMAIN MANAGER 0.5.1\nPanel: %s\n' "$PUBLIC"
 echo 'Existing password is retained. Private recovery file: /var/lib/agfo/domain-manager/panel-initial-password (never included in Runner output).'
 echo 'HTTPS panel self-check passed. Menu reload is pending; its verified/rolled-back result will be in the panel access status.'

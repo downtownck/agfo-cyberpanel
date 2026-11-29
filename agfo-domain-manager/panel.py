@@ -19,6 +19,20 @@ def password_hash(pw,salt): return hashlib.pbkdf2_hmac('sha256',pw.encode(),byte
 
 def atomic(p,obj): dns_sync.write_json(p,obj)
 
+class UpgradeBusy(ValueError):
+    pass
+
+def maintenance_gate():
+    """Hold a shared gate against an upgrade waiting for or holding DNS access."""
+    fd=os.open(str(ROOT/'dashboard-upgrade.lock'),os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+    gate=os.fdopen(fd,'a')
+    try:fcntl.flock(gate,fcntl.LOCK_SH|fcntl.LOCK_NB)
+    except BlockingIOError:
+        gate.close();raise UpgradeBusy('An upgrade is waiting or running; retry when it completes')
+    except Exception:
+        gate.close();raise
+    return gate
+
 class Server(ThreadingHTTPServer):
     daemon_threads=True
     def __init__(self,addr,handler,cfg,shared=None):
@@ -29,10 +43,7 @@ class Server(ThreadingHTTPServer):
             for name in ('sessions','attempts','guard','busy','work','job'):
                 setattr(self,name,getattr(shared,name))
     def submit(self,name,fn):
-        fd=os.open(str(ROOT/'dashboard-upgrade.lock'),os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
-        upgrade_lock=os.fdopen(fd,'a')
-        try:fcntl.flock(upgrade_lock,fcntl.LOCK_SH|fcntl.LOCK_NB)
-        except BlockingIOError:upgrade_lock.close();raise ValueError('An upgrade is running; retry shortly')
+        upgrade_lock=maintenance_gate()
         if not self.busy.acquire(False):upgrade_lock.close();raise ValueError('Another job is running')
         try: atomic(self.job,{'name':name,'state':'running','at':time.time()})
         except Exception: self.busy.release();upgrade_lock.close();raise
@@ -171,7 +182,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.submit('Web operations',execute);return self.send(202,{'accepted':True})
             if path=='/dns/sync':
                 if data.get('confirm')!='SYNC':raise ValueError('Explicit approval required')
-                subprocess.run(['systemctl','start','--no-block','agfo-domain-manager-dns.service'],check=True,timeout=5);return self.send(202,{'accepted':True})
+                with maintenance_gate():
+                    subprocess.run(['systemctl','start','--no-block','agfo-domain-manager-dns.service'],check=True,timeout=5)
+                return self.send(202,{'accepted':True})
             if path=='/transfer/plan':return self.send(200,[{k:v for k,v in r.items() if k!='token'} for r in parse_csv(data['csv'])])
             if path=='/transfer/export':
                 if data.get('confirm')!='EXPORT':raise ValueError('Explicit approval required')
@@ -185,6 +198,7 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get('confirm')!='RESTORE-NEW-SITES-ALLOW-LOCAL-DNS':raise ValueError('Explicit approval required')
                 names=domains(data['domains']);self.server.submit('Restore new Netcup sites',lambda:ops.restore_local(self.server.work,names));return self.send(202,{'accepted':True})
             return self.send(404,{'error':'Not found'})
+        except UpgradeBusy as e:return self.send(409,{'error':str(e)})
         except (ValueError,KeyError,TypeError) as e:return self.send(400,{'error':str(e)[:250] if isinstance(e,ValueError) else type(e).__name__})
         except dns_sync.Blocked as e:return self.send(409,{'error':str(e)[:300]})
         except Exception as e:return self.send(500,{'error':type(e).__name__})

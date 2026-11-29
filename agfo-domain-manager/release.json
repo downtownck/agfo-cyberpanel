@@ -1,32 +1,32 @@
 {
   "slug": "agfo-domain-manager",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "date": "2026-11-30",
   "files": [
     {
       "path": "CHANGELOG.md",
       "mode": 420,
-      "sha256": "e1d1364a6ec96c7226b31d26885a027f758776291ea9d542b673ce359a1e9593"
+      "sha256": "480a0e6adb4e0933c363837d3f8b6cf95ba3bdf54b3b9ddac2d10480800ad637"
     },
     {
       "path": "README.md",
       "mode": 420,
-      "sha256": "462765e79582695703f1af4b9353a55a3b79c4b156425ed0bf4e7105e8cc1779"
+      "sha256": "e36f3efc19bc246d2db7ab980ec0f1951a299f0a336659739a6638b0c9a84ec2"
     },
     {
       "path": "SPEC-DELTA.md",
       "mode": 420,
-      "sha256": "12de893d01eeebb36899d23efe791a41fc38a69e2e315cf6487d5b335a831671"
+      "sha256": "fae22d5b1ca54cf9f453e57d17131c52e5f54915b739ce0b1fe976fccb88b629"
     },
     {
       "path": "TEST-RESULTS.txt",
       "mode": 420,
-      "sha256": "f2c3453dc5f91d3adb5a60a13fa325bd8bac2c063790a6629d7eff836a8e1380"
+      "sha256": "cc4ca842343ba7a8279d8b6d735aae14e622c4e265354ec9f000692fd9f93a14"
     },
     {
       "path": "VERSION",
       "mode": 420,
-      "sha256": "a0ad50640139a524f86591157145bf1d4674ea9c065bfea21558f0f7b04430c8"
+      "sha256": "aba951626c8690ce493cbc8f018205bb468003f61fbf00fd3d3c71cebabc0177"
     },
     {
       "path": "bulk.py",
@@ -56,7 +56,7 @@
     {
       "path": "domain_manager.py",
       "mode": 420,
-      "sha256": "a7dfb571b42a489790e561bc115e8ed1ba6741593c787f6b2ea1db0a5d5f9114"
+      "sha256": "c9159e577692764f2b7a8e6f4caac69b15d54a20f432b8a5056476f1021cf143"
     },
     {
       "path": "examples/bulk-domains.csv",
@@ -71,12 +71,12 @@
     {
       "path": "install-panel.sh",
       "mode": 493,
-      "sha256": "0cec2246a4c597c9f3b13bcd915cb007c8d961c52b931803ca8f45d0a6898b0d"
+      "sha256": "980eb3fcb872ff387fc46f8722bab7b2ef3d87e4f3b5ff36427081a0a5c222ab"
     },
     {
       "path": "install.sh",
       "mode": 493,
-      "sha256": "9fbd7e825a5d485701c9afdf764c1cd9dc0ca216382765a9bb1b04d469319d14"
+      "sha256": "b54540d8f0308ff2780ebec3748efc8a7d644a825dbb8cb47425f6db4355b280"
     },
     {
       "path": "login.html",
@@ -106,12 +106,12 @@
     {
       "path": "panel.html",
       "mode": 420,
-      "sha256": "2a9b170c406493479278f00e380a39bb6ef304269a4e16cb61c942884cc904c3"
+      "sha256": "3f6943d582998ad4a5bf35e99ae2b6f2a0fd845913be3242cdf1d10df4909161"
     },
     {
       "path": "panel.py",
       "mode": 420,
-      "sha256": "fa798e9593635a1a9cf6d6db24f56b34a5b04f4f0046175f51d3cd972608a2ea"
+      "sha256": "3960cd1fba47665ab5dad692abec83c82eb87d9c50a18e1771c7179bb4deaf84"
     },
     {
       "path": "panel_ops.py",
@@ -181,7 +181,7 @@
     {
       "path": "test_panel_actions.py",
       "mode": 420,
-      "sha256": "9ef40b5f23be16586026c2669378c210e6d3028cc92e2d2b5beb50f00cd26650"
+      "sha256": "1082baf1ee500496cea570044814697dc9a2a83d5b507240e0f49ff1fcdcf72b"
     },
     {
       "path": "test_revision.py",
@@ -211,7 +211,12 @@
     {
       "path": "test_upgrade.py",
       "mode": 420,
-      "sha256": "1ede0ebf397ec637397a5fc6536c6d971bcc7dde5e301dd6ddc84dbd4f506edc"
+      "sha256": "214313c2578a980057607ed768034cb3ea7c42273a51e317d171ea8b1b53c4af"
+    },
+    {
+      "path": "test_upgrade_queue.py",
+      "mode": 420,
+      "sha256": "0b41a7df91dd8f6eb5729c9f1d3483d49ad968781950d0ccda4a818488a81bb6"
     },
     {
       "path": "test_web_executor.py",
@@ -236,7 +241,7 @@
     {
       "path": "ui.html",
       "mode": 420,
-      "sha256": "0aaa5df1940fb820baae0301c5f520a9198ac62f024612bd1156ee6ee71620c5"
+      "sha256": "e6197b090c855abfec493fb812da34e5ec2c744a59bf31d5b9378006c6b933b7"
     },
     {
       "path": "uninstall.sh",
@@ -246,7 +251,12 @@
     {
       "path": "upgrade_dashboard.py",
       "mode": 420,
-      "sha256": "8a5df685fe23a65b4c163ec36ea33552d240969620f5939b93efe53dbeccb912"
+      "sha256": "c555b47b8a5bbb06bc2851ad211cbbce94d9c72bbfb3994f82097cd47381c13b"
+    },
+    {
+      "path": "upgrade_queue.py",
+      "mode": 420,
+      "sha256": "b16e94fa59e5b775fbfe58a91e9bc95ca43cac9cd5e9fc30cf64dd4b2b880bbb"
     },
     {
       "path": "web_executor.py",

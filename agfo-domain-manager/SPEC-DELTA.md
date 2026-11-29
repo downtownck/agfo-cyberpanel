@@ -1,4 +1,8 @@
-## 0.5.0 — Current delta
+## 0.5.1 — Current delta
+
+Managed upgrades run asynchronously from a checksummed private staging copy. The worker waits up to 25 minutes for the maintenance and DNS locks, holds those descriptors throughout the transaction, and reads live configuration and menu only after acquisition. Waiting does not stop the timer or DNS service. Queue/wait/install/menu-verification outcomes remain distinct. Manual DNS sync now respects the maintenance gate. These changes address the reported 0.5.0 seven-and-a-half-second lock timeout; the 0.5.0 feature scope is retained.
+
+## 0.5.0 — Retained feature scope
 
 TXT record comparisons use decoded concatenated bytes per RR. The fixed scheduler interval is 15 minutes. Existing passwords and menu-token settings persist. The dynamic menu token is restricted by the real CyberPanel session ACL and verified on the target before mutation.
 

@@ -1,11 +1,12 @@
-# AGFO Domain Manager 0.5.0
+# AGFO Domain Manager 0.5.1
 
-Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. A managed 0.4.0, 0.4.1 or 0.4.2 installation is upgraded in place. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
+Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. Managed 0.4.0, 0.4.1, 0.4.2 and 0.5.0 installations are upgraded in place by a background worker. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
 
 ## This release
 
 | Component | Behavior |
 |---|---|
+| Upgrade waiting | A verified private copy survives Runner cleanup. A systemd worker waits up to 25 minutes for the maintenance and DNS locks, then validates the current installation and upgrades automatically. The existing DNS operation is never stopped or killed. |
 | TXT comparison | Decode each TXT record's quoted strings and DNS escapes, join its strings without inserting spaces, and compare the resulting bytes. Do not join separate TXT records. Real content, TTL and duplicate-count differences remain detectable. |
 | Menu login | A persistent token creates the usual IP-bound session and redirects immediately to `/`. The password remains valid and unchanged. A CyberPanel Django tag checks the logged-in account's real administrator ACL before generating the link; no token is stored in a shared template. |
 | DNS scheduler | Both initial and repeating intervals are **15 minutes**. The updater checks the schedule loaded by systemd, including conflicting drop-ins. An intentionally stopped timer remains stopped. |
@@ -13,24 +14,29 @@ Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and 
 
 ## Install and upgrade
 
-Upload `agfo-domain-manager-0.5.0.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
+Upload `agfo-domain-manager-0.5.1.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
 
-The updater validates the exact package inventory, installed role/version, running service definitions, live menu markup, CyberPanel WSGI file access and administrator ACL rendering before modifying managed files. It stops the scheduler, waits briefly for the DNS lock, refuses active panel jobs, backs up the replaced files, installs the complete payload, and checks local HTTPS and the effective timer. Failed validation restores the prior files and service. Do not start a new operation during a 0.4.x upgrade; the old process predates the new maintenance lock. Version 0.5.0 jobs and later upgrades share that lock.
+Version 0.5.0 incorrectly stopped the timer and allowed only 7.5 seconds for an existing DNS operation to release its lock. A normal reconciliation can last longer. Version 0.5.1 queues managed upgrades using `systemd-run`, from a checksum-verified copy under the private state directory. It returns promptly to Runner and does not depend on the temporary extraction directory. Repeated submissions of the same active version reuse the existing job.
+
+The worker holds the maintenance and DNS lock descriptors throughout the transaction. It waits for those locks before reading the current configuration, installed manifest or menu. The timer and running DNS service remain untouched while waiting. Once the locks are acquired, it validates the installed role/version, service definitions, live menu markup, CyberPanel WSGI file access and administrator ACL rendering. It then pauses the timer, backs up replaced files, installs the complete payload, and checks local HTTPS and the effective 15-minute schedule. Existing rollback and timer-state restoration apply. A lock timeout makes no installation or service change.
+
+Runner's `queued; NOT installed yet` message means the background job was submitted. Check `/var/lib/agfo/domain-manager/upgrade-status.json`: `waiting-web` or `waiting-dns` is a wait, `failed` requires reading its message, and `installed-menu-pending` means the code and panel checks completed while the separate menu reload remains to be checked. Do not start a new operation during a 0.4.x upgrade; those old processes predate the maintenance gate. Version 0.5.0 web jobs share the lock; version 0.5.1 also gates manual DNS sync.
 
 Passwords, existing tokens, disabled-token preferences, allow-IP policy, certificates, DNS configuration, site files and transfer state are retained. The installer does not apply a no-mail profile. It never prints the password or menu token. A private initial-password recovery file, if already present, remains at `/var/lib/agfo/domain-manager/panel-initial-password`.
 
 The own menu link is updated using its observed element structure. If missing, only a unique, parsed Package Runner leaf can be used as an anchor. Unknown or ambiguous markup causes a clear failure before a guessed edit. The small Django tag and optional new `templatetags/__init__.py` are tracked as owned additions. Root CyberPanel workers read the existing private configuration. For a verified non-root management worker, a separate mode-0600 file contains only the menu token and public panel address, owned by that worker's exact UID. Its executable and ancestry under the active `lscpd` service are checked before access is granted. The original configuration and private state keep their permissions; unrelated website workers are not granted access.
 
-CyberPanel's restart is queued for 20 seconds after installation so Package Runner can return its response. Its separate verifier records success or restores only this release's unchanged menu/tag files on failure. Installation output saying “queued” does not mean this deferred step has finished. Check:
+CyberPanel's restart is queued for 20 seconds after the background installation finishes. Its separate verifier records success or restores only this release's unchanged menu/tag files on failure. Installation output saying “queued” does not mean either the upgrade or this deferred step has finished. Check:
 
 ```bash
+cat /var/lib/agfo/domain-manager/upgrade-status.json
 cat /opt/agfo-domain-manager/VERSION
 cat /var/lib/agfo/domain-manager/menu-status.json
 python3 /opt/agfo-domain-manager/dns_timer.py verify
 systemctl list-timers agfo-domain-manager-dns.timer --no-pager
 ```
 
-`menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
+The installed version must be `0.5.1` and `menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
 
 The reviewed ZIP is reproduced under `/var/lib/agfo/packages/agfo-domain-manager/` and indexed with its SHA-256. A different archive for an existing version is refused. Release bytes are deterministic across Python/zlib versions.
 

@@ -82,6 +82,37 @@ class PanelActions(unittest.TestCase):
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             with self.assertRaisesRegex(ValueError,'upgrade'):self.server.submit('test',lambda:None)
         self.assertFalse(self.server.busy.locked())
+    def test_manual_dns_sync_rejects_exclusive_maintenance_lock(self):
+        self.login()
+        with (self.root/'dashboard-upgrade.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            with patch.object(panel.subprocess,'run') as start:
+                code,_,body=self.req('/dns/sync',{'confirm':'SYNC'})
+                self.assertEqual(code,409)
+                self.assertIn('upgrade is waiting or running',json.loads(body)['error'])
+                start.assert_not_called()
+        self.assertFalse(self.server.busy.locked())
+    def test_manual_dns_sync_holds_gate_through_service_start_then_releases(self):
+        self.login()
+        def start(*args,**kwargs):
+            with (self.root/'dashboard-upgrade.lock').open('a') as lock:
+                with self.assertRaises(BlockingIOError):fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return subprocess.CompletedProcess(args[0],0)
+        with patch.object(panel.subprocess,'run',side_effect=start) as service:
+            self.assertEqual(self.req('/dns/sync',{'confirm':'wrong'})[0],400)
+            self.assertEqual(self.req('/dns/sync',{'confirm':'SYNC'},headers={'X-CSRF-Token':'wrong'})[0],403)
+            service.assert_not_called()
+            code,_,body=self.req('/dns/sync',{'confirm':'SYNC'})
+            self.assertEqual(code,202);self.assertEqual(json.loads(body),{'accepted':True})
+            service.assert_called_once_with(['systemctl','start','--no-block','agfo-domain-manager-dns.service'],check=True,timeout=5)
+        with (self.root/'dashboard-upgrade.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    def test_failed_manual_dns_sync_releases_maintenance_gate(self):
+        self.login()
+        with patch.object(panel.subprocess,'run',side_effect=subprocess.CalledProcessError(1,'systemctl')):
+            self.assertEqual(self.req('/dns/sync',{'confirm':'SYNC'})[0],500)
+        with (self.root/'dashboard-upgrade.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
     def test_web_only_confirmation_does_not_silently_apply_dns(self):
         self.login()
         item=panel.batch({'domains':'park.example.test','host':'netcup','mode':'park','mail_profile':'no-mail','ssl':False})

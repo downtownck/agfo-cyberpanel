@@ -23,7 +23,7 @@ Ortak tasarım kuralları:
 | [agfo-firewall-ai](agfo-firewall-ai/) | 1.1.2 | CrowdSec üzerine AI destekli güvenlik duvarı paneli; öneri üretir, siz onaylarsınız |
 | [agfo-app-store](agfo-app-store/) | 1.2.0 | Uygulama kurma ve kaldırma (63 uygulama, sunucuda sağlık testi), AI destekli hata analizi ve katalog onarımı, Runner araçlarını yönetme, **CyberPanel menü editörü** |
 | [agfo-file-manager](agfo-file-manager/) | 1.0.1 | Root yetkili web dosya yöneticisi (Tiny File Manager uyarlaması): tüm diskte gezinme, kod düzenleyici, sürükle-bırak yükleme, zip, izinler |
-| [agfo-domain-manager](agfo-domain-manager/) | 0.5.0 | Netcup/Hetzner alan adı yönetimi, TXT normalizasyonu, 15 dakikalık DNS Sync, yönetici menü girişi ve onaylı Mail yok DNS uygulaması (HTTPS 8825) |
+| [agfo-domain-manager](agfo-domain-manager/) | 0.5.1 | Netcup/Hetzner alan adı yönetimi, TXT normalizasyonu, 15 dakikalık DNS Sync, yönetici menü girişi ve onaylı Mail yok DNS uygulaması (HTTPS 8825) |
 
 ## Hızlı kurulum
 
@@ -110,4 +110,4 @@ güncelliği takip edebilirsiniz.
 
 ## Domain Manager paketi
 
-[agfo-domain-manager 0.5.0](packages/agfo-domain-manager/agfo-domain-manager-0.5.0.zip) tam kurulum/yükseltme paketidir. SHA-256 ve önceki sürüm [packages/index.json](packages/index.json) içinde tutulur. `tools/make-packages.sh`, bu sürüm için arşivlenmiş paketi kaynak manifestine karşı doğrular ve Release çıktısına aynı bytes ile kopyalar. Ayrıntılar ve doğrulama sınırları [araç README](agfo-domain-manager/README.md) içindedir.
+[agfo-domain-manager 0.5.1](packages/agfo-domain-manager/agfo-domain-manager-0.5.1.zip) tam kurulum/yükseltme paketidir. SHA-256 ve önceki sürüm [packages/index.json](packages/index.json) içinde tutulur. `tools/make-packages.sh`, bu sürüm için arşivlenmiş paketi kaynak manifestine karşı doğrular ve Release çıktısına aynı baytlarla kopyalar. Ayrıntılar ve doğrulama sınırları [araç README](agfo-domain-manager/README.md) içindedir.

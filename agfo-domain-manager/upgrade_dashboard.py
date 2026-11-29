@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Transactional managed upgrade: complete code, auth, menu and DNS schedule."""
-import fcntl,hashlib,json,os,shutil,stat,subprocess,tempfile,time
+import contextlib,fcntl,hashlib,json,math,os,shutil,stat,subprocess,tempfile,time
 from pathlib import Path
 from urllib.parse import urlsplit
 import dns_timer,menu_integration,package_archive,token_auth
@@ -13,7 +13,7 @@ UNIT='agfo-domain-manager-panel.service'
 DNS='agfo-domain-manager-dns.service'
 TIMER='agfo-domain-manager-dns.timer'
 TIMER_PATH=Path('/etc/systemd/system')/TIMER
-VERSION='0.5.0'
+VERSION='0.5.1'
 ROOT_UID=0
 UNSET=object()
 
@@ -101,7 +101,50 @@ class Changes:
         if conflicts:raise RuntimeError('Concurrent changes prevented rollback: '+', '.join(conflicts))
 
 
-def main():
+def _wait_lock(handle,deadline,state,progress):
+    reported=False
+    while True:
+        try:
+            fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return
+        except BlockingIOError:
+            if not reported:
+                progress(state,'Waiting for the current '+('panel job' if state=='waiting-web' else 'DNS operation')+' to finish; it will not be interrupted.')
+                reported=True
+            remaining=deadline-time.monotonic()
+            if remaining<=0:
+                raise RuntimeError('Timed out waiting for '+('panel jobs' if state=='waiting-web' else 'DNS operation')+'; no upgrade changes were made')
+            time.sleep(min(.25,remaining))
+
+
+def main(progress=None,wait_seconds=1500):
+    """Wait off-request when called by the durable queue, then upgrade once.
+
+    The same two opened descriptors remain locked through preflight, apply
+    and rollback. Release DNS before restarting its timer; keep the dashboard
+    gate until restoration finishes. Do not stop a scheduler while waiting or
+    treat a lock file's existence as evidence of an active operation.
+    """
+    if os.geteuid()!=ROOT_UID:raise RuntimeError('Root required')
+    if type(wait_seconds) not in (int,float) or not math.isfinite(wait_seconds) or not 0<=wait_seconds<=3600:
+        raise ValueError('Invalid upgrade wait timeout')
+    report=progress if progress is not None else lambda state,message:None
+    deadline=time.monotonic()+wait_seconds
+    if STATE.is_symlink() or not STATE.is_dir() or STATE.stat().st_uid!=ROOT_UID or STATE.stat().st_mode&0o077:
+        raise RuntimeError('Private managed state directory required')
+    with contextlib.ExitStack() as stack:
+        for name,state in (('dashboard-upgrade.lock','waiting-web'),('dns.lock','waiting-dns')):
+            fd=os.open(str(STATE/name),os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
+            handle=stack.enter_context(os.fdopen(fd,'a'))
+            info=os.fstat(handle.fileno())
+            if not stat.S_ISREG(info.st_mode) or info.st_uid!=ROOT_UID or info.st_mode&0o077:
+                raise RuntimeError('Unsafe managed upgrade lock')
+            _wait_lock(handle,deadline,state,report)
+        report('preflight','Checking the current installation and menu before making changes.')
+        return _upgrade_locked(report,release_dns=handle.close)
+
+
+def _upgrade_locked(progress,release_dns):
     if os.geteuid()!=ROOT_UID:raise RuntimeError('Root required')
     source=Path(__file__).resolve().parent
     release,files=package_archive.payload(source)
@@ -110,8 +153,8 @@ def main():
         if path.is_symlink() or not path.exists() or path.stat().st_uid!=ROOT_UID:raise RuntimeError('Unexpected managed path')
     manifest=json.loads(MANIFEST.read_text());cfg_path=STATE/'panel-config.json';old_cfg=json.loads(cfg_path.read_text())
     role=json.loads((STATE/'config.json').read_text())['role']
-    if manifest.get('slug')!='agfo-domain-manager' or manifest.get('server')!='netcup' or role!='netcup' or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
-        raise RuntimeError('Managed Netcup 0.4.x or 0.5.0 required')
+    if manifest.get('slug')!='agfo-domain-manager' or manifest.get('server')!='netcup' or role!='netcup' or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
+        raise RuntimeError('Managed Netcup 0.4.x or 0.5.x required')
     cfg=token_auth.ensure_auth(old_cfg);public=urlsplit(cfg['public_url'])
     if cfg.get('port')!=8825 or public.scheme!='https' or public.port!=8825:raise RuntimeError('Unexpected panel configuration')
     for unit,command in ((UNIT,'/usr/bin/python3 /opt/agfo-domain-manager/panel.py'),(DNS,'/usr/bin/python3 /opt/agfo-domain-manager/dns_sync.py sync')):
@@ -121,78 +164,76 @@ def main():
     menu_plan=menu_integration.prepare_live(MENU,cfg_path,cfg)
     for row in files:
         if row['path'].endswith('.py'):compile((source/row['path']).read_text(),row['path'],'exec')
-    backup=Path(tempfile.mkdtemp(prefix='revision-050-',dir=str(STATE)));os.chmod(backup,0o700)
+    backup=Path(tempfile.mkdtemp(prefix='revision-051-',dir=str(STATE)));os.chmod(backup,0o700)
     change=Changes(backup);timer_active=active(TIMER);timer_stopped=False;panel_stopped=False
     mirror=menu_plan['files'].get(str(getattr(menu_integration,'MIRROR_PATH','')))
     if mirror:
         for uid in (mirror.get('uid'),mirror.get('before_uid')):
             if type(uid) is int and uid>=0:change.private_menu_owners.add(uid)
+    progress('installing','Preflight passed; applying the upgrade transaction.')
     try:
         if timer_active:run('systemctl','stop',TIMER);timer_stopped=True
-        fd=os.open(str(STATE/'dns.lock'),os.O_CREAT|os.O_RDWR|os.O_NOFOLLOW,0o600)
-        with os.fdopen(fd,'a') as lock:
-            for _ in range(15):
-                try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB);break
-                except BlockingIOError:time.sleep(.5)
-            else:raise RuntimeError('DNS operation still running; retry after completion')
-            if job_running():raise RuntimeError('Web job running; no upgrade applied')
+        if job_running():raise RuntimeError('Web job running; no upgrade applied')
+        for name,record in menu_plan['files'].items():
+            if digest(Path(name))!=record['before_sha256']:raise RuntimeError('Menu changed after preflight; retry')
+        for name,expected in menu_plan.get('observed_hashes',{}).items():
+            if digest(Path(name))!=expected:raise RuntimeError('Menu changed after preflight; retry')
+        for row in files:change.remember(APP/row['path'])
+        for path in [APP/'release.json',cfg_path,MANIFEST,TIMER_PATH,MENU,menu_integration.TAG_PATH]+[Path(n) for n in menu_plan['files']]:change.remember(path)
+        try:
+            run('systemctl','stop',UNIT);panel_stopped=True
+            for row in files:
+                parent=(APP/row['path']).parent
+                if parent!=APP:change.directory(parent)
+                change.write(APP/row['path'],(source/row['path']).read_bytes(),row['mode'])
+            change.write(APP/'release.json',(source/'release.json').read_bytes())
+            change.write(cfg_path,(json.dumps(cfg,indent=2)+'\n').encode(),0o600)
+            change.write(TIMER_PATH,dns_timer.render_timer().encode(),0o644)
+            for directory in menu_plan.get('created_directories',[]):change.directory(directory,menu_plan.get('directory_modes',{}).get(str(directory),0o755))
             for name,record in menu_plan['files'].items():
-                if digest(Path(name))!=record['before_sha256']:raise RuntimeError('Menu changed after preflight; retry')
-            for name,expected in menu_plan.get('observed_hashes',{}).items():
-                if digest(Path(name))!=expected:raise RuntimeError('Menu changed after preflight; retry')
-            for row in files:change.remember(APP/row['path'])
-            for path in [APP/'release.json',cfg_path,MANIFEST,TIMER_PATH,MENU,menu_integration.TAG_PATH]+[Path(n) for n in menu_plan['files']]:change.remember(path)
+                change.directory(Path(name).parent)
+                change.write(Path(name),record['text'].encode(),record['mode'],record['uid'],record['gid'],expected=record['before_sha256'])
+            run('systemd-analyze','verify',str(TIMER_PATH))
+            run('systemctl','daemon-reload');dns_timer.verify_schedule(run=run)
+            run('systemctl','start',UNIT);panel_stopped=False
+            if not health(cfg['bind']):raise RuntimeError('HTTPS health check failed')
+            run('systemctl','is-active','--quiet',UNIT)
+            manifest['version']=VERSION;manifest['menu']='/var/lib/agfo/menu.d/agfo-domain-manager.json'
+            manifest['files_added']=list(dict.fromkeys(manifest.get('files_added',[])+[str(menu_integration.TAG_PATH),manifest['menu']]+[str(p) for p,old in change.items.items() if old is None and str(p).startswith('/usr/local/CyberCP/')]))
+            if mirror:manifest['files_added']=list(dict.fromkeys(manifest['files_added']+[str(menu_integration.MIRROR_PATH)]))
+            manifest['directories_added']=list(dict.fromkeys(manifest.get('directories_added',[])+[str(p) for p in change.directories]))
+            manifest['dns_interval_minutes']=15
+            change.write(MANIFEST,(json.dumps(manifest,indent=2)+'\n').encode(),0o600)
+            archive=package_archive.retain(source)
+            menu_expected={path:change.written.get(path,change.before[path]) for path in (MENU,menu_integration.TAG_PATH)}
+            for path,expected in menu_expected.items():
+                if change.current(path)!=expected:raise RuntimeError('Menu changed before deferred reload; retry')
+            template_before=backup/'menu-before.html';shutil.copy2(change.items[MENU],template_before)
+            st=change.items[MENU].stat();os.chown(template_before,st.st_uid,st.st_gid)
+            tag_old=change.items[menu_integration.TAG_PATH];tag_before=None
+            if tag_old:
+                tag_before=backup/'tag-before.py';shutil.copy2(tag_old,tag_before)
+                st=tag_old.stat();os.chown(tag_before,st.st_uid,st.st_gid)
+            receipt={'template':str(MENU),'template_before':str(template_before),'template_after_sha256':menu_expected[MENU],'tag':str(menu_integration.TAG_PATH),'tag_before':str(tag_before) if tag_before else None,'tag_after_sha256':menu_expected[menu_integration.TAG_PATH],'status':'pending'}
+            receipt_path=backup/'menu-reload.json';receipt_path.write_text(json.dumps(receipt,indent=2));os.chmod(receipt_path,0o600)
+            change.write(STATE/'menu-status.json',json.dumps({'status':'pending','version':VERSION}).encode(),0o600)
+            run('systemd-run','--quiet','--unit=agfo-dm-menu-reload-'+str(time.time_ns()),'--on-active=20s','/usr/bin/python3',str(APP/'menu_reload.py'),str(receipt_path))
+        except Exception:
+            run('systemctl','stop',UNIT);panel_stopped=True
             try:
-                run('systemctl','stop',UNIT);panel_stopped=True
-                for row in files:
-                    parent=(APP/row['path']).parent
-                    if parent!=APP:change.directory(parent)
-                    change.write(APP/row['path'],(source/row['path']).read_bytes(),row['mode'])
-                change.write(APP/'release.json',(source/'release.json').read_bytes())
-                change.write(cfg_path,(json.dumps(cfg,indent=2)+'\n').encode(),0o600)
-                change.write(TIMER_PATH,dns_timer.render_timer().encode(),0o644)
-                for directory in menu_plan.get('created_directories',[]):change.directory(directory,menu_plan.get('directory_modes',{}).get(str(directory),0o755))
-                for name,record in menu_plan['files'].items():
-                    change.directory(Path(name).parent)
-                    change.write(Path(name),record['text'].encode(),record['mode'],record['uid'],record['gid'],expected=record['before_sha256'])
-                run('systemd-analyze','verify',str(TIMER_PATH))
-                run('systemctl','daemon-reload');dns_timer.verify_schedule(run=run)
-                run('systemctl','start',UNIT);panel_stopped=False
-                if not health(cfg['bind']):raise RuntimeError('HTTPS health check failed')
-                run('systemctl','is-active','--quiet',UNIT)
-                manifest['version']=VERSION;manifest['menu']='/var/lib/agfo/menu.d/agfo-domain-manager.json'
-                manifest['files_added']=list(dict.fromkeys(manifest.get('files_added',[])+[str(menu_integration.TAG_PATH),manifest['menu']]+[str(p) for p,old in change.items.items() if old is None and str(p).startswith('/usr/local/CyberCP/')]))
-                if mirror:manifest['files_added']=list(dict.fromkeys(manifest['files_added']+[str(menu_integration.MIRROR_PATH)]))
-                manifest['directories_added']=list(dict.fromkeys(manifest.get('directories_added',[])+[str(p) for p in change.directories]))
-                manifest['dns_interval_minutes']=15
-                change.write(MANIFEST,(json.dumps(manifest,indent=2)+'\n').encode(),0o600)
-                archive=package_archive.retain(source)
-                menu_expected={path:change.written.get(path,change.before[path]) for path in (MENU,menu_integration.TAG_PATH)}
-                for path,expected in menu_expected.items():
-                    if change.current(path)!=expected:raise RuntimeError('Menu changed before deferred reload; retry')
-                template_before=backup/'menu-before.html';shutil.copy2(change.items[MENU],template_before)
-                st=change.items[MENU].stat();os.chown(template_before,st.st_uid,st.st_gid)
-                tag_old=change.items[menu_integration.TAG_PATH];tag_before=None
-                if tag_old:
-                    tag_before=backup/'tag-before.py';shutil.copy2(tag_old,tag_before)
-                    st=tag_old.stat();os.chown(tag_before,st.st_uid,st.st_gid)
-                receipt={'template':str(MENU),'template_before':str(template_before),'template_after_sha256':menu_expected[MENU],'tag':str(menu_integration.TAG_PATH),'tag_before':str(tag_before) if tag_before else None,'tag_after_sha256':menu_expected[menu_integration.TAG_PATH],'status':'pending'}
-                receipt_path=backup/'menu-reload.json';receipt_path.write_text(json.dumps(receipt,indent=2));os.chmod(receipt_path,0o600)
-                change.write(STATE/'menu-status.json',json.dumps({'status':'pending','version':VERSION}).encode(),0o600)
-                run('systemd-run','--quiet','--unit=agfo-dm-menu-reload-'+str(time.time_ns()),'--on-active=20s','/usr/bin/python3',str(APP/'menu_reload.py'),str(receipt_path))
-            except Exception:
-                run('systemctl','stop',UNIT);panel_stopped=True
-                try:
-                    change.rollback()
-                finally:
-                    # A guarded conflict must not leave the panel stopped.
-                    run('systemctl','daemon-reload');run('systemctl','start',UNIT);panel_stopped=False
-                if not health(old_cfg['bind']):raise RuntimeError('Rollback restored files but previous panel health needs review')
-                raise
+                change.rollback()
+            finally:
+                # A guarded conflict must not leave the panel stopped.
+                run('systemctl','daemon-reload');run('systemctl','start',UNIT);panel_stopped=False
+            if not health(old_cfg['bind']):raise RuntimeError('Rollback restored files but previous panel health needs review')
+            raise
     finally:
         try:
             if panel_stopped:run('systemctl','start',UNIT)
         finally:
+            # An elapsed OnBootSec may trigger DNS immediately on timer start.
+            # The transaction is finished; keep only the dashboard gate held.
+            release_dns()
             if timer_stopped:run('systemctl','start',TIMER)
     print('AGFO Domain Manager '+VERSION+' installed; panel HTTPS health and effective 15-minute DNS schedule verified.')
     print('Menu administrator/ACL preflight passed; CyberPanel reload queued for 20 seconds. Check menu-status.json for the result.')
@@ -203,5 +244,4 @@ def main():
 
 if __name__=='__main__':
     os.umask(0o077)
-    with open(STATE/'dashboard-upgrade.lock','a') as handle:
-        fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB);main()
+    main()

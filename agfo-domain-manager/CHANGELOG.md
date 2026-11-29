@@ -1,3 +1,10 @@
+## 0.5.1 — 2026-11-30
+
+- Fix the reported upgrade failure when a normal DNS reconciliation holds `dns.lock` for more than 7.5 seconds. Queue managed upgrades from a complete, verified private copy outside Runner's temporary directory.
+- Wait up to 25 minutes for the maintenance and DNS locks without stopping DNS or changing the timer. Hold both descriptors through the transaction; perform live preflight only after acquiring them.
+- Record queued, waiting, failed and installed/menu-pending outcomes. Prevent duplicate active submissions and preserve staged files if the service launch acknowledgement is uncertain.
+- Gate manual DNS sync with the same maintenance lock as web jobs. Keep all 0.5.0 features and upgrade rollback behavior.
+
 ## 0.5.0 — 2026-11-30
 
 - Normalize each TXT RR's quoted chunks and DNS escapes to its actual bytes. Preserve separate records, significant spaces/case, real RDATA/TTL differences and copy counts.
