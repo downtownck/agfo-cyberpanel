@@ -1,0 +1,3 @@
+domain,server,source,token
+source.test,netcup,https://source.test,REPLACE_WITH_VALID_SITE_PULL_TOKEN
+another.test,hetzner,https://another.test,REPLACE_WITH_VALID_SITE_PULL_TOKEN

@@ -1,0 +1,3 @@
+domain,server,mode,target,php,ssl
+park.test,hetzner,park,,8.4,true
+redirect.test,netcup,forward,https://destination.test/,8.4,true

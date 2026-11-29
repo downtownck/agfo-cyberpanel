@@ -8,6 +8,7 @@ config/audit.log
 config/tls/
 config/keys/
 dist/
+/packages/archive.lock
 
 # agfo-app-store calisma verisi
 config/jobs.json

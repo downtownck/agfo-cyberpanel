@@ -1,0 +1,205 @@
+AGFO Domain Manager 0.5.0 — verification record
+Release date: 2026-11-30 (Europe/Istanbul)
+Interpreter: Python 3.12.14
+Command: python3 -m unittest discover -v
+Result: 174 tests run; 172 passed; 2 skipped (root-dependent existing tests).
+
+Additional completed checks:
+- 35 Python files parsed using Python 3.8 syntax rules.
+- 5 Bash scripts passed bash -n (4 application scripts and repository packager).
+- 3 embedded JavaScript scripts passed node --check.
+- All 35 files from the supplied 0.4.2 archive remain present.
+- git diff --check passed.
+
+Scope:
+HTTPS authentication tests ran against a local TLS server. Database, DNS,
+systemd, SSH and CyberPanel operations were simulated in unit tests.
+No production server session, real MySQL/PowerDNS write, live CyberPanel
+menu/browser rendering or production DNS replication was exercised here.
+Python 3.8 compatibility was syntax checked; tests ran on Python 3.12.14.
+Live installer preflight and deferred menu reload still require on-server
+execution. No production deployment is claimed by this record.
+
+Full test output:
+
+test_mixed (test_bulk.Bulk.test_mixed) ... ok
+test_compare (test_dns_cluster.DNS.test_compare) ... ok
+test_zone (test_dns_cluster.DNS.test_zone) ... ok
+test_differences_are_scoped_and_do_not_expose_rdata (test_dns_sync.Comparison.test_differences_are_scoped_and_do_not_expose_rdata) ... ok
+test_duplicate_count_and_missing (test_dns_sync.Comparison.test_duplicate_count_and_missing) ... ok
+test_installer_does_not_run_full_plan_synchronously (test_dns_sync.Comparison.test_installer_does_not_run_full_plan_synchronously) ... ok
+test_empty_inventory (test_dns_sync.MysqlOutput.test_empty_inventory) ... ok
+test_empty_metadata_column (test_dns_sync.MysqlOutput.test_empty_metadata_column) ... ok
+test_malformed_inventory_fails_closed (test_dns_sync.MysqlOutput.test_malformed_inventory_fails_closed) ... ok
+test_native_empty_master_last_row (test_dns_sync.MysqlOutput.test_native_empty_master_last_row) ... ok
+test_single_native_zone_empty_master (test_dns_sync.MysqlOutput.test_single_native_zone_empty_master) ... ok
+test_peer_payload_without_remote_install (test_dns_sync.NetcupOnly.test_peer_payload_without_remote_install) ... skipped 'peer deliberately requires root'
+test_ssh_error_class (test_dns_sync.NetcupOnly.test_ssh_error_class) ... ok
+test_ssh_transmits_payload_and_strict_host_check (test_dns_sync.NetcupOnly.test_ssh_transmits_payload_and_strict_host_check) ... skipped 'key deliberately requires root ownership'
+test_ahead (test_dns_sync.Sync.test_ahead) ... ok
+test_axfr_complete (test_dns_sync.Sync.test_axfr_complete) ... ok
+test_axfr_refusal (test_dns_sync.Sync.test_axfr_refusal) ... ok
+test_conflict (test_dns_sync.Sync.test_conflict) ... ok
+test_matching (test_dns_sync.Sync.test_matching) ... ok
+test_missing (test_dns_sync.Sync.test_missing) ... ok
+test_not_agfo (test_dns_sync.Sync.test_not_agfo) ... ok
+test_other_primary (test_dns_sync.Sync.test_other_primary) ... ok
+test_same_serial_changed_data (test_dns_sync.Sync.test_same_serial_changed_data) ... ok
+test_serial_wrap (test_dns_sync.Sync.test_serial_wrap) ... ok
+test_signed (test_dns_sync.Sync.test_signed) ... ok
+test_soa_normalization (test_dns_sync.Sync.test_soa_normalization) ... ok
+test_dropin_additional_monotonic_trigger_is_rejected (test_dns_timer.DNSTimer.test_dropin_additional_monotonic_trigger_is_rejected) ... ok
+test_dropin_calendar_or_clock_triggers_are_rejected (test_dns_timer.DNSTimer.test_dropin_calendar_or_clock_triggers_are_rejected) ... ok
+test_effective_15_minute_schedule_in_either_array_format (test_dns_timer.DNSTimer.test_effective_15_minute_schedule_in_either_array_format) ... ok
+test_loaded_sixty_second_override_is_rejected (test_dns_timer.DNSTimer.test_loaded_sixty_second_override_is_rejected) ... ok
+test_missing_or_duplicate_properties_do_not_pass (test_dns_timer.DNSTimer.test_missing_or_duplicate_properties_do_not_pass) ... ok
+test_render_is_one_boot_and_one_repeating_15_minute_timer (test_dns_timer.DNSTimer.test_render_is_one_boot_and_one_repeating_15_minute_timer) ... ok
+test_wrong_unit_fragment_or_timing_policy_rejected (test_dns_timer.DNSTimer.test_wrong_unit_fragment_or_timing_policy_rejected) ... ok
+test_delete_not_automatic (test_domain_manager.Tests.test_delete_not_automatic) ... ok
+test_dns_roles (test_domain_manager.Tests.test_dns_roles) ... ok
+test_domains (test_domain_manager.Tests.test_domains) ... ok
+test_html_escape (test_domain_manager.Tests.test_html_escape) ... ok
+test_inventory (test_domain_manager.Tests.test_inventory) ... ok
+test_modes (test_domain_manager.Tests.test_modes) ... ok
+test_redirect (test_domain_manager.Tests.test_redirect) ... ok
+test_already_configured_requires_secondary_check_for_verified_claim (test_mail_dns.ApplyFlow.test_already_configured_requires_secondary_check_for_verified_claim) ... ok
+test_apply_backup_then_commit_verify_both_and_preserve_other_records (test_mail_dns.ApplyFlow.test_apply_backup_then_commit_verify_both_and_preserve_other_records) ... ok
+test_atomic_compare_swap_rejects_race_with_no_cache_or_peer_action (test_mail_dns.ApplyFlow.test_atomic_compare_swap_rejects_race_with_no_cache_or_peer_action) ... ok
+test_busy_sync_lock_is_a_clear_block_before_inspection (test_mail_dns.ApplyFlow.test_busy_sync_lock_is_a_clear_block_before_inspection) ... ok
+test_failed_primary_verify_rolls_back_only_own_state_and_advances_serial (test_mail_dns.ApplyFlow.test_failed_primary_verify_rolls_back_only_own_state_and_advances_serial) ... ok
+test_missing_confirmation_never_inspects_or_writes (test_mail_dns.ApplyFlow.test_missing_confirmation_never_inspects_or_writes) ... ok
+test_primary_changed_during_replication_requires_review (test_mail_dns.ApplyFlow.test_primary_changed_during_replication_requires_review) ... ok
+test_rollback_refuses_concurrent_edit (test_mail_dns.ApplyFlow.test_rollback_refuses_concurrent_edit) ... ok
+test_secondary_failure_reports_pending_not_completed_verification (test_mail_dns.ApplyFlow.test_secondary_failure_reports_pending_not_completed_verification) ... ok
+test_stale_fingerprint_blocks_before_backup_and_write (test_mail_dns.ApplyFlow.test_stale_fingerprint_blocks_before_backup_and_write) ... ok
+test_uncertain_commit_is_not_retried_or_claimed_reverted (test_mail_dns.ApplyFlow.test_uncertain_commit_is_not_retried_or_claimed_reverted) ... ok
+test_uncertain_rollback_is_not_claimed_applied_or_restored (test_mail_dns.ApplyFlow.test_uncertain_rollback_is_not_claimed_applied_or_restored) ... ok
+test_external_parent_referral_blocks_even_if_local_zone_matches (test_mail_dns.AuthorityChecks.test_external_parent_referral_blocks_even_if_local_zone_matches) ... ok
+test_local_primary_identity_required (test_mail_dns.AuthorityChecks.test_local_primary_identity_required) ... ok
+test_myisam_backend_rejected (test_mail_dns.AuthorityChecks.test_myisam_backend_rejected) ... ok
+test_parent_hosting_child_does_not_prove_delegation (test_mail_dns.AuthorityChecks.test_parent_hosting_child_does_not_prove_delegation) ... ok
+test_parent_referral_and_ds_absence_proven (test_mail_dns.AuthorityChecks.test_parent_referral_and_ds_absence_proven) ... ok
+test_protected_and_external_domain_never_resolve_or_write (test_mail_dns.AuthorityChecks.test_protected_and_external_domain_never_resolve_or_write) ... ok
+test_public_ds_blocks_unsigned_local_copy (test_mail_dns.AuthorityChecks.test_public_ds_blocks_unsigned_local_copy) ... ok
+test_wire_verification_includes_unrelated_txt_and_soa (test_mail_dns.AuthorityChecks.test_wire_verification_includes_unrelated_txt_and_soa) ... ok
+test_all_existing_mail_rrs_are_in_review (test_mail_dns.MailReview.test_all_existing_mail_rrs_are_in_review) ... ok
+test_chunked_and_escaped_policy_is_classified_without_trimming_payload (test_mail_dns.MailReview.test_chunked_and_escaped_policy_is_classified_without_trimming_payload) ... ok
+test_exact_scope_preserves_verification_dkim_disabled_and_web (test_mail_dns.MailReview.test_exact_scope_preserves_verification_dkim_disabled_and_web) ... ok
+test_existing_policy_with_different_chunking_is_idempotent (test_mail_dns.MailReview.test_existing_policy_with_different_chunking_is_idempotent) ... ok
+test_mixed_apex_txt_ttls_block_without_touching_verification_record (test_mail_dns.MailReview.test_mixed_apex_txt_ttls_block_without_touching_verification_record) ... ok
+test_non_dmarc_txt_is_preserved (test_mail_dns.MailReview.test_non_dmarc_txt_is_preserved) ... ok
+test_preview_has_real_old_and_new_values_and_no_write (test_mail_dns.MailReview.test_preview_has_real_old_and_new_values_and_no_write) ... ok
+test_serial_wrap (test_mail_dns.MailReview.test_serial_wrap) ... ok
+test_signed_and_alias_zones_block (test_mail_dns.MailReview.test_signed_and_alias_zones_block) ... ok
+test_cas_output_is_parsed_only_after_commit (test_mail_dns.TransactionSafety.test_cas_output_is_parsed_only_after_commit) ... ok
+test_guard_locks_and_covers_entire_zone_metadata_keys_and_binary_content (test_mail_dns.TransactionSafety.test_guard_locks_and_covers_entire_zone_metadata_keys_and_binary_content) ... ok
+test_raw_content_cannot_inject_sql (test_mail_dns.TransactionSafety.test_raw_content_cannot_inject_sql) ... ok
+test_transaction_not_retried_after_lost_commit_response (test_mail_dns.TransactionSafety.test_transaction_not_retried_after_lost_commit_response) ... ok
+test_disabled_token_is_password_fallback_for_admin_only (test_menu_integration.DynamicTagTest.test_disabled_token_is_password_fallback_for_admin_only) ... ok
+test_nonroot_tag_uses_only_private_mirror_and_root_ignores_mirror (test_menu_integration.DynamicTagTest.test_nonroot_tag_uses_only_private_mirror_and_root_ignores_mirror) ... ok
+test_only_real_acl_admin_gets_url_even_when_ambient_admin_is_true (test_menu_integration.DynamicTagTest.test_only_real_acl_admin_gets_url_even_when_ambient_admin_is_true) ... ok
+test_access_checks_do_not_widen_permissions (test_menu_integration.MenuStructureTest.test_access_checks_do_not_widen_permissions) ... ok
+test_actual_li_seed_and_direct_nav_seed (test_menu_integration.MenuStructureTest.test_actual_li_seed_and_direct_nav_seed) ... ok
+test_adopts_only_unique_existing_unmarked_anchor (test_menu_integration.MenuStructureTest.test_adopts_only_unique_existing_unmarked_anchor) ... ok
+test_ambiguous_unsafe_and_missing_structures_fail (test_menu_integration.MenuStructureTest.test_ambiguous_unsafe_and_missing_structures_fail) ... ok
+test_existing_div_and_anchor_are_preserved_without_token_leak (test_menu_integration.MenuStructureTest.test_existing_div_and_anchor_are_preserved_without_token_leak) ... ok
+test_mirror_sync_failure_is_bounded_and_does_not_stop_panel (test_menu_integration.MenuStructureTest.test_mirror_sync_failure_is_bounded_and_does_not_stop_panel) ... ok
+test_nonroot_plan_uses_minimal_mirror_and_exact_directory_modes (test_menu_integration.MenuStructureTest.test_nonroot_plan_uses_minimal_mirror_and_exact_directory_modes) ... ok
+test_root_plan_records_previous_owner_even_when_mirror_bytes_match (test_menu_integration.MenuStructureTest.test_root_plan_records_previous_owner_even_when_mirror_bytes_match) ... ok
+test_root_workers_reclaim_stale_nonroot_mirror_without_rotating_token (test_menu_integration.MenuStructureTest.test_root_workers_reclaim_stale_nonroot_mirror_without_rotating_token) ... ok
+test_transaction_plan_new_package_and_stale_compare (test_menu_integration.MenuStructureTest.test_transaction_plan_new_package_and_stale_compare) ... ok
+test_worker_identity_accepts_exact_upstream_paths_and_effective_uid (test_menu_integration.MenuStructureTest.test_worker_identity_accepts_exact_upstream_paths_and_effective_uid) ... ok
+test_queue_failure_can_restore_all_menu_files (test_menu_integration.PanelMenuTransactionTest.test_queue_failure_can_restore_all_menu_files) ... ok
+test_uninstall_defers_owned_initializer_cleanup_until_verified_reload (test_menu_integration.PanelMenuTransactionTest.test_uninstall_defers_owned_initializer_cleanup_until_verified_reload) ... ok
+test_conflict_before_reload_never_restarts_or_changes_files (test_menu_reload.MenuReload.test_conflict_before_reload_never_restarts_or_changes_files) ... ok
+test_conflict_during_failed_restart_preserves_both_files (test_menu_reload.MenuReload.test_conflict_during_failed_restart_preserves_both_files) ... ok
+test_failed_restart_restores_template_and_removes_only_new_tag (test_menu_reload.MenuReload.test_failed_restart_restores_template_and_removes_only_new_tag) ... ok
+test_handled_receipt_does_not_repeat_restart (test_menu_reload.MenuReload.test_handled_receipt_does_not_repeat_restart) ... ok
+test_inactive_service_restores_existing_tag_with_metadata (test_menu_reload.MenuReload.test_inactive_service_restores_existing_tag_with_metadata) ... ok
+test_mirror_cleanup_preserves_concurrent_content (test_menu_reload.MenuReload.test_mirror_cleanup_preserves_concurrent_content) ... ok
+test_mirror_is_kept_when_reload_rolls_back (test_menu_reload.MenuReload.test_mirror_is_kept_when_reload_rolls_back) ... ok
+test_mirror_owner_mode_or_parent_conflict_is_preserved (test_menu_reload.MenuReload.test_mirror_owner_mode_or_parent_conflict_is_preserved) ... ok
+test_removal_cleanup_preserves_package_with_other_tags (test_menu_reload.MenuReload.test_removal_cleanup_preserves_package_with_other_tags) ... ok
+test_removal_rollback_never_overwrites_new_concurrent_tag (test_menu_reload.MenuReload.test_removal_rollback_never_overwrites_new_concurrent_tag) ... ok
+test_removal_verifies_tag_absence_and_rolls_back_failed_reload (test_menu_reload.MenuReload.test_removal_verifies_tag_absence_and_rolls_back_failed_reload) ... ok
+test_second_restart_failure_is_not_reported_as_verified (test_menu_reload.MenuReload.test_second_restart_failure_is_not_reported_as_verified) ... ok
+test_successful_removal_cleans_only_owned_package (test_menu_reload.MenuReload.test_successful_removal_cleans_only_owned_package) ... ok
+test_successful_removal_cleans_only_recorded_private_mirror (test_menu_reload.MenuReload.test_successful_removal_cleans_only_recorded_private_mirror) ... ok
+test_successful_removal_keeps_tag_absent (test_menu_reload.MenuReload.test_successful_removal_keeps_tag_absent) ... ok
+test_symlink_candidate_does_not_overwrite_link_target (test_menu_reload.MenuReload.test_symlink_candidate_does_not_overwrite_link_target) ... ok
+test_symlink_or_public_receipt_and_backup_rejected (test_menu_reload.MenuReload.test_symlink_or_public_receipt_and_backup_rejected) ... ok
+test_timeout_rolls_back_without_publishing_exception_text (test_menu_reload.MenuReload.test_timeout_rolls_back_without_publishing_exception_text) ... ok
+test_verified_restart_and_active_preserve_candidate (test_menu_reload.MenuReload.test_verified_restart_and_active_preserve_candidate) ... ok
+test_wrong_owner_and_nonroot_execution_rejected (test_menu_reload.MenuReload.test_wrong_owner_and_nonroot_execution_rejected) ... ok
+test_wrong_target_and_outside_backup_are_rejected (test_menu_reload.MenuReload.test_wrong_target_and_outside_backup_are_rejected) ... ok
+test_mode_only_for_verified_managed_files (test_panel.InventoryModeTest.test_mode_only_for_verified_managed_files) ... ok
+test_https_auth_csrf_jobs (test_panel.PanelTest.test_https_auth_csrf_jobs) ... ok
+test_menu_ambiguous_fails (test_panel.PanelTest.test_menu_ambiguous_fails) ... ok
+test_menu_preserves_other_links (test_panel.PanelTest.test_menu_preserves_other_links) ... ok
+test_plan_rejects_protected_and_unsupported (test_panel.PanelTest.test_plan_rejects_protected_and_unsupported) ... ok
+test_cross_session_review_cannot_be_reused (test_panel_actions.PanelActions.test_cross_session_review_cannot_be_reused) ... ok
+test_expired_review_and_upgrade_lock_block_apply (test_panel_actions.PanelActions.test_expired_review_and_upgrade_lock_block_apply) ... ok
+test_no_mail_review_is_session_bound_and_consumed (test_panel_actions.PanelActions.test_no_mail_review_is_session_bound_and_consumed) ... ok
+test_token_login_cleans_url_and_preserves_password (test_panel_actions.PanelActions.test_token_login_cleans_url_and_preserves_password) ... ok
+test_token_obeys_host_ip_disabled_and_rate_limit (test_panel_actions.PanelActions.test_token_obeys_host_ip_disabled_and_rate_limit) ... ok
+test_web_only_confirmation_does_not_silently_apply_dns (test_panel_actions.PanelActions.test_web_only_confirmation_does_not_silently_apply_dns) ... ok
+test_authoritative_wire_and_ttl (test_revision.RevisionTests.test_authoritative_wire_and_ttl) ... ok
+test_dashboard_contract (test_revision.RevisionTests.test_dashboard_contract) ... ok
+test_external_authority_separate_from_storage (test_revision.RevisionTests.test_external_authority_separate_from_storage) ... ok
+test_no_mail_requires_separate_dns_apply (test_revision.RevisionTests.test_no_mail_requires_separate_dns_apply) ... ok
+test_same_records_order (test_revision.RevisionTests.test_same_records_order) ... ok
+test_ttl_only_and_content (test_revision.RevisionTests.test_ttl_only_and_content) ... ok
+test_two_listeners_share_state (test_revision.RevisionTests.test_two_listeners_share_state) ... ok
+test_warn_not_worker_failure (test_revision.RevisionTests.test_warn_not_worker_failure) ... ok
+test_configure_keeps_existing_password_and_recovery_file (test_token_auth.TokenAuthTest.test_configure_keeps_existing_password_and_recovery_file) ... ok
+test_disabled_auth_keeps_token_and_password (test_token_auth.TokenAuthTest.test_disabled_auth_keeps_token_and_password) ... ok
+test_generates_once_preserving_password_and_all_settings (test_token_auth.TokenAuthTest.test_generates_once_preserving_password_and_all_settings) ... ok
+test_invalid_existing_config_does_not_silently_rotate (test_token_auth.TokenAuthTest.test_invalid_existing_config_does_not_silently_rotate) ... ok
+test_rejects_wrong_malformed_and_ambiguous_tokens (test_token_auth.TokenAuthTest.test_rejects_wrong_malformed_and_ambiguous_tokens) ... ok
+test_url_hygiene (test_token_auth.TokenAuthTest.test_url_hygiene) ... ok
+test_bad_zip (test_transfer.TransferTests.test_bad_zip) ... ok
+test_bundle_resume (test_transfer.TransferTests.test_bundle_resume) ... ok
+test_config (test_transfer.TransferTests.test_config) ... ok
+test_csv (test_transfer.TransferTests.test_csv) ... ok
+test_missing_pack (test_transfer.TransferTests.test_missing_pack) ... ok
+test_multisite (test_transfer.TransferTests.test_multisite) ... ok
+test_queue (test_transfer.TransferTests.test_queue) ... source.test: exported
+source.test: exported
+ok
+test_source (test_transfer.TransferTests.test_source) ... ok
+test_authoritative_answers_use_same_normalization (test_txt_normalization.TXTNormalization.test_authoritative_answers_use_same_normalization) ... ok
+test_content_spaces_case_quotes_and_backslashes_preserved (test_txt_normalization.TXTNormalization.test_content_spaces_case_quotes_and_backslashes_preserved) ... ok
+test_dns_escapes_are_octets_not_python_escapes (test_txt_normalization.TXTNormalization.test_dns_escapes_are_octets_not_python_escapes) ... ok
+test_malformed_presentation_blocks_without_exposing_value (test_txt_normalization.TXTNormalization.test_malformed_presentation_blocks_without_exposing_value) ... ok
+test_plain_quoted_and_split_long_dkim_equal (test_txt_normalization.TXTNormalization.test_plain_quoted_and_split_long_dkim_equal) ... ok
+test_presentation_spaces_are_not_added_to_value (test_txt_normalization.TXTNormalization.test_presentation_spaces_are_not_added_to_value) ... ok
+test_real_snapshot_detects_changed_data_and_ttl (test_txt_normalization.TXTNormalization.test_real_snapshot_detects_changed_data_and_ttl) ... ok
+test_reported_owner_shapes_reconcile_without_transfer (test_txt_normalization.TXTNormalization.test_reported_owner_shapes_reconcile_without_transfer) ... ok
+test_separate_records_not_concatenated_or_discarded (test_txt_normalization.TXTNormalization.test_separate_records_not_concatenated_or_discarded) ... ok
+test_utf8_and_decimal_octets_are_equal (test_txt_normalization.TXTNormalization.test_utf8_and_decimal_octets_are_equal) ... ok
+test_transfer_api (test_ui.UI.test_transfer_api) ... ok
+test_archive_failure_rolls_back_timer_config_menu_and_all_files (test_upgrade.ManagedUpgrade.test_archive_failure_rolls_back_timer_config_menu_and_all_files) ... ok
+test_full_payload_copied_credentials_preserved_and_reload_pending (test_upgrade.ManagedUpgrade.test_full_payload_copied_credentials_preserved_and_reload_pending) ... ok
+test_inactive_timer_stays_inactive (test_upgrade.ManagedUpgrade.test_inactive_timer_stays_inactive) ... ok
+test_new_directory_modes_survive_private_umask (test_upgrade.ManagedUpgrade.test_new_directory_modes_survive_private_umask) ... ok
+test_rollback_conflict_does_not_leave_panel_stopped (test_upgrade.ManagedUpgrade.test_rollback_conflict_does_not_leave_panel_stopped) ... ok
+test_root_and_file_guards_remain_enforced (test_upgrade.ManagedUpgrade.test_root_and_file_guards_remain_enforced) ... ok
+test_stale_menu_plan_cannot_overwrite_admin_change (test_upgrade.ManagedUpgrade.test_stale_menu_plan_cannot_overwrite_admin_change) ... ok
+test_unchanged_menu_and_tag_have_reload_receipt (test_upgrade.ManagedUpgrade.test_unchanged_menu_and_tag_have_reload_receipt) ... ok
+test_unchanged_menu_concurrent_edit_is_not_adopted_for_rollback (test_upgrade.ManagedUpgrade.test_unchanged_menu_concurrent_edit_is_not_adopted_for_rollback) ... ok
+test_archive_symlinks_do_not_redirect_writes (test_upgrade.PackageArchive.test_archive_symlinks_do_not_redirect_writes) ... ok
+test_path_alias_and_symlink_payload_are_rejected (test_upgrade.PackageArchive.test_path_alias_and_symlink_payload_are_rejected) ... ok
+test_rebuilt_archive_is_exact_and_preserves_other_tool_index (test_upgrade.PackageArchive.test_rebuilt_archive_is_exact_and_preserves_other_tool_index) ... ok
+test_same_version_different_bytes_cannot_replace_archive (test_upgrade.PackageArchive.test_same_version_different_bytes_cannot_replace_archive) ... ok
+test_source_change_after_validation_is_not_archived (test_upgrade.PackageArchive.test_source_change_after_validation_is_not_archived) ... ok
+test_block_unknown (test_web_executor.WebTests.test_block_unknown) ... ok
+test_cp_result (test_web_executor.WebTests.test_cp_result) ... ok
+test_forward (test_web_executor.WebTests.test_forward) ... ok
+test_forward_validation (test_web_executor.WebTests.test_forward_validation) ... ok
+test_forward_wrong_status (test_web_executor.WebTests.test_forward_wrong_status) ... ok
+test_static (test_web_executor.WebTests.test_static) ... ok
+
+----------------------------------------------------------------------
+Ran 174 tests in 4.853s
+
+OK (skipped=2)

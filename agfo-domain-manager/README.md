@@ -1,0 +1,93 @@
+# AGFO Domain Manager 0.5.0
+
+Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. A managed 0.4.0, 0.4.1 or 0.4.2 installation is upgraded in place. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
+
+## This release
+
+| Component | Behavior |
+|---|---|
+| TXT comparison | Decode each TXT record's quoted strings and DNS escapes, join its strings without inserting spaces, and compare the resulting bytes. Do not join separate TXT records. Real content, TTL and duplicate-count differences remain detectable. |
+| Menu login | A persistent token creates the usual IP-bound session and redirects immediately to `/`. The password remains valid and unchanged. A CyberPanel Django tag checks the logged-in account's real administrator ACL before generating the link; no token is stored in a shared template. |
+| DNS scheduler | Both initial and repeating intervals are **15 minutes**. The updater checks the schedule loaded by systemd, including conflicting drop-ins. An intentionally stopped timer remains stopped. |
+| Mail yok | Actual MX/SPF/DMARC changes are available through an authenticated, reviewed DNS action. Web changes and mail DNS changes have separate buttons and approvals. |
+
+## Install and upgrade
+
+Upload `agfo-domain-manager-0.5.0.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
+
+The updater validates the exact package inventory, installed role/version, running service definitions, live menu markup, CyberPanel WSGI file access and administrator ACL rendering before modifying managed files. It stops the scheduler, waits briefly for the DNS lock, refuses active panel jobs, backs up the replaced files, installs the complete payload, and checks local HTTPS and the effective timer. Failed validation restores the prior files and service. Do not start a new operation during a 0.4.x upgrade; the old process predates the new maintenance lock. Version 0.5.0 jobs and later upgrades share that lock.
+
+Passwords, existing tokens, disabled-token preferences, allow-IP policy, certificates, DNS configuration, site files and transfer state are retained. The installer does not apply a no-mail profile. It never prints the password or menu token. A private initial-password recovery file, if already present, remains at `/var/lib/agfo/domain-manager/panel-initial-password`.
+
+The own menu link is updated using its observed element structure. If missing, only a unique, parsed Package Runner leaf can be used as an anchor. Unknown or ambiguous markup causes a clear failure before a guessed edit. The small Django tag and optional new `templatetags/__init__.py` are tracked as owned additions. Root CyberPanel workers read the existing private configuration. For a verified non-root management worker, a separate mode-0600 file contains only the menu token and public panel address, owned by that worker's exact UID. Its executable and ancestry under the active `lscpd` service are checked before access is granted. The original configuration and private state keep their permissions; unrelated website workers are not granted access.
+
+CyberPanel's restart is queued for 20 seconds after installation so Package Runner can return its response. Its separate verifier records success or restores only this release's unchanged menu/tag files on failure. Installation output saying “queued” does not mean this deferred step has finished. Check:
+
+```bash
+cat /opt/agfo-domain-manager/VERSION
+cat /var/lib/agfo/domain-manager/menu-status.json
+python3 /opt/agfo-domain-manager/dns_timer.py verify
+systemctl list-timers agfo-domain-manager-dns.timer --no-pager
+```
+
+`menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
+
+The reviewed ZIP is reproduced under `/var/lib/agfo/packages/agfo-domain-manager/` and indexed with its SHA-256. A different archive for an existing version is refused. Release bytes are deterministic across Python/zlib versions.
+
+## Apply Mail yok
+
+1. Open **Park Et**, **Yönlendir**, or **Varsayılan sayfa**, select the domain(s), and choose **Mail yok**. Mixed CSV plans support `mail_profile=no-mail`.
+2. Select **Planla**. If needed, **Web işlemlerini uygula** creates/updates the website. It explicitly does not apply the mail DNS part. Native CyberPanel site creation can create its local DNS zone.
+3. Select **DNS farkını göster**. The panel reads the live zone and shows each current MX/SPF/DMARC policy beside the proposed value.
+4. Select **Mail yok kayıtlarını uygula** and confirm the displayed domain list. Reviews expire after 15 minutes, belong to the current browser session, and cannot be reused. Any intervening DNS edit requires a fresh review.
+
+The desired records are:
+
+| Owner | Type | Priority | Content |
+|---|---|---|---|
+| domain | MX | 0 | `.` |
+| domain | TXT | — | `v=spf1 -all` |
+| `_dmarc.domain` | TXT | — | `v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s` |
+
+This declares a domain that accepts no mail and authorizes no senders; receiving systems enforce the published SPF/DMARC policy. Existing mail DNS policies are replaced only after that specific diff is approved. Unrelated verification TXT, DKIM, web records, disabled records and mailbox data remain intact. Existing RRset TTLs are retained; conflicting TXT TTLs require review.
+
+Execution requires an existing unsigned local primary zone with publicly delegated `ns1.agfocert.net` and `ns2.agfocert.net`. The parent referral and absence of DS are checked. External zones such as the configured Directnic `agfocert.com` zone, protected infrastructure names, secondary zones, aliases/delegation conflicts and unsupported database layouts are blocked before writing. A new undelegated domain must first complete its zone/delegation setup; this release does not migrate registrars or external DNS.
+
+The writer backs up the zone privately, rechecks the reviewed state inside a single InnoDB transaction, changes only the reviewed policies, advances SOA, purges the zone cache and checks the primary's authoritative answers. It requests the existing per-zone secondary transfer without expanding AXFR ACLs, then checks NS2. Failed primary verification triggers a guarded rollback only if no unrelated change intervened. A lost commit/rollback response is reported as uncertain and is never automatically replayed.
+
+Results distinguish `applied-and-verified`, `applied-pending-replication`, `stale-plan`, `rolled-back`, `rollback-blocked`, and `apply-outcome-unknown`. Pending replication is shown as a warning, not complete verification. Backups and outcomes are kept in `/var/lib/agfo/domain-manager/mail-dns-backups/`.
+
+## Other retained functions
+
+The eight Quick Actions, real two-server inventory, domain search/filter, per-domain menu, single/bulk/CSV planning, managed static/park/forward websites, separate SSL issuance, DNS status/trigger, Site Pull bulk export and verified fresh Netcup restore remain available. WordPress clean installation, mailbox provisioning and destructive deletion remain planning-only. “Mail yok” is a DNS policy operation, separate from mailbox provisioning.
+
+The DNS worker still uses the verified existing SSH connection and Tailscale for primary-to-secondary transfer. TXT normalization does not rewrite the stored record representation. DNS status distinguishes storage warnings, authoritative content/SOA mismatches and operational errors. External authority labels and local storage labels remain separate; the Directnic label is a configured mapping, not a new public lookup result.
+
+The HTTPS service can also bind a verified local Tailscale IPv4 address, sharing authentication and job locks. The existing certificate must cover the browser hostname. No firewall/Tailscale ACL expansion is made by the upgrade.
+
+Development CLI and loopback planning/transfer UI instructions are retained in [the 0.4.2 reference](docs/README-0.4.2.md); historical release-status statements there describe that version. Production entry is the authenticated HTTPS panel, not the loopback development UI.
+
+## Verification scope
+
+See `TEST-RESULTS.txt` for the actual release test run. Tests include local HTTPS token login, CSRF and session-bound DNS reviews, TXT single/split representation, genuine mismatch detection, transaction/rollback outcome handling, menu structure and ACL isolation, effective timer parsing and package integrity.
+
+The development workspace has no production CyberPanel, systemd PID 1, MySQL/PowerDNS server or server session. SQL/system commands are simulated in unit tests; real database writes, production menu rendering and live DNS replication have not been executed here. Python 3.8 compatibility is syntax checked; the test interpreter version is recorded separately. On-server installer checks are required and must not be described as already passed.
+
+The project is still below 1.0: full external DNS adapters, general RRset editing, registrar transfer, destructive domain deletion and shared all-tools menu lifecycle are outside this release. This package owns only its own registry/tag/menu entry. A CyberPanel update that replaces templates may require rerunning this installer.
+
+## Removal
+
+```bash
+bash /opt/agfo-domain-manager/uninstall.sh
+```
+
+Removal is scoped to installed Domain Manager services, its owned menu/tag/registry and owned firewall entry. Other tools and site/DNS data are retained. Existing configuration, audit backups, transfer state and package archives are intentionally preserved; this is a documented exception to the repository's eventual complete trace-removal target.
+
+## Technical references
+
+- [PowerDNS TXT storage and wire splitting](https://doc.powerdns.com/authoritative/appendices/types.html#txt)
+- [DKIM TXT string concatenation, RFC 6376 §3.6.2.2](https://www.rfc-editor.org/rfc/rfc6376.html#section-3.6.2.2)
+- [SPF TXT string concatenation, RFC 7208 §3.3](https://www.rfc-editor.org/rfc/rfc7208.html#section-3.3)
+- [Null MX, RFC 7505](https://www.rfc-editor.org/rfc/rfc7505.html)
+- [PowerDNS Generic MySQL backend](https://doc.powerdns.com/authoritative/backends/generic-mysql.html)
+- [systemd timer semantics](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)

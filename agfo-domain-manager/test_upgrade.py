@@ -1,0 +1,237 @@
+import contextlib
+import hashlib
+import io
+import json
+import os
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+import package_archive as archive
+import upgrade_dashboard as upgrade
+
+
+def release_source(folder):
+    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.5.0\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
+           'VERSION':b'0.5.0\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
+           'new_module.py':b'# new helper\n','examples/new.csv':b'domain,mode\nexample.test,park\n'}
+    rows=[]
+    for name,data in files.items():
+        path=folder/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
+        rows.append({'path':name,'mode':0o755 if name.endswith('.sh') else 0o644,
+                     'sha256':hashlib.sha256(data).hexdigest()})
+    manifest={'slug':'agfo-domain-manager','version':'0.5.0','date':'2026-11-30','files':rows}
+    (folder/'release.json').write_text(json.dumps(manifest,indent=2))
+    return files,manifest
+
+
+class PackageArchive(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name);self.source=self.root/'source';self.source.mkdir()
+        self.files,self.manifest=release_source(self.source)
+
+    def test_rebuilt_archive_is_exact_and_preserves_other_tool_index(self):
+        first=self.root/'first.zip';second=self.root/'second.zip'
+        metadata=archive.build(self.source,first)
+        for name in self.files:os.utime(self.source/name,(1000000000,1000000000))
+        archive.build(self.source,second)
+        self.assertEqual(first.read_bytes(),second.read_bytes())
+        with zipfile.ZipFile(first) as contents:
+            self.assertEqual(set(contents.namelist()),set(self.files)|{'release.json'})
+            self.assertTrue(all(i.compress_type==zipfile.ZIP_STORED for i in contents.infolist()))
+            self.assertEqual(contents.read('install.sh'),self.files['install.sh'])
+        target=self.root/'packages';target.mkdir()
+        unrelated={'latest':'1.0.0','versions':{'1.0.0':{'file':'other/original.zip'}}}
+        (target/'index.json').write_text(json.dumps({'tools':{'other':unrelated}}))
+        kept=archive.retain(self.source,target)
+        self.assertEqual(kept['sha256'],metadata['sha256'])
+        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.5.0.zip').read_bytes(),first.read_bytes())
+        self.assertEqual(json.loads((target/'index.json').read_text())['tools']['other'],unrelated)
+
+    def test_same_version_different_bytes_cannot_replace_archive(self):
+        destination=self.root/'release.zip';archive.build(self.source,destination);before=destination.read_bytes()
+        (self.source/'panel.py').write_bytes(b'# changed payload\n')
+        self.manifest['files'][3]['sha256']=hashlib.sha256((self.source/'panel.py').read_bytes()).hexdigest()
+        (self.source/'release.json').write_text(json.dumps(self.manifest))
+        with self.assertRaisesRegex(ValueError,'Different ZIP'):archive.build(self.source,destination)
+        self.assertEqual(destination.read_bytes(),before)
+
+    def test_path_alias_and_symlink_payload_are_rejected(self):
+        for name in ('./panel.py','examples//new.csv','../outside.py','/panel.py','x\\panel.py'):
+            data=dict(self.manifest,files=[dict(row) for row in self.manifest['files']])
+            data['files'][3]['path']=name;(self.source/'release.json').write_text(json.dumps(data))
+            with self.subTest(path=name),self.assertRaises(ValueError):archive.payload(self.source)
+        (self.source/'release.json').write_text(json.dumps(self.manifest))
+        (self.source/'panel.py').unlink();(self.source/'panel.py').symlink_to(self.source/'dns_sync.py')
+        with self.assertRaises(ValueError):archive.payload(self.source)
+
+    def test_archive_symlinks_do_not_redirect_writes(self):
+        target=self.root/'packages';target.mkdir();elsewhere=self.root/'elsewhere';elsewhere.mkdir()
+        (target/'agfo-domain-manager').symlink_to(elsewhere,target_is_directory=True)
+        with self.assertRaises(ValueError):archive.retain(self.source,target)
+        self.assertEqual(list(elsewhere.iterdir()),[])
+        (target/'agfo-domain-manager').unlink()
+        original=self.root/'original-index.json';original.write_text('{"unchanged":true}')
+        (target/'index.json').symlink_to(original)
+        with self.assertRaises(ValueError):archive.retain(self.source,target)
+        self.assertEqual(original.read_text(),'{"unchanged":true}')
+
+    def test_source_change_after_validation_is_not_archived(self):
+        original=archive.payload
+        def validate(source):
+            value=original(source);(self.source/'panel.py').write_bytes(b'# concurrent change\n');return value
+        with patch.object(archive,'payload',side_effect=validate),self.assertRaisesRegex(ValueError,'changed while packaging'):
+            archive.build(self.source,self.root/'candidate.zip')
+        self.assertFalse((self.root/'candidate.zip').exists())
+
+
+class ManagedUpgrade(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory();self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name);self.source=self.root/'source';self.source.mkdir()
+        self.files,_=release_source(self.source)
+        self.app=self.root/'app';self.app.mkdir();(self.app/'examples').mkdir()
+        self.state=self.root/'state';self.state.mkdir(mode=0o700)
+        self.manifest=self.root/'installed.json'
+        self.old_manifest={'slug':'agfo-domain-manager','version':'0.4.2','server':'netcup'}
+        self.manifest.write_text(json.dumps(self.old_manifest))
+        self.old_cfg={'port':8825,'public_url':'https://panel.example.test:8825/','bind':'192.0.2.1',
+                      'salt':'test salt','password_hash':'test existing hash','auth':{'token_login':True,'login_token':'A'*43},
+                      'allow_ips':['192.0.2.0/24']}
+        self.cfg=self.state/'panel-config.json';self.cfg.write_text(json.dumps(self.old_cfg));self.cfg.chmod(0o600)
+        (self.state/'config.json').write_text('{"role":"netcup"}')
+        self.timer=self.root/'dns.timer';self.old_timer=b'[Timer]\nOnBootSec=60s\nOnUnitInactiveSec=60s\n';self.timer.write_bytes(self.old_timer)
+        self.template=self.root/'template.html';self.template.write_bytes(b'old menu');self.template.chmod(0o640)
+        self.tag=self.root/'tag.py';self.registry=self.root/'menu.d/entry.json'
+        self.plan={'files':{str(self.template):self.record(self.template,'new menu'),str(self.tag):self.record(self.tag,'new tag'),
+                            str(self.registry):self.record(self.registry,'{}')},'created_directories':[str(self.registry.parent)]}
+        self.old_files={'VERSION':b'0.4.2\n','panel.py':b'# old panel\n','dns_sync.py':b'# old worker\n','unrelated.txt':b'keep me'}
+        for name,data in self.old_files.items():(self.app/name).write_bytes(data)
+        self.events=[];self.panel_active=True;self.timer_active=True;self.reloads=[]
+        for name,value in (('APP',self.app),('STATE',self.state),('MANIFEST',self.manifest),('MENU',self.template),
+                           ('TIMER_PATH',self.timer),('__file__',str(self.source/'upgrade_dashboard.py')),('ROOT_UID',os.geteuid())):
+            self.start(patch.object(upgrade,name,value))
+        self.start(patch.object(upgrade.menu_integration,'TAG_PATH',self.tag))
+        self.start(patch.object(upgrade.menu_integration,'prepare_live',return_value=self.plan))
+        self.start(patch.object(upgrade,'run',side_effect=self.command))
+        self.start(patch.object(upgrade,'active',side_effect=lambda unit:self.timer_active if unit==upgrade.TIMER else self.panel_active))
+        self.start(patch.object(upgrade,'health',return_value=True))
+        self.start(patch.object(upgrade.dns_timer,'FRAGMENT',str(self.timer)))
+        retain=archive.retain
+        self.keep=self.start(patch.object(upgrade.package_archive,'retain',side_effect=lambda source:retain(source,self.root/'packages')))
+
+    def start(self,patcher):
+        result=patcher.start();self.addCleanup(patcher.stop);return result
+
+    def record(self,path,text):
+        return {'text':text,'before_sha256':upgrade.digest(path),'mode':0o644,'uid':os.geteuid(),'gid':os.getegid()}
+
+    def command(self,*args,**kwargs):
+        self.events.append(args)
+        if args[:3]==('systemctl','show','-p'):
+            return '/usr/bin/python3 /opt/agfo-domain-manager/'+('panel.py' if args[-1]==upgrade.UNIT else 'dns_sync.py sync')
+        if args[:2]==('systemctl','show'):
+            return '\n'.join(['LoadState=loaded','FragmentPath='+str(self.timer),'Unit='+upgrade.DNS,
+                'TimersMonotonic={ OnBootUSec=15min ; next_elapse=0 } { OnUnitInactiveUSec=15min ; next_elapse=1h }',
+                'TimersCalendar=','OnClockChange=no','OnTimezoneChange=no','AccuracyUSec=10s','RandomizedDelayUSec=0'])
+        if args[:2]==('systemctl','daemon-reload'):self.reloads.append(self.timer.read_bytes())
+        if args[:2] in (('systemctl','stop'),('systemctl','start')):
+            if args[-1]==upgrade.UNIT:self.panel_active=args[1]=='start'
+            if args[-1]==upgrade.TIMER:self.timer_active=args[1]=='start'
+        return ''
+
+    def execute(self):
+        with contextlib.redirect_stdout(io.StringIO()):upgrade.main()
+
+    def assert_restored(self):
+        for name,data in self.old_files.items():self.assertEqual((self.app/name).read_bytes(),data)
+        self.assertEqual(json.loads(self.cfg.read_text()),self.old_cfg)
+        self.assertEqual(json.loads(self.manifest.read_text()),self.old_manifest)
+        self.assertEqual(self.timer.read_bytes(),self.old_timer)
+        self.assertFalse((self.app/'new_module.py').exists());self.assertFalse((self.app/'release.json').exists())
+        self.assertTrue(self.panel_active)
+
+    def test_full_payload_copied_credentials_preserved_and_reload_pending(self):
+        self.execute()
+        for name,data in self.files.items():self.assertEqual((self.app/name).read_bytes(),data)
+        self.assertEqual((self.app/'release.json').read_bytes(),(self.source/'release.json').read_bytes())
+        self.assertEqual(json.loads(self.cfg.read_text()),self.old_cfg)
+        self.assertEqual((self.app/'unrelated.txt').read_bytes(),b'keep me')
+        self.assertIn(b'OnUnitInactiveSec=15min',self.timer.read_bytes());self.assertTrue(self.timer_active)
+        self.assertEqual(json.loads((self.state/'menu-status.json').read_text())['status'],'pending')
+        self.assertEqual(len([e for e in self.events if e[0]=='systemd-run']),1)
+
+    def test_archive_failure_rolls_back_timer_config_menu_and_all_files(self):
+        self.keep.side_effect=ValueError('archive unavailable')
+        with self.assertRaisesRegex(ValueError,'archive unavailable'):self.execute()
+        self.assert_restored();self.assertTrue(self.timer_active)
+        self.assertEqual(self.template.read_bytes(),b'old menu');self.assertFalse(self.tag.exists())
+        self.assertFalse(self.registry.parent.exists());self.assertEqual(self.reloads[-1],self.old_timer)
+
+    def test_inactive_timer_stays_inactive(self):
+        self.timer_active=False;self.execute()
+        self.assertFalse(self.timer_active)
+        self.assertFalse(any(e[-1]==upgrade.TIMER and e[:2] in (('systemctl','start'),('systemctl','enable')) for e in self.events))
+
+    def test_unchanged_menu_and_tag_have_reload_receipt(self):
+        self.tag.write_text('existing tag')
+        self.plan['files'].pop(str(self.template));self.plan['files'].pop(str(self.tag))
+        self.plan['observed_hashes']={str(path):upgrade.digest(path) for path in (self.template,self.tag)}
+        self.execute()
+        self.assertEqual(self.template.read_bytes(),b'old menu')
+        self.assertEqual(self.tag.read_text(),'existing tag')
+        receipt=json.loads(next(self.state.glob('revision-*/menu-reload.json')).read_text())
+        self.assertEqual(Path(receipt['template_before']).read_bytes(),b'old menu')
+        self.assertEqual(Path(receipt['tag_before']).read_text(),'existing tag')
+
+    def test_new_directory_modes_survive_private_umask(self):
+        parent=self.root/'private-parent'
+        change=upgrade.Changes(self.root)
+        prior=os.umask(0o077)
+        try:change.directory(parent,0o711)
+        finally:os.umask(prior)
+        self.assertEqual(parent.stat().st_mode&0o777,0o711)
+
+    def test_unchanged_menu_concurrent_edit_is_not_adopted_for_rollback(self):
+        self.tag.write_text('existing tag')
+        self.plan['files'].pop(str(self.template));self.plan['files'].pop(str(self.tag))
+        self.plan['observed_hashes']={str(path):upgrade.digest(path) for path in (self.template,self.tag)}
+        retain=self.keep.side_effect
+        def changed(source):
+            result=retain(source);self.template.write_bytes(b'concurrent admin menu');return result
+        self.keep.side_effect=changed
+        with self.assertRaisesRegex(RuntimeError,'Menu changed before deferred reload'):self.execute()
+        self.assertEqual(self.template.read_bytes(),b'concurrent admin menu')
+        self.assert_restored()
+
+    def test_stale_menu_plan_cannot_overwrite_admin_change(self):
+        original=upgrade.Changes.write
+        def write(change,path,*args,**kwargs):
+            result=original(change,path,*args,**kwargs)
+            if Path(path)==self.app/'new_module.py':self.template.write_bytes(b'concurrent admin menu')
+            return result
+        with patch.object(upgrade.Changes,'write',new=write),self.assertRaisesRegex(RuntimeError,'Concurrent change prevented write'):
+            self.execute()
+        self.assert_restored();self.assertEqual(self.template.read_bytes(),b'concurrent admin menu')
+
+    def test_rollback_conflict_does_not_leave_panel_stopped(self):
+        def fail(source):
+            (self.app/'panel.py').write_bytes(b'# concurrent code\n');raise ValueError('archive unavailable')
+        self.keep.side_effect=fail
+        with self.assertRaisesRegex(RuntimeError,'Concurrent changes prevented rollback'):self.execute()
+        self.assertTrue(self.panel_active);self.assertTrue(self.timer_active)
+        self.assertEqual((self.app/'panel.py').read_bytes(),b'# concurrent code\n')
+        self.assertEqual(self.timer.read_bytes(),self.old_timer)
+
+    def test_root_and_file_guards_remain_enforced(self):
+        with patch.object(upgrade,'ROOT_UID',os.geteuid()+1),self.assertRaisesRegex(RuntimeError,'Root required'):self.execute()
+        (self.app/'panel.py').chmod(0o666)
+        with self.assertRaisesRegex(RuntimeError,'Unexpected managed file'):self.execute()
+        self.assertEqual((self.app/'panel.py').read_bytes(),b'# old panel\n')
+
+
+if __name__=='__main__':
+    unittest.main()

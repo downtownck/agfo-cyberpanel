@@ -1,0 +1,31 @@
+## 0.5.0 — Current delta
+
+TXT record comparisons use decoded concatenated bytes per RR. The fixed scheduler interval is 15 minutes. Existing passwords and menu-token settings persist. The dynamic menu token is restricted by the real CyberPanel session ACL and verified on the target before mutation.
+
+No-mail DNS is now executable only for a reviewed, existing, unsigned AGFO primary zone with verified parent delegation. The separate web-only action cannot silently apply mail DNS. Transactions, backups, exact-state rechecks, primary validation and pending-secondary status are required. Installation itself does not apply no-mail records.
+
+The package is a scoped Domain Manager release, not full SPEC v2.0 acceptance. Actual server/SQL/replication tests remain unperformed in the development workspace. General shared all-tools menu lifecycle and destructive trace removal are not implemented; existing site/DNS data and private history remain preserved.
+
+The following sections describe earlier release scope and are superseded by the current delta where they differ.
+
+## 0.4.2
+
+Both Hetzner and Netcup carry PROD services; NS2 remains secondary. Separate local zone storage from configured external authority. Show exact record-level comparison and bounded authoritative query evidence without equating sampled equality to full zone equivalence. Retain protected DNS, existing menu, authentication and bulk transfer. Add no-mail plan profile, not execution. Tailscale HTTPS uses the existing certificate and authorization. Menu SSO requires verified administrator-only integration; do not embed a privileged credential in an unverified menu.
+
+## 0.4.1 — Quick Actions dashboard
+
+Eight quick actions and a live, searchable, combined Netcup/Hetzner domain list, with per-domain action menus and DNS filtering. Mail and WordPress are planning-only; DNS action opens synchronization status, not a record editor. Park/forward/default labels are reported only for verified managed files, otherwise the UI shows an unclassified site. URL routing accepts query strings. Existing 0.4.0 upgrades replace only the dashboard code and preserve the menu, DNS worker, authentication, configuration and job data. No separate Hetzner installation.
+
+# SPEC v2.0 delta for first release
+
+User explicitly promoted Bulk Transfer into the first 1.0.0 release. The required acceptance path is: bulk CSV validation; source API/token authorization per site; freeze source writes; verified export; fresh target provisioning; isolated restore; independent database and HTTP/SSL checks; separate on-confirmation DNS cutover; post-cutover checks and explicit source token revocation. Existing site overwrites and destructive source cleanup are forbidden by default. No domain registrar transfer is implied by Bulk Transfer. This milestone implements export and a controlled restore candidate but does not fulfill every first-release acceptance criterion.
+
+Remaining gates from SPEC v2.0: production menu/install/uninstall/manifest/package infrastructure, secure peer operations and locks; live primary/secondary creation and native placeholder handling; safe delete, SSL, inventory and recovery; full first-release live acceptance. No live deployment or GitHub publication performed.
+
+0.3.0: DNS Sync is a Domain Manager component, not a separate product. Netcup PROD/NS1 is authoritative for managed zones; Hetzner PROD/NS2 remains production-critical. Worker independent of UI. Bulk Transfer stays first-release scope. No destructive DNS changes. Local pilot only; no live acceptance yet.
+
+0.3.1: Correct SQL TSV parsing; no scope or DNS policy changes.
+
+0.3.2: Netcup-only installation; transient verified SSH secondary execution, no separate Hetzner package or remote daemon.
+
+0.3.3: Asynchronous install; read-only RRset comparison diagnostics, no relaxation of sync acceptance.

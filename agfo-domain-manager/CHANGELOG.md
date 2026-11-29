@@ -1,0 +1,59 @@
+## 0.5.0 — 2026-11-30
+
+- Normalize each TXT RR's quoted chunks and DNS escapes to its actual bytes. Preserve separate records, significant spaces/case, real RDATA/TTL differences and copy counts.
+- Complete persistent menu-token authentication with clean URL redirect, existing login limits, secure IP-bound cookies, and an administrator-only live-ACL Django template tag. Preserve password, token and disabled-token preference; never put the credential in the shared template or installer logs.
+- Replace the 60-second DNS timer with a verified effective 15-minute schedule on both install and upgrade; preserve an intentionally stopped timer.
+- Make the no-mail DNS profile executable after actual old/new policy review and explicit session-bound approval. Add private backup, stale-plan guard, scoped InnoDB transaction, SOA increment, primary verification, guarded rollback and explicit pending-secondary result.
+- Upgrade the complete payload, menu integration and schedule together with rollback; retain exact versioned ZIPs. Keep all previous Quick Actions, inventory, web, SSL and transfer functions.
+- Live server acceptance is not claimed by the local test results.
+
+## 0.4.2 — DNS verification and access
+
+- Display exact differing RRsets, TTLs, RDATA/fingerprints and copy counts; limited authoritative queries show content/TTL equality. Warning-only storage mismatch no longer sets the worker failed; confirmed authoritative content or SOA mismatch remains an error. Cool down repeated unchanged transfers.
+- Both hosts labeled PROD; explicitly separate Directnic authority and local NATIVE zone.
+- Add no-mail profile for plans and CSV, preserving live mail by default.
+- Add local verified Tailscale listener with shared auth/job state and guarded upgrade.
+- Preserve existing menu, password, DNS, transfers and Quick Actions. No permanent menu token or automatic mail record modification.
+
+## 0.4.1 — Quick Actions dashboard
+
+Eight quick actions and a live, searchable, combined Netcup/Hetzner domain list, with per-domain action menus and DNS filtering. Mail and WordPress are planning-only; DNS action opens synchronization status, not a record editor. Park/forward/default labels are reported only for verified managed files, otherwise the UI shows an unclassified site. URL routing accepts query strings. Existing 0.4.0 upgrades replace only the dashboard code and preserve the menu, DNS worker, authentication, configuration and job data. No separate Hetzner installation.
+
+## 0.4.0
+
+- Authenticated HTTPS panel on Netcup, live two-server inventory, job execution, DNS status and manual trigger, Site Pull export and new-site Netcup restore.
+- Safe menu insertion, no separate Hetzner installation. Existing DNS and CLI code retained.
+
+## 0.3.3 - Asynchronous installation and DNS difference reporting
+
+- Remove synchronous multi-zone peer scan from installer; queue systemd worker without waiting.
+- Report excluded-zone reason, record counts, RRset differences and served SOA for pending verification.
+- Preserve strict verification, DNS write policy and bulk transfer.
+
+## 0.3.2 - Netcup-only deployment
+
+- Run the secondary worker over verified SSH stdin, without a preinstalled Hetzner application.
+- Check remote NS2 identity, root and DB access; retain safe secondary locking.
+- Preserve strict SSH host-key checking, existing keys, DNS eligibility rules and bulk transfer.
+- Surface known SSH/peer failure reasons without dumping credentials.
+
+## 0.3.1 - DNS inventory hotfix
+
+- Preserve empty trailing TSV columns from MySQL (NATIVE zones have no master).
+- Reject genuinely malformed inventory rows with a controlled error.
+- Regression tests cover the real subprocess output path. No DNS policy or Bulk Transfer changes.
+
+## 0.3.0 - DNS worker pilot
+
+- Primary-driven reconciliation, strict SSH peer check, Tailscale AXFR, full stored-record fingerprint, safe NS2 creation and forced refresh, systemd timer, status and tests. Existing bulk transfer retained. No production web release.
+
+# Changelog
+
+## 0.2.0 - development milestone
+- Added bulk per-domain CSV validation and mixed-profile planning.
+- Added Bulk Transfer using Site Pull 1.0.1 API, private persistent status and verified bundle exports.
+- Added controlled fresh-site restore CLI (live acceptance pending).
+- Added local Bulk Transfer interface and strict Host/Origin checks.
+- Added read-only primary/secondary authoritative comparison and new-park DNS preview.
+- Retained 0.1.0 planning and static web functionality.
+- No production package, tag, GitHub commit, or server deployment.
