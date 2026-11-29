@@ -504,7 +504,8 @@ def apply(name, fingerprint, confirm):
                 try:
                     dns.call(['pdns_control', 'purge', name + '$'])
                     result['rollback_verified'] = _verify_wire(rollback_state, cfg['primary_ip'])
-                    dns.call(['pdns_control', 'notify', name])
+                    if result['rollback_verified']:
+                        dns.call(['pdns_control', 'notify', name])
                 except Blocked: result['rollback_verified'] = False
             except (Blocked, OSError, ValueError):
                 result.update(status='rollback-blocked', applied=True if rollback_outcome is False else None,

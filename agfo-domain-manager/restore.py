@@ -17,7 +17,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from domain_manager import domain
-from web_executor import command, cp_result, host_check, owned_paths, vhost_owner, Blocked
+from web_executor import command, cp_result, host_check, owned_paths, vhost_owner, Blocked, create_website
 from transfer import Batch, private_dir, verify_bundle, TransferError, SAFE_CONSTANTS
 
 
@@ -60,8 +60,9 @@ def restore(folder,bundle,server):
     home=Path('/home')/name; vhost=Path('/usr/local/lsws/conf/vhosts')/name
     if any(p.exists() or p.is_symlink() for p in (home,vhost)): raise TransferError('Existing target site: refusing overwrite')
     if name in [x.strip().rstrip('.') for x in command(['pdnsutil','list-all-zones']).splitlines()]: raise TransferError('Existing local DNS zone: review needed')
-    # CP may create a placeholder DNS zone. Caller explicitly approves that side effect.
-    cp_result(command(['cyberpanel','createWebsite','--package','Default','--owner','admin','--domainName',name,'--email','admin@'+name,'--php',phpver],900))
+    # The same fresh-zone preflight/primary setup as a new static website.
+    # No record or registrar cutover is performed by this step.
+    dns_setup = create_website(name, server, phpver)
     root,vconf=owned_paths(name); uid,gid=vhost_owner(vconf); username=pwd.getpwuid(uid).pw_name
     if root.stat().st_uid!=uid: raise TransferError('Unexpected docroot owner; site retained for inspection')
     if any(p.name not in ('index.html','.well-known') or p.is_symlink() for p in root.iterdir()): raise TransferError('Unexpected content in newly created site')
@@ -104,7 +105,7 @@ def restore(folder,bundle,server):
     run(prefix+['chmod','600',str(root/'wp-config.php')])
     run(wp_cmd+['core','is-installed','--skip-plugins','--skip-themes'],env=env)
     # Public URL still belongs to source until DNS is separately approved.
-    return dict(info,site_created=True,db_tables_verified=len(tables),dns='pending separate cutover',source_token='target Site Pull tokens removed; revoke original source token')
+    return dict(info,site_created=True,db_tables_verified=len(tables),dns='pending separate cutover',dns_setup=dns_setup,source_token='target Site Pull tokens removed; revoke original source token')
 
 
 def main():

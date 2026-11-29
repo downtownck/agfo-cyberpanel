@@ -1,4 +1,10 @@
-## 0.5.2 — Current delta
+## 0.5.3 — Current delta
+
+New Netcup zones created by the explicit website or fresh restore action are provisioned as primary with the verified Hetzner Tailscale peer as an additive ALSO-NOTIFY and ALLOW-AXFR-FROM target. Preconditions include the running PowerDNS primary setting, exact local/peer identity, no pre-existing zone and no configured external authority. Existing DNS records, existing zone kinds, global PowerDNS configuration and operator repairs are preserved. The existing DNS lock protects new-zone provisioning from reconciliation.
+
+After primary changes, cache purge precedes notification. Notify queue acknowledgement and secondary verification remain distinct. NATIVE zones retain explicit transfer reconciliation without silent conversion. Reviewed no-mail application already purged before notify; its rollback now withholds notify when restored wire answers remain unverified. The 15-minute scheduler is retained as periodic reconciliation in addition to notifications.
+
+## 0.5.2 — Retained timer compatibility
 
 Empty systemd timer arrays may be absent from show output, even with --all. Verification accepts that documented formatter behavior while preserving all nonempty-calendar, scalar identity and interval checks. Runner observes the worker's status for up to five seconds and surfaces failures seen during that window; later outcomes remain in the private status file. No existing DNS records or timing policy are changed by this compatibility fix.
 

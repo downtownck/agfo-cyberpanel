@@ -1,3 +1,11 @@
+## 0.5.3 — 2026-11-30
+
+- Provision only zones newly created by Netcup website creation or Site Pull restore as PowerDNS primary zones, with the verified Hetzner Tailscale peer in additive notification and AXFR metadata. Preserve existing zones, external authority exclusions and Hetzner hosting behavior.
+- Check the running primary setting and peer identity before website creation. Preserve the operator's existing PowerDNS configuration; do not restart PowerDNS or mass-convert NATIVE zones during installation.
+- Clear the zone cache before primary notifications; keep explicit AXFR reconciliation and independent secondary verification. A notification queue acknowledgement never means that NS2 has been verified.
+- Retain the no-mail commit → purge → primary verification → notify sequence. Withhold rollback notifications if restored authoritative answers have not been verified.
+- Keep the 0.5.2 timer compatibility fix, durable upgrade queue, menu login, TXT normalization, 15-minute reconciliation and complete prior feature inventory.
+
 ## 0.5.2 — 2026-11-30
 
 - Fix false calendar-schedule rejection: systemctl's timer-array printer omits an empty TimersCalendar array even with --all. Accept absence or explicitly empty output while retaining real calendar, clock-change, wrong interval and identity checks.

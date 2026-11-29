@@ -13,7 +13,7 @@ UNIT='agfo-domain-manager-panel.service'
 DNS='agfo-domain-manager-dns.service'
 TIMER='agfo-domain-manager-dns.timer'
 TIMER_PATH=Path('/etc/systemd/system')/TIMER
-VERSION='0.5.2'
+VERSION='0.5.3'
 ROOT_UID=0
 UNSET=object()
 
@@ -153,7 +153,7 @@ def _upgrade_locked(progress,release_dns):
         if path.is_symlink() or not path.exists() or path.stat().st_uid!=ROOT_UID:raise RuntimeError('Unexpected managed path')
     manifest=json.loads(MANIFEST.read_text());cfg_path=STATE/'panel-config.json';old_cfg=json.loads(cfg_path.read_text())
     role=json.loads((STATE/'config.json').read_text())['role']
-    if manifest.get('slug')!='agfo-domain-manager' or manifest.get('server')!='netcup' or role!='netcup' or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
+    if manifest.get('slug')!='agfo-domain-manager' or manifest.get('server')!='netcup' or role!='netcup' or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
         raise RuntimeError('Managed Netcup 0.4.x or 0.5.x required')
     cfg=token_auth.ensure_auth(old_cfg);public=urlsplit(cfg['public_url'])
     if cfg.get('port')!=8825 or public.scheme!='https' or public.port!=8825:raise RuntimeError('Unexpected panel configuration')
@@ -164,7 +164,7 @@ def _upgrade_locked(progress,release_dns):
     menu_plan=menu_integration.prepare_live(MENU,cfg_path,cfg)
     for row in files:
         if row['path'].endswith('.py'):compile((source/row['path']).read_text(),row['path'],'exec')
-    backup=Path(tempfile.mkdtemp(prefix='revision-052-',dir=str(STATE)));os.chmod(backup,0o700)
+    backup=Path(tempfile.mkdtemp(prefix='revision-053-',dir=str(STATE)));os.chmod(backup,0o700)
     change=Changes(backup);timer_active=active(TIMER);timer_stopped=False;panel_stopped=False
     mirror=menu_plan['files'].get(str(getattr(menu_integration,'MIRROR_PATH','')))
     if mirror:

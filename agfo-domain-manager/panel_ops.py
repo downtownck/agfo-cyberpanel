@@ -90,7 +90,7 @@ def dispatch(action,role,data):
 def remote(action,data=None):
     c=config(); peer=str(ipaddress.IPv4Address(c['peer'])); key=Path(c['key'])
     if not key.is_file() or key.stat().st_uid!=0 or key.stat().st_mode&0o077: raise web.Blocked('Unsafe SSH key')
-    sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','web_executor','panel_ops')]
+    sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','panel_ops')]
     code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\nprint(json.dumps(m.dispatch('+repr(action)+',"hetzner",'+repr(data)+')))\n'
     argv=['ssh','-i',str(key),'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=7','root@'+peer,'/usr/bin/python3 -B -']
     p=subprocess.run(argv,input=code,text=True,capture_output=True,timeout=7200 if action in ('apply','apply-web-only') else 25)

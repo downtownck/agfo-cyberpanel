@@ -292,6 +292,61 @@ class ApplyFlow(unittest.TestCase):
             self.assertEqual(verify.call_args.args[0]['records'][0]['content'], m._hex(m._new_soa(before, 11)))
             remote.assert_not_called()
 
+    def test_committed_no_mail_change_purges_and_verifies_before_notify(self):
+        with self.env() as (root, before, after, tx, calls, remote, verify):
+            events = []
+            tx.side_effect = lambda sql: (events.append('commit') or (True, [101, 102, 103]))
+            calls.side_effect = lambda args, **kwargs: (events.append(args[1]) or 'OK')
+            verify.side_effect = lambda state, ip: (events.append('verify:' + ip) or True)
+            result = m.apply(NAME, m._fingerprint(before), 'APPLY-NO-MAIL')
+            self.assertTrue(result['verified'])
+            self.assertEqual(events[:4], ['commit', 'purge', 'verify:' + CFG['primary_ip'], 'notify'])
+
+    def test_rollback_purges_restored_state_before_notify(self):
+        outcomes = iter([(True, [101, 102, 103]), (True, [7, 8, 9])])
+        answers = iter([False, True])
+        with self.env() as (root, before, after, tx, calls, remote, verify):
+            events = []
+            tx.side_effect = lambda sql: (events.append('commit') or next(outcomes))
+            calls.side_effect = lambda args, **kwargs: (events.append(args[1]) or 'OK')
+            verify.side_effect = lambda state, ip: (events.append('verify') or next(answers))
+            result = m.apply(NAME, m._fingerprint(before), 'APPLY-NO-MAIL')
+            self.assertEqual(result['status'], 'rolled-back')
+            self.assertEqual(events, ['commit', 'purge', 'verify', 'commit', 'purge', 'verify', 'notify'])
+
+    def test_unverified_rollback_cannot_announce_stale_answers(self):
+        outcomes = [(True, [101, 102, 103]), (True, [7, 8, 9])]
+        with self.env(transaction={'side_effect': outcomes}, wire=False) as (root, before, after, tx, calls, remote, verify):
+            result = m.apply(NAME, m._fingerprint(before), 'APPLY-NO-MAIL')
+            self.assertEqual(result['status'], 'rolled-back')
+            self.assertFalse(result['rollback_verified'])
+            self.assertEqual([c.args[0][1] for c in calls.call_args_list], ['purge', 'purge'])
+
+    def test_failed_purge_never_notifies_even_after_rollback(self):
+        outcomes = [(True, [101, 102, 103]), (True, [7, 8, 9])]
+        with self.env(transaction={'side_effect': outcomes}) as (root, before, after, tx, calls, remote, verify):
+            calls.side_effect = m.Blocked('purge failed')
+            result = m.apply(NAME, m._fingerprint(before), 'APPLY-NO-MAIL')
+            self.assertEqual(result['status'], 'rolled-back')
+            self.assertFalse(result['rollback_verified'])
+            self.assertEqual([c.args[0][1] for c in calls.call_args_list], ['purge', 'purge'])
+            remote.assert_not_called()
+
+    def test_notification_failure_preserves_verified_committed_dns(self):
+        with self.env() as (root, before, after, tx, calls, remote, verify):
+            def command(args, **kwargs):
+                if args[1] == 'notify':
+                    raise m.Blocked('notify failed')
+                return 'OK'
+            calls.side_effect = command
+            result = m.apply(NAME, m._fingerprint(before), 'APPLY-NO-MAIL')
+            self.assertTrue(result['applied'])
+            self.assertTrue(result['primary_verified'])
+            self.assertFalse(result['verified'])
+            self.assertEqual(result['status'], 'applied-pending-replication')
+            self.assertEqual(tx.call_count, 1)
+            remote.assert_not_called()
+
     def test_rollback_refuses_concurrent_edit(self):
         changed = prepared(state())[-1]; changed['records'][3]['content'] = m._hex('192.0.2.99')
         with self.env(transaction={'side_effect': [(True, [101, 102, 103]), (False, [0, 0, 0])]}, read=changed) as (root, before, after, tx, calls, remote, verify):

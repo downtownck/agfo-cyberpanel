@@ -1,40 +1,54 @@
-AGFO Domain Manager 0.5.2 — verification record
-Release date: 2026-11-30 (Europe/Istanbul)
+AGFO Domain Manager 0.5.3 — verification record
+Date: 2026-11-30 (Europe/Istanbul)
 Interpreter: Python 3.12.14
+
+Result: 254 tests; 252 passed, 2 skipped (legacy tests requiring root).
 Command: python3 -m unittest discover -v
-Result: 204 tests run; 202 passed; 2 skipped (root-dependent existing tests).
 
-Completed checks:
-- Empty TimersCalendar arrays may be omitted, including with --all. Verified
-  against systemd v255 src/systemctl/systemctl-show.c and the generic fallback
-  in src/shared/bus-print-properties.c; regression fixtures match that output.
-- Complete upgrade succeeds with omitted-calendar output. Actual calendar
-  triggers still cause rollback; real interval, clock and identity checks remain.
-- Runner observes initial private status for a bounded five seconds and reports
-  delayed failure, early completion or actual ongoing phase correctly. Safely
-  attributable early worker validation failures update the status record.
-- Previous real subprocess flock, private staging, checksum, authentication,
-  TXT normalization, no-mail transaction and rollback tests remain passing.
-- 37 Python files parsed using Python 3.8 syntax rules.
-- 5 Bash scripts passed bash -n; 3 embedded scripts passed node --check.
-- All 53 members from the retained 0.5.1 archive remain present.
-- git diff --check passed.
+New release coverage:
+- Fresh Netcup website creation and Site Pull restore use the same guarded primary-zone setup.
+- Private state, running primary setting, NS1/NS2 role and verified Tailscale peer checks.
+- Existing zones, existing managed sites, configured external authorities and Hetzner hosting placeholders preserved.
+- Additive AXFR/notification metadata, primary kind, row-order normalization and before-state backup.
+- DNS lock covers preflight, CyberPanel creation and configuration; busy lock prevents site creation.
+- Publication order: zone cache purge, authoritative SOA verification, then NOTIFY queue.
+- Purge/verification failure withholds notify. Queue failure preserves valid settings and explicit AXFR fallback.
+- Partial settings failures retain uncertain state and backup; no unsafe whole-list metadata rollback.
+- No-mail commit/rollback cache and notification ordering; unverified rollback is not announced.
+- Isolated remote payload runs without an installed Domain Manager or Netcup configuration on Hetzner.
+- Prior TXT, token/menu, timer, upgrade queue, transfer and reviewed no-mail regression suite retained.
 
-Scope:
-File operations, checksums, local HTTPS and subprocess flock contention are real.
-Systemd manager/service operations, database, DNS, SSH and CyberPanel calls are
-simulated in unit tests. The timer-format finding was verified in upstream
-source, not against this user's live systemctl output. No live Netcup install,
-real PowerDNS/MySQL write, production menu rendering or DNS replication ran here.
-Python 3.8 compatibility was syntax checked; tests ran on Python 3.12.14.
-A queued or waiting status is not proof of completed installation. The target
-must complete the background upgrade and the separate menu verification.
+Additional checks:
+- 41 Python files parse with Python 3.8 grammar.
+- 4 application shell scripts and tools/make-packages.sh pass bash -n.
+- 3 embedded JavaScript scripts pass node --check.
+- All 53 members of the retained 0.5.2 archive remain in this release inventory.
 
-Full test output:
+Verification limits:
+- System commands, SQL and authoritative DNS responses are simulated in unit tests.
+- Tests use real temporary files, subprocesses, filesystem locks, local HTTPS and isolated payload execution where applicable.
+- No production CyberPanel/systemd/MySQL/PowerDNS deployment, live DNS change or real email send was performed here.
+- No Firewall AI sender fix is included: the current live peers.py source is absent from the repository.
+- Python 3.8 compatibility is grammar checked; tests run on the interpreter identified above.
+
+Actual test output follows:
 
 test_mixed (test_bulk.Bulk.test_mixed) ... ok
 test_compare (test_dns_cluster.DNS.test_compare) ... ok
 test_zone (test_dns_cluster.DNS.test_zone) ... ok
+test_authoritative_serial_is_checked_after_purge_before_notify (test_dns_notifications.Publish.test_authoritative_serial_is_checked_after_purge_before_notify) ... ok
+test_failed_purge_cannot_notify (test_dns_notifications.Publish.test_failed_purge_cannot_notify) ... ok
+test_invalid_domain_cannot_run_a_command (test_dns_notifications.Publish.test_invalid_domain_cannot_run_a_command) ... ok
+test_partial_verification_arguments_never_mutate (test_dns_notifications.Publish.test_partial_verification_arguments_never_mutate) ... ok
+test_stale_primary_after_purge_is_not_notified (test_dns_notifications.Publish.test_stale_primary_after_purge_is_not_notified) ... ok
+test_zone_cache_is_cleared_before_notification (test_dns_notifications.Publish.test_zone_cache_is_cleared_before_notification) ... ok
+test_equal_zone_does_not_generate_repeated_notifications (test_dns_notifications.ReconcileNotifications.test_equal_zone_does_not_generate_repeated_notifications) ... ok
+test_external_authority_never_notifies_or_changes_metadata (test_dns_notifications.ReconcileNotifications.test_external_authority_never_notifies_or_changes_metadata) ... ok
+test_failed_purge_stops_notification_and_transfer (test_dns_notifications.ReconcileNotifications.test_failed_purge_stops_notification_and_transfer) ... ok
+test_native_zone_keeps_explicit_transfer_without_conversion (test_dns_notifications.ReconcileNotifications.test_native_zone_keeps_explicit_transfer_without_conversion) ... ok
+test_notify_failure_is_visible_and_preserves_explicit_transfer (test_dns_notifications.ReconcileNotifications.test_notify_failure_is_visible_and_preserves_explicit_transfer) ... ok
+test_plan_performs_no_cache_metadata_or_notification_changes (test_dns_notifications.ReconcileNotifications.test_plan_performs_no_cache_metadata_or_notification_changes) ... ok
+test_primary_purges_then_notifies_and_still_verifies_transfer (test_dns_notifications.ReconcileNotifications.test_primary_purges_then_notifies_and_still_verifies_transfer) ... ok
 test_differences_are_scoped_and_do_not_expose_rdata (test_dns_sync.Comparison.test_differences_are_scoped_and_do_not_expose_rdata) ... ok
 test_duplicate_count_and_missing (test_dns_sync.Comparison.test_duplicate_count_and_missing) ... ok
 test_installer_does_not_run_full_plan_synchronously (test_dns_sync.Comparison.test_installer_does_not_run_full_plan_synchronously) ... ok
@@ -78,14 +92,19 @@ test_already_configured_requires_secondary_check_for_verified_claim (test_mail_d
 test_apply_backup_then_commit_verify_both_and_preserve_other_records (test_mail_dns.ApplyFlow.test_apply_backup_then_commit_verify_both_and_preserve_other_records) ... ok
 test_atomic_compare_swap_rejects_race_with_no_cache_or_peer_action (test_mail_dns.ApplyFlow.test_atomic_compare_swap_rejects_race_with_no_cache_or_peer_action) ... ok
 test_busy_sync_lock_is_a_clear_block_before_inspection (test_mail_dns.ApplyFlow.test_busy_sync_lock_is_a_clear_block_before_inspection) ... ok
+test_committed_no_mail_change_purges_and_verifies_before_notify (test_mail_dns.ApplyFlow.test_committed_no_mail_change_purges_and_verifies_before_notify) ... ok
 test_failed_primary_verify_rolls_back_only_own_state_and_advances_serial (test_mail_dns.ApplyFlow.test_failed_primary_verify_rolls_back_only_own_state_and_advances_serial) ... ok
+test_failed_purge_never_notifies_even_after_rollback (test_mail_dns.ApplyFlow.test_failed_purge_never_notifies_even_after_rollback) ... ok
 test_missing_confirmation_never_inspects_or_writes (test_mail_dns.ApplyFlow.test_missing_confirmation_never_inspects_or_writes) ... ok
+test_notification_failure_preserves_verified_committed_dns (test_mail_dns.ApplyFlow.test_notification_failure_preserves_verified_committed_dns) ... ok
 test_primary_changed_during_replication_requires_review (test_mail_dns.ApplyFlow.test_primary_changed_during_replication_requires_review) ... ok
+test_rollback_purges_restored_state_before_notify (test_mail_dns.ApplyFlow.test_rollback_purges_restored_state_before_notify) ... ok
 test_rollback_refuses_concurrent_edit (test_mail_dns.ApplyFlow.test_rollback_refuses_concurrent_edit) ... ok
 test_secondary_failure_reports_pending_not_completed_verification (test_mail_dns.ApplyFlow.test_secondary_failure_reports_pending_not_completed_verification) ... ok
 test_stale_fingerprint_blocks_before_backup_and_write (test_mail_dns.ApplyFlow.test_stale_fingerprint_blocks_before_backup_and_write) ... ok
 test_uncertain_commit_is_not_retried_or_claimed_reverted (test_mail_dns.ApplyFlow.test_uncertain_commit_is_not_retried_or_claimed_reverted) ... ok
 test_uncertain_rollback_is_not_claimed_applied_or_restored (test_mail_dns.ApplyFlow.test_uncertain_rollback_is_not_claimed_applied_or_restored) ... ok
+test_unverified_rollback_cannot_announce_stale_answers (test_mail_dns.ApplyFlow.test_unverified_rollback_cannot_announce_stale_answers) ... ok
 test_external_parent_referral_blocks_even_if_local_zone_matches (test_mail_dns.AuthorityChecks.test_external_parent_referral_blocks_even_if_local_zone_matches) ... ok
 test_local_primary_identity_required (test_mail_dns.AuthorityChecks.test_local_primary_identity_required) ... ok
 test_myisam_backend_rejected (test_mail_dns.AuthorityChecks.test_myisam_backend_rejected) ... ok
@@ -158,6 +177,44 @@ test_no_mail_review_is_session_bound_and_consumed (test_panel_actions.PanelActio
 test_token_login_cleans_url_and_preserves_password (test_panel_actions.PanelActions.test_token_login_cleans_url_and_preserves_password) ... ok
 test_token_obeys_host_ip_disabled_and_rate_limit (test_panel_actions.PanelActions.test_token_obeys_host_ip_disabled_and_rate_limit) ... ok
 test_web_only_confirmation_does_not_silently_apply_dns (test_panel_actions.PanelActions.test_web_only_confirmation_does_not_silently_apply_dns) ... ok
+test_auto_acl_disabled_is_preserved (test_primary_dns.FreshZoneTests.test_auto_acl_disabled_is_preserved) ... ok
+test_configured_external_zone_stays_untouched (test_primary_dns.FreshZoneTests.test_configured_external_zone_stays_untouched) ... ok
+test_database_metadata_order_does_not_cause_false_rollback (test_primary_dns.FreshZoneTests.test_database_metadata_order_does_not_cause_false_rollback) ... ok
+test_directnic_zone_stays_native_and_unnotified (test_primary_dns.FreshZoneTests.test_directnic_zone_stays_native_and_unnotified) ... ok
+test_dns_lock_covers_create_and_configuration (test_primary_dns.FreshZoneTests.test_dns_lock_covers_create_and_configuration) ... ok
+test_dnssec_zone_is_retained_for_review (test_primary_dns.FreshZoneTests.test_dnssec_zone_is_retained_for_review) ... ok
+test_existing_notify_and_exact_cidr_acl_are_not_duplicated (test_primary_dns.FreshZoneTests.test_existing_notify_and_exact_cidr_acl_are_not_duplicated) ... ok
+test_existing_operation_prevents_partial_new_site (test_primary_dns.FreshZoneTests.test_existing_operation_prevents_partial_new_site) ... ok
+test_existing_zone_is_never_retyped_or_created_over (test_primary_dns.FreshZoneTests.test_existing_zone_is_never_retyped_or_created_over) ... ok
+test_external_metadata_addition_is_never_erased_by_failure_handling (test_primary_dns.FreshZoneTests.test_external_metadata_addition_is_never_erased_by_failure_handling) ... ok
+test_external_record_change_blocks_rollback_over_live_changes (test_primary_dns.FreshZoneTests.test_external_record_change_blocks_rollback_over_live_changes) ... ok
+test_hetzner_hosting_does_not_create_another_primary (test_primary_dns.FreshZoneTests.test_hetzner_hosting_does_not_create_another_primary) ... ok
+test_legacy_master_setting_supported_without_exposing_other_configuration (test_primary_dns.FreshZoneTests.test_legacy_master_setting_supported_without_exposing_other_configuration) ... ok
+test_metadata_command_failure_retains_before_backup_and_reports_partial_state (test_primary_dns.FreshZoneTests.test_metadata_command_failure_retains_before_backup_and_reports_partial_state) ... ok
+test_new_zone_becomes_primary_and_notification_follows_purge (test_primary_dns.FreshZoneTests.test_new_zone_becomes_primary_and_notification_follows_purge) ... ok
+test_notify_command_failure_retains_valid_primary_with_pending_result (test_primary_dns.FreshZoneTests.test_notify_command_failure_retains_valid_primary_with_pending_result) ... ok
+test_preflight_is_read_only (test_primary_dns.FreshZoneTests.test_preflight_is_read_only) ... ok
+test_publication_purge_failure_retains_primary_and_never_sends_notify (test_primary_dns.FreshZoneTests.test_publication_purge_failure_retains_primary_and_never_sends_notify) ... ok
+test_real_existing_web_update_does_not_touch_dns (test_primary_dns.FreshZoneTests.test_real_existing_web_update_does_not_touch_dns) ... park.example.test: backup /tmp/tmp6gy2pj57/backups/park.example.test-hucoefvv
+ok
+test_real_fresh_web_flow_configures_primary_before_publishing_site (test_primary_dns.FreshZoneTests.test_real_fresh_web_flow_configures_primary_before_publishing_site) ... park.example.test: backup /tmp/tmpv7gehcpt/backups/park.example.test-da00jsv6
+park.example.test: CyberPanel site created; DNS setup: primary-notified
+ok
+test_real_hetzner_web_flow_preserves_hosting_only_behavior (test_primary_dns.FreshZoneTests.test_real_hetzner_web_flow_preserves_hosting_only_behavior) ... park.example.test: backup /tmp/tmpoy88u7ey/backups/park.example.test-ks47vo_y
+park.example.test: CyberPanel site created; DNS setup: hosting-only
+ok
+test_real_restore_flow_stops_before_creation_on_dns_preflight_failure (test_primary_dns.FreshZoneTests.test_real_restore_flow_stops_before_creation_on_dns_preflight_failure) ... ok
+test_real_restore_flow_uses_same_fresh_primary_setup (test_primary_dns.FreshZoneTests.test_real_restore_flow_uses_same_fresh_primary_setup) ... ok
+test_real_web_flow_primary_disabled_never_calls_cyberpanel (test_primary_dns.FreshZoneTests.test_real_web_flow_primary_disabled_never_calls_cyberpanel) ... park.example.test: backup /tmp/tmphn13n_an/backups/park.example.test-_33hn3ju
+ok
+test_running_primary_disabled_blocks_before_website_creation (test_primary_dns.FreshZoneTests.test_running_primary_disabled_blocks_before_website_creation) ... ok
+test_secondary_zone_created_unexpectedly_is_not_promoted (test_primary_dns.FreshZoneTests.test_secondary_zone_created_unexpectedly_is_not_promoted) ... ok
+test_stale_authoritative_serial_blocks_notify_but_retains_settings (test_primary_dns.FreshZoneTests.test_stale_authoritative_serial_blocks_notify_but_retains_settings) ... ok
+test_tsig_zone_is_retained_for_review (test_primary_dns.FreshZoneTests.test_tsig_zone_is_retained_for_review) ... ok
+test_unexpected_apex_ns_does_not_rewrite_records (test_primary_dns.FreshZoneTests.test_unexpected_apex_ns_does_not_rewrite_records) ... ok
+test_unsafe_config_is_rejected_before_site_creation (test_primary_dns.FreshZoneTests.test_unsafe_config_is_rejected_before_site_creation) ... ok
+test_wrong_peer_role_or_tailscale_address_blocks_before_creation (test_primary_dns.FreshZoneTests.test_wrong_peer_role_or_tailscale_address_blocks_before_creation) ... ok
+test_embedded_modules_support_fresh_hetzner_site_without_netcup_config (test_remote_payload.RemotePayloadTests.test_embedded_modules_support_fresh_hetzner_site_without_netcup_config) ... ok
 test_authoritative_wire_and_ttl (test_revision.RevisionTests.test_authoritative_wire_and_ttl) ... ok
 test_dashboard_contract (test_revision.RevisionTests.test_dashboard_contract) ... ok
 test_external_authority_separate_from_storage (test_revision.RevisionTests.test_external_authority_separate_from_storage) ... ok
@@ -205,7 +262,7 @@ test_real_calendar_trigger_still_rolls_back_upgrade (test_upgrade.ManagedUpgrade
 test_rollback_conflict_does_not_leave_panel_stopped (test_upgrade.ManagedUpgrade.test_rollback_conflict_does_not_leave_panel_stopped) ... ok
 test_root_and_file_guards_remain_enforced (test_upgrade.ManagedUpgrade.test_root_and_file_guards_remain_enforced) ... ok
 test_stale_menu_plan_cannot_overwrite_admin_change (test_upgrade.ManagedUpgrade.test_stale_menu_plan_cannot_overwrite_admin_change) ... ok
-test_supported_versions_include_050_and_retry_of_051 (test_upgrade.ManagedUpgrade.test_supported_versions_include_050_and_retry_of_051) ... ok
+test_supported_versions_include_04x_05x_and_current_retry (test_upgrade.ManagedUpgrade.test_supported_versions_include_04x_05x_and_current_retry) ... ok
 test_timer_restoration_releases_dns_but_keeps_dashboard_gate (test_upgrade.ManagedUpgrade.test_timer_restoration_releases_dns_but_keeps_dashboard_gate) ... ok
 test_unchanged_menu_and_tag_have_reload_receipt (test_upgrade.ManagedUpgrade.test_unchanged_menu_and_tag_have_reload_receipt) ... ok
 test_unchanged_menu_concurrent_edit_is_not_adopted_for_rollback (test_upgrade.ManagedUpgrade.test_unchanged_menu_concurrent_edit_is_not_adopted_for_rollback) ... ok
@@ -240,6 +297,6 @@ test_forward_wrong_status (test_web_executor.WebTests.test_forward_wrong_status)
 test_static (test_web_executor.WebTests.test_static) ... ok
 
 ----------------------------------------------------------------------
-Ran 204 tests in 6.853s
+Ran 254 tests in 7.181s
 
 OK (skipped=2)

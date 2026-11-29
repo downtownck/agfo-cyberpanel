@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-VERSION = '0.5.2'
+VERSION = '0.5.3'
 MODES = ('park', 'site', 'forward', 'default', 'wordpress', 'mail', 'ssl', 'delete')
 LABEL = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$')
 PROTECTED = {'localhost', 'local', 'example.com', 'example.org', 'example.net'}
@@ -116,7 +116,7 @@ def plan(name, mode, host, forward='', status=301, mail=False, ssl=True, php='8.
         steps.append({'host': host, 'action': 'mail', 'detail': 'Create mailbox; verify DKIM, SPF, DMARC and TLS before changing MX'})
     if mode in ('park', 'site', 'forward', 'default', 'wordpress'):
         steps.extend([
-            {'host': 'netcup', 'action': 'primary_dns', 'detail': 'Back up and preserve all existing records; set web A to chosen host only after approval'},
+            {'host': 'netcup', 'action': 'primary_dns', 'detail': 'For a newly created Netcup zone only: verify primary mode, configure primary kind and the verified Hetzner Tailscale notification/transfer target, clear cache, then notify. Existing zones and external DNS stay unchanged; public DNS cutover requires separate approval'},
             {'host': 'hetzner', 'action': 'secondary_dns', 'detail': 'Verify AXFR and equal SOA; never overwrite an existing primary/secondary zone'},
             {'host': 'registrar', 'action': 'delegation', 'detail': 'Verify NS and DNSSEC; change nameservers manually if needed'}])
     if mail_profile=='no-mail':

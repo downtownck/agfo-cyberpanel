@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Explicit CLI execution for fresh or previously managed, static websites.
 
-Never changes public DNS, never overwrites an unmanaged site, never deletes a site.
-Only CyberPanel's native website creation can add its local placeholder zone.
+Never changes DNS records or delegation, overwrites an unmanaged site, or deletes a site.
+CyberPanel creates fresh website zones; verified AGFO zones on Netcup receive
+primary/notification settings while external-authority zones stay untouched.
 """
 import argparse
 import base64
@@ -51,6 +52,25 @@ def cp_result(output):
                 raise Blocked('CyberPanel reported failure')
             return value
     raise Blocked('CyberPanel did not return its expected success JSON')
+
+
+def create_website(name, server, php):
+    """Use the same fresh-zone contract for static sites and Site Pull restores."""
+    name = domain(name)
+    args = ['cyberpanel', 'createWebsite', '--package', 'Default', '--owner', 'admin',
+            '--domainName', name, '--email', 'admin@' + name, '--php', php]
+
+    def create():
+        return cp_result(command(args, 900))
+
+    if server == 'netcup':
+        import primary_dns
+        try:
+            return primary_dns.create_site(name, server, create)
+        except (primary_dns.Blocked, primary_dns.dns.Blocked) as exc:
+            raise Blocked(str(exc)) from exc
+    create()
+    return {'status': 'hosting-only', 'records_changed': False}
 
 
 def host_check(ip):
@@ -174,6 +194,7 @@ def apply_web(item, server, allow_local_zone=False):
     fresh = not home.exists() and not vdir.exists() and not home.is_symlink() and not vdir.is_symlink()
     backup = Path(tempfile.mkdtemp(prefix=name+'-', dir=str(STATE/'backups')))
     print(name+': backup '+str(backup), flush=True)
+    dns_setup = None
     if fresh:
         if not allow_local_zone:
             raise Blocked('Explicit --allow-local-zone required for CyberPanel site creation')
@@ -182,10 +203,8 @@ def apply_web(item, server, allow_local_zone=False):
             raise Blocked('Existing local DNS zone: cannot create site without a separate DNS plan')
         if sp.exists():
             raise Blocked('Existing management record: manual review required')
-        args = ['cyberpanel','createWebsite','--package','Default','--owner','admin',
-                '--domainName',name,'--email','admin@'+name,'--php',item['php']]
-        cp_result(command(args, 900))
-        print(name+': CyberPanel site created; local placeholder DNS may exist', flush=True)
+        dns_setup = create_website(name, server, item['php'])
+        print(name+': CyberPanel site created; DNS setup: '+dns_setup['status'], flush=True)
     else:
         if not sp.is_file() or sp.is_symlink():
             raise Blocked('Existing website is not managed; no changes')
@@ -226,8 +245,11 @@ def apply_web(item, server, allow_local_zone=False):
                          (backup/filename).stat().st_mode & 0o777)
         print(name+': web file changes rolled back; newly created site, if any, retained', file=sys.stderr)
         raise
-    return {'domain':name,'mode':item['mode'],'ok':True,'backup':str(backup),
-            'dns':'Not changed by Domain Manager; verify CyberPanel local placeholder zone'}
+    result = {'domain':name,'mode':item['mode'],'ok':True,'backup':str(backup),
+              'dns':'DNS records and delegation unchanged by Domain Manager'}
+    if dns_setup is not None:
+        result['dns_setup'] = dns_setup
+    return result
 
 
 def main():

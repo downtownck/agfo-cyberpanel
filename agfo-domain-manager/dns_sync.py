@@ -22,6 +22,7 @@ EXTERNAL_DNS={'agfocert.com':'Directnic'}
 RETRY_SECONDS=900
 DNSSEC={'DNSKEY','RRSIG','NSEC','NSEC3','NSEC3PARAM','CDNSKEY','CDS'}
 class Blocked(Exception): pass
+class NotificationPending(Blocked): pass
 
 def call(args, timeout=15, env=None, payload=None):
     try:
@@ -52,6 +53,26 @@ def db(sql):
 
 def atom(s): return s.strip().rstrip('.').lower()
 def unhex(s): return bytes.fromhex(s).decode('utf-8')
+
+def publish_zone(name, primary=None, expected_serial=None):
+    """Clear this zone's cached answers before queueing a primary NOTIFY.
+
+    A successful NOTIFY only acknowledges the queue. Callers must still
+    verify the secondary separately and must provision primary mode/kind.
+    If purge fails, never announce potentially stale primary answers.
+    """
+    name=domain(name)
+    if primary is not None or expected_serial is not None:
+        if primary is None or type(expected_serial) is not int or not 0<=expected_serial<=4294967295:
+            raise Blocked('Primary notification verification arguments are incomplete')
+        primary=str(ipaddress.IPv4Address(primary))
+    call(['pdns_control','purge',name+'$'])
+    if primary is not None and soa(primary,name)!=expected_serial:
+        raise Blocked('Primary authoritative SOA differs after cache purge; notification not sent')
+    try:
+        call(['pdns_control','notify',name])
+    except Blocked as exc:
+        raise NotificationPending('NOTIFY could not be queued after cache purge') from exc
 
 def txt_bytes(text):
     """Return the concatenated octets of ONE TXT RR, never of an RRset.
@@ -246,7 +267,7 @@ def mismatch_fingerprint(a,b):
     return hashlib.sha256(json.dumps([a.get('digest'),b.get('digest'),b.get('served')]).encode()).hexdigest()
 
 def health(rows):
-    warnings=sum(r['status']=='pending-verification' for r in rows)
+    warnings=sum(r['status']=='pending-verification' or bool(r.get('notification_warning')) for r in rows)
     errors=sum(r['status'] not in ('excluded','in-sync','create','retrieve','pending-verification') for r in rows)
     return {'health':'error' if errors else 'warning' if warnings else 'ok','warnings':warnings,'errors':errors}
 
@@ -411,14 +432,31 @@ def run_sync(cfg,apply=False):
                 with log.open('a') as f: f.write(json.dumps({'domain':name,'before':allowed,'added':peer_tail,'at':time.time()})+'\n')
                 call(['pdnsutil','add-meta',name,'ALLOW-AXFR-FROM',peer_tail]);
                 if peer_tail not in snapshot(name)['meta'].get('ALLOW-AXFR-FROM',[]): raise Blocked('AXFR permission not verified')
-            # Purge even for equal SOA serials; CyberPanel can edit records without bumping it.
-            call(['pdns_control','purge',name+'$'])
             latest=snapshot(name)
             if latest['digest']!=a['digest']: raise Blocked('primary changed during reconciliation; retry')
+            # Purge even for equal SOA serials; CyberPanel can edit records
+            # without bumping it. PRIMARY/MASTER zones can also notify. Legacy
+            # NATIVE zones retain explicit AXFR reconciliation, without being
+            # silently converted or reported as notification-capable.
+            if z['kind'] in ('PRIMARY','MASTER'):
+                try:
+                    publish_zone(name,primary=primary,expected_serial=a['serial'])
+                    row['notification_queued']=True
+                except NotificationPending:
+                    # Publication is an acceleration, not a dependency of the
+                    # existing explicit transfer path. A failed purge or SOA
+                    # check still blocks; only a queue failure can fall back.
+                    row.update(notification_queued=False,
+                               notification_warning='NOTIFY could not be queued; explicit transfer reconciliation used',
+                               reason='Notification unavailable; explicit transfer verification follows')
+            else:
+                call(['pdns_control','purge',name+'$'])
             b=ssh(peer,key,'peer-apply',name,primary,a['serial'],a['digest']); row['secondary_serial']=b.get('serial')
             final=snapshot(name)
             if final['digest']==a['digest'] and b.get('digest')==a['digest'] and b.get('served')==a['serial']:
                 row.pop('comparison',None); row['status']='in-sync' if soa(peer,name)==a['serial'] else 'public-ns2-check-failed'
+                if row['status']=='in-sync' and row.get('notification_warning'):
+                    row['reason']='NOTIFY unavailable; explicit transfer and NS2 verification completed'
             else:
                 row['status']='pending-verification'; row['comparison']=comparison(final,b)
                 row['reason']='primary changed during transfer' if final['digest']!=a['digest'] else 'stored records differ' if b.get('digest')!=a['digest'] else 'secondary authoritative SOA differs'

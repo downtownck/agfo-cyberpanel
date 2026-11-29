@@ -1,11 +1,13 @@
-# AGFO Domain Manager 0.5.2
+# AGFO Domain Manager 0.5.3
 
-Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. Managed 0.4.0, 0.4.1, 0.4.2, 0.5.0 and 0.5.1 installations are upgraded in place by a background worker. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
+Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. Managed 0.4.0, 0.4.1, 0.4.2, 0.5.0, 0.5.1 and 0.5.2 installations are upgraded in place by a background worker. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
 
 ## This release
 
 | Component | Behavior |
 |---|---|
+| New Netcup DNS zones | Website creation and fresh Site Pull restore verify primary mode and the Hetzner peer, then provision only their new zone as primary with additive Tailscale notification/AXFR targets. Existing zones and external authorities are preserved. |
+| DNS notifications | Clear this zone's cache before queueing a notification. NS2 transfer and authoritative verification remain separate; the 15-minute worker still reconciles missed or equal-serial changes. |
 | Upgrade waiting | A verified private copy survives Runner cleanup. A systemd worker waits up to 25 minutes for the maintenance and DNS locks, then validates the current installation and upgrades automatically. The existing DNS operation is never stopped or killed. |
 | TXT comparison | Decode each TXT record's quoted strings and DNS escapes, join its strings without inserting spaces, and compare the resulting bytes. Do not join separate TXT records. Real content, TTL and duplicate-count differences remain detectable. |
 | Menu login | A persistent token creates the usual IP-bound session and redirects immediately to `/`. The password remains valid and unchanged. A CyberPanel Django tag checks the logged-in account's real administrator ACL before generating the link; no token is stored in a shared template. |
@@ -14,7 +16,9 @@ Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and 
 
 ## Install and upgrade
 
-Upload `agfo-domain-manager-0.5.2.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
+Upload `agfo-domain-manager-0.5.3.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
+
+Version 0.5.3 applies the reported primary-notification corrections to future zone creation and DNS publication. Installation does not rewrite `pdns.conf`, restart PowerDNS, or convert existing zones. The running primary setting must already be enabled for new Netcup zone creation. The operator-reported repairs to existing zones are preserved.
 
 Version 0.5.2 fixes the false `DNS timer has an unexpected calendar schedule` failure. The special timer-array printer in systemd v255 emits no `TimersCalendar` line for an empty array, even with `--all`. The previous verifier incorrectly required that line. Scalar identity and timing properties, the exact two 15-minute monotonic entries, and rejection of actual calendar entries remain enforced. A real conflicting calendar entry is now included in the bounded failure message for diagnosis.
 
@@ -38,7 +42,7 @@ python3 /opt/agfo-domain-manager/dns_timer.py verify
 systemctl list-timers agfo-domain-manager-dns.timer --no-pager
 ```
 
-The installed version must be `0.5.2` and `menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
+The installed version must be `0.5.3` and `menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
 
 The reviewed ZIP is reproduced under `/var/lib/agfo/packages/agfo-domain-manager/` and indexed with its SHA-256. A different archive for an existing version is refused. Release bytes are deterministic across Python/zlib versions.
 
@@ -75,6 +79,16 @@ The HTTPS service can also bind a verified local Tailscale IPv4 address, sharing
 
 Development CLI and loopback planning/transfer UI instructions are retained in [the 0.4.2 reference](docs/README-0.4.2.md); historical release-status statements there describe that version. Production entry is the authenticated HTTPS panel, not the loopback development UI.
 
+## New zones and DNS notifications
+
+The new-zone setup runs only inside an explicit fresh Netcup website or Site Pull restore action. It holds the existing DNS lock while checking that no zone exists, verifying the Netcup and Hetzner identities, creating the CyberPanel website and configuring the newly created zone. Existing managed websites keep their current DNS settings. A configured external authority stays excluded, and a Hetzner hosting placeholder is not promoted to primary.
+
+The helper reads the running daemon's primary setting without displaying configuration values. It requires an unsigned zone with the AGFO apex NS pair. It saves the prior zone kind and relevant metadata privately, preserves every existing notification/transfer target, and appends only the verified Hetzner Tailscale address. A newly created NATIVE zone is promoted to primary after cache clearing. No NS/A/MX/TXT record or registrar delegation is rewritten by this setup.
+
+Publication clears the zone cache, checks the primary's authoritative SOA and then queues NOTIFY. A temporary publication failure retains the configured primary zone and reports pending notification/replication. A settings validation failure retains the created website, current zone settings and private before-state backup for review; it does not overwrite metadata that an external administrator may have changed. The notification result never claims NS2 has synchronized. Periodic DNS Sync still verifies data and performs explicit transfer reconciliation where needed, including legacy NATIVE zones and equal-serial record changes.
+
+The no-mail executor keeps its existing commit, purge, authoritative record verification and notify order. Its restored records are no longer announced when rollback wire verification fails. Neither this package installation nor a read-only plan sends a test email or applies a DNS profile.
+
 ## Verification scope
 
 See `TEST-RESULTS.txt` for the actual release test run. Tests include local HTTPS token login, CSRF and session-bound DNS reviews, TXT single/split representation, genuine mismatch detection, transaction/rollback outcome handling, menu structure and ACL isolation, effective timer parsing and package integrity.
@@ -97,6 +111,9 @@ Removal is scoped to installed Domain Manager services, its owned menu/tag/regis
 - [DKIM TXT string concatenation, RFC 6376 §3.6.2.2](https://www.rfc-editor.org/rfc/rfc6376.html#section-3.6.2.2)
 - [SPF TXT string concatenation, RFC 7208 §3.3](https://www.rfc-editor.org/rfc/rfc7208.html#section-3.3)
 - [Null MX, RFC 7505](https://www.rfc-editor.org/rfc/rfc7505.html)
+- [PowerDNS primary and native modes](https://doc.powerdns.com/authoritative/modes-of-operation.html)
+- [PowerDNS per-zone notification and AXFR metadata](https://doc.powerdns.com/authoritative/domainmetadata.html)
+- [PowerDNS cache purge and notify commands](https://doc.powerdns.com/authoritative/manpages/pdns_control.1.html)
 - [PowerDNS Generic MySQL backend](https://doc.powerdns.com/authoritative/backends/generic-mysql.html)
 - [systemd timer semantics](https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html)
 - [systemd v255 timer-array printer](https://github.com/systemd/systemd/blob/v255/src/systemctl/systemctl-show.c)
