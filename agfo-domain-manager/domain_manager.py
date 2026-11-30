@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-VERSION = '0.7.5'
+VERSION = '0.7.6'
 MODES = ('park', 'site', 'forward', 'default', 'wordpress', 'mail', 'ssl', 'delete')
 LABEL = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$')
 PROTECTED = {'localhost', 'local', 'example.com', 'example.org', 'example.net'}
@@ -181,7 +181,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path != '/':
             self.send(404, b'{}')
             return
-        self.send(200, Path(__file__).with_name('ui.html').read_bytes(), 'text/html')
+        self.send(200, Path(__file__).with_name('ui.html').read_text().replace('__VERSION__', VERSION).encode(), 'text/html')
 
     def do_POST(self):
         try:

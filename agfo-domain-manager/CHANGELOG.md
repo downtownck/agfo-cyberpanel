@@ -1,3 +1,8 @@
+## 0.7.6 — 2026-11-30
+
+- Panel ve yerel planlayıcı başlığında sürüm sabit "0.7.1" yazılıydı; 0.7.2–0.7.5 kurulu olduğu halde başlık eski sürümü gösteriyordu. Başlık artık kurulu `VERSION` dosyasından doldurulur; sayfalarda sabit sürüm kalmadığını bir test denetler.
+- 0.7.5'in tüm işlevleri korunur.
+
 ## 0.7.5 — 2026-11-30
 
 - **Mail yok DNS incelemesi**: 0.6.2'den beri Hetzner eşi Tailscale adıyla/adresiyle tanımlı; inceleme ise eşin ns2'nin genel IP'si olmasını bekleyip "Configured DNS peer differs from the public secondary" hatasıyla duruyordu. Artık eş farklıysa SSH kimliği sorulur ve yalnız Hetzner ikincili olduğunu kanıtlarsa devam edilir.

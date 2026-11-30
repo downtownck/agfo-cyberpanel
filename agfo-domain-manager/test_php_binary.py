@@ -37,3 +37,14 @@ class SameUrl(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class HeaderVersion(unittest.TestCase):
+    def test_pages_carry_no_fixed_version(self):
+        import re
+        from pathlib import Path
+        here = Path(__file__).parent
+        for page in ('panel.html', 'ui.html'):
+            text = (here / page).read_text()
+            self.assertIn('__VERSION__', text)
+            self.assertIsNone(re.search(r'<small>\d+\.\d+\.\d+', text))

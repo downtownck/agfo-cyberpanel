@@ -120,7 +120,7 @@ class Handler(BaseHTTPRequestHandler):
             params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
             if 'token' in params or 't' in params:return self.token_login(params.get('token',[])+params.get('t',[]))
         if path=='/health':return self.send(200,{'ok':True})
-        if path=='/':return self.send(200,(APP/'panel.html').read_text().replace('__CSRF__',s['csrf']) if s else (APP/'login.html').read_text(),'text/html')
+        if path=='/':return self.send(200,(APP/'panel.html').read_text().replace('__CSRF__',s['csrf']).replace('__VERSION__',(APP/'VERSION').read_text().strip()) if s else (APP/'login.html').read_text(),'text/html')
         if not s:return self.send(401,{'error':'Login required'})
         try:
             if path=='/inventory':return self.send(200,ops.both())

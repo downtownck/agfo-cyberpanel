@@ -19,8 +19,8 @@ import upgrade_dashboard as upgrade
 
 
 def release_source(folder):
-    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.7.5\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
-           'VERSION':b'0.7.5\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
+    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.7.6\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
+           'VERSION':b'0.7.6\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
            'new_module.py':b'# new helper\n','examples/new.csv':b'domain,mode\nexample.test,park\n'}
     for name in ('self-hosted.json','none.json','self-hosted.source.json','none.source.json'):
         files['templates/mail/'+name]=(Path(__file__).parent/'templates/mail'/name).read_bytes()
@@ -29,7 +29,7 @@ def release_source(folder):
         path=folder/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         rows.append({'path':name,'mode':0o755 if name.endswith('.sh') else 0o644,
                      'sha256':hashlib.sha256(data).hexdigest()})
-    manifest={'slug':'agfo-domain-manager','version':'0.7.5','date':'2026-11-30','files':rows}
+    manifest={'slug':'agfo-domain-manager','version':'0.7.6','date':'2026-11-30','files':rows}
     (folder/'release.json').write_text(json.dumps(manifest,indent=2))
     return files,manifest
 
@@ -74,7 +74,7 @@ class PackageArchive(unittest.TestCase):
         (target/'index.json').write_text(json.dumps({'tools':{'other':unrelated}}))
         kept=archive.retain(self.source,target)
         self.assertEqual(kept['sha256'],metadata['sha256'])
-        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.7.5.zip').read_bytes(),first.read_bytes())
+        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.7.6.zip').read_bytes(),first.read_bytes())
         self.assertEqual(json.loads((target/'index.json').read_text())['tools']['other'],unrelated)
 
     def test_same_version_different_bytes_cannot_replace_archive(self):
@@ -262,8 +262,8 @@ class ManagedUpgrade(unittest.TestCase):
         phases=[]
         self.execute(progress=lambda state,message:phases.append(state))
         self.assertEqual(phases,['preflight','checking-ssh','installing'])
-        self.assertEqual((self.app/'VERSION').read_text(),'0.7.5\n')
-        self.assertEqual(json.loads(self.manifest.read_text())['version'],'0.7.5')
+        self.assertEqual((self.app/'VERSION').read_text(),'0.7.6\n')
+        self.assertEqual(json.loads(self.manifest.read_text())['version'],'0.7.6')
         self.transport_prepare.assert_called_once()
         self.transport.assert_called_once()
 
@@ -310,7 +310,7 @@ class ManagedUpgrade(unittest.TestCase):
                 release();worker.join(7)
         self.assertFalse(worker.is_alive());self.assertEqual(errors,[])
         self.assertEqual(states,['waiting-dns','preflight','checking-ssh','installing'])
-        self.assertEqual((self.app/'VERSION').read_text(),'0.7.5\n')
+        self.assertEqual((self.app/'VERSION').read_text(),'0.7.6\n')
         self.assertFalse(any(event[:2]==('systemctl','stop') and event[-1]==upgrade.DNS for event in self.events))
         self.assert_locks_free()
 
@@ -351,7 +351,7 @@ class ManagedUpgrade(unittest.TestCase):
         self.assertEqual(waits[0][0],waits[1][0]);self.assert_locks_free()
 
     def test_supported_versions_include_04x_05x_and_current_retry(self):
-        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1','0.6.2','0.7.0','0.7.5'):
+        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1','0.6.2','0.7.0','0.7.6'):
             with self.subTest(version=version):
                 self.manifest.write_text(json.dumps(dict(self.old_manifest,version=version)))
                 (self.app/'VERSION').write_text(version+'\n')
