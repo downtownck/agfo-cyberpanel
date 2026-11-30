@@ -29,5 +29,11 @@ class PhpBinary(unittest.TestCase):
         with self.assertRaises(w.Blocked): w.php_binary('8.4; rm')
 
 
+class SameUrl(unittest.TestCase):
+    def test_bare_origin_matches_curl_redirect_url(self):
+        self.assertEqual(w.same_url('https://cemalkara.com'), w.same_url('https://cemalkara.com/'))
+        self.assertNotEqual(w.same_url('https://cemalkara.com/a'), w.same_url('https://cemalkara.com/'))
+
+
 if __name__ == '__main__':
     unittest.main()

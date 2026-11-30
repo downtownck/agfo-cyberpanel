@@ -1,8 +1,13 @@
-# AGFO Domain Manager 0.7.2
+# AGFO Domain Manager 0.7.3
 
-**Tek kurulum Netcup'ta.** `agfo-domain-manager-0.7.2.zip` paketi yalnız Netcup üzerindeki **CyberPanel → AGFO Package Runner** ile yüklenir; kökteki `install.sh` çalışır. Panel, menü, kalıcı kuyruk, sürüm arşivi ve 15 dakikalık zamanlayıcı Netcup'ta kalır. Hetzner işlemleri, mevcut özel SSH anahtarı ve sıkı sunucu anahtarı denetimiyle **Tailscale üzerinden** yürütülür. Hetzner'a ayrı ZIP, Domain Manager paneli, zamanlayıcısı veya portu kurulmaz.
+**Tek kurulum Netcup'ta.** `agfo-domain-manager-0.7.3.zip` paketi yalnız Netcup üzerindeki **CyberPanel → AGFO Package Runner** ile yüklenir; kökteki `install.sh` çalışır. Panel, menü, kalıcı kuyruk, sürüm arşivi ve 15 dakikalık zamanlayıcı Netcup'ta kalır. Hetzner işlemleri, mevcut özel SSH anahtarı ve sıkı sunucu anahtarı denetimiyle **Tailscale üzerinden** yürütülür. Hetzner'a ayrı ZIP, Domain Manager paneli, zamanlayıcısı veya portu kurulmaz.
 
 0.5.4 DNS Sync düzeltmeleri ve 0.6.0 mail şablonu bu sürümün tabanındadır. Yönetilen Netcup 0.4.x, 0.5.x ve 0.6.x kurulumları ayarları korunarak kuyrukta yükseltilir. `/var/lib/agfo/server.json` kimliği Hetzner ise kurulum, yükseltme kuyruğu ve bağımsız panel başlatma yazma işleminden önce durur. Önceden kurulmuş Hetzner kopyası uzaktan otomatik kaldırılmaz; mevcut yerel güvenli kaldırma yolu korunur.
+
+## 0.7.3
+
+- Yönlendirme doğrulaması yalın alan adı hedefini (https://ornek.com) doğru karşılaştırır.
+- Yeni AGFO DNS bölgelerinde SOA ns1.agfocert.net / hostmaster.agfocert.net olarak yazılır.
 
 ## 0.7.2
 

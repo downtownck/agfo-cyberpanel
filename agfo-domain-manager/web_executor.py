@@ -21,6 +21,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 from domain_manager import batch, domain, plan, render_page
 
 STATE = Path('/var/lib/agfo/domain-manager')
@@ -174,6 +175,11 @@ def atomic_write(path, content, uid, gid, mode=0o644):
             os.unlink(temp)
 
 
+def same_url(url):
+    parts = urlsplit(url)
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), parts.path or '/', parts.query, parts.fragment))
+
+
 def check_http(item):
     name = item['domain']
     # Check local vhost without trusting public DNS or bypassing TLS verification.
@@ -183,7 +189,8 @@ def check_http(item):
                           '--resolve', name+':80:127.0.0.1', '-o', '/dev/null',
                           '-w', '%{http_code}\n%{redirect_url}', 'http://'+name+path], 25).splitlines()
         if item['mode'] == 'forward':
-            if result != [str(item['status']), item['forward']]:
+            # curl reports a bare origin with "/" appended (https://x.com -> https://x.com/).
+            if result[:1] != [str(item['status'])] or len(result) < 2 or same_url(result[1]) != same_url(item['forward']):
                 raise Blocked('Local forwarding verification failed: '+(result[0] if result else 'no response'))
         elif not result or result[0] != '200':
             raise Blocked('Local site did not return HTTP 200')

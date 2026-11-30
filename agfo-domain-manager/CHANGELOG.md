@@ -1,3 +1,9 @@
+## 0.7.3 — 2026-11-30
+
+- Yönlendirme doğrulaması: hedef yalın alan adı olduğunda (https://cemalkara.com) curl adresin sonuna "/" ekliyor, doğrulama 301 aldığı halde başarısız sayıyordu. Adresler karşılaştırılmadan önce normalleştirilir.
+- Yeni AGFO DNS bölgelerinde SOA kaydı açıkça yazılır (ns1.agfocert.net, hostmaster.agfocert.net, tarih seri numarası). Netcup PowerDNS varsayılanı "a.misconfigured.dns.server.invalid" bırakıyordu.
+- 0.7.2'nin tüm işlevleri korunur.
+
 ## 0.7.2 — 2026-11-30
 
 - Site açılmadan önce seçilen PHP'nin `lsphp` ikilisi denetlenir. Hetzner'da `lsphp84` klasörü var ama ikilisi yok; CyberPanel vhost'u yine de yazıyor ve PHP 403 veriyordu. Artık işlem başlamadan durur ve kurulu sürümleri söyler.

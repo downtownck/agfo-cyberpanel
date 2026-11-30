@@ -239,6 +239,8 @@ def create_primary(name, rows, peer_tail):
     peer_tail = dns.source_check(peer_tail)
     dns.call(['pdnsutil', 'create-zone', zone, NS_PAIR[0].rstrip('.')], timeout=30)
     try:
+        dns.call(['pdnsutil', 'replace-rrset', zone, '@', 'SOA', '3600',
+                  NS_PAIR[0] + ' hostmaster.agfocert.net. ' + time.strftime('%Y%m%d', time.gmtime()) + '01 10800 3600 1209600 3600'], timeout=30)
         dns.call(['pdnsutil', 'replace-rrset', zone, '@', 'NS', '3600'] + list(NS_PAIR), timeout=30)
         grouped = {}
         for owner, kind, content in clean:

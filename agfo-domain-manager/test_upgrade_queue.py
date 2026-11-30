@@ -17,9 +17,9 @@ import upgrade_queue as queue
 
 def release_source(source):
     files = {
-        'install.sh': b'#!/bin/bash\nAPP_VERSION=0.7.2\n',
+        'install.sh': b'#!/bin/bash\nAPP_VERSION=0.7.3\n',
         'uninstall.sh': b'#!/bin/bash\nexit 0\n',
-        'VERSION': b'0.7.2\n',
+        'VERSION': b'0.7.3\n',
         'panel.py': b'# panel fixture\n',
         'dns_sync.py': b'# DNS worker fixture\n',
         'upgrade_queue.py': b'# queue fixture; never executed by these tests\n',
@@ -40,7 +40,7 @@ def release_source(source):
         path.write_bytes(content)
         rows.append({'path': name, 'mode': 0o755 if name.endswith('.sh') else 0o644,
                      'sha256': hashlib.sha256(content).hexdigest()})
-    manifest = {'slug': 'agfo-domain-manager', 'version': '0.7.2',
+    manifest = {'slug': 'agfo-domain-manager', 'version': '0.7.3',
                 'date': '2026-11-30', 'files': rows}
     (source / 'release.json').write_text(json.dumps(manifest, indent=2))
     return files, manifest
@@ -69,7 +69,7 @@ class DurableUpgradeQueue(unittest.TestCase):
         self.start(patch.object(queue.upgrade_dashboard.mail_config, 'SERVER', self.server))
         self.start(patch.object(queue.upgrade_dashboard.mail_config, 'ROOT_UID', os.geteuid()))
         self.start(patch.object(queue, 'ROOT_UID', os.geteuid()))
-        self.start(patch.object(queue.upgrade_dashboard, 'VERSION', '0.7.2'))
+        self.start(patch.object(queue.upgrade_dashboard, 'VERSION', '0.7.3'))
         self.start(patch.object(queue, 'time', types.SimpleNamespace(
             monotonic=lambda: self.clock, sleep=self.tick)))
         self.service = self.start(patch.object(queue.subprocess, 'run', side_effect=self.command))
@@ -135,7 +135,7 @@ class DurableUpgradeQueue(unittest.TestCase):
         directory, candidate, job_path = self.staged()
         self.assertEqual(result['state'], 'queued')
         self.assertFalse(result['already_queued'])
-        self.assertEqual(self.status()['version'], '0.7.2')
+        self.assertEqual(self.status()['version'], '0.7.3')
         for path in (self.state, directory, candidate):
             self.assertEqual(path.stat().st_mode & 0o777, 0o700)
         for path in (job_path, directory / 'status.json', self.state / 'upgrade-status.json'):
@@ -155,7 +155,7 @@ class DurableUpgradeQueue(unittest.TestCase):
         self.assertIn('--property=User=root', launch)
         self.assertEqual(launch[-5:], ['-B', '-u', str(candidate / 'upgrade_queue.py'), 'run', str(job_path)])
         shutil.rmtree(self.source.parent)
-        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.2')
+        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.3')
         self.assertIn('NOT installed yet', self.stdout.getvalue())
         self.assertIn('Read current status as root: /usr/bin/python3 -m json.tool ' + str(self.state / 'upgrade-status.json'), self.stdout.getvalue())
         self.assertEqual(self.clock, 5.0)
@@ -187,7 +187,7 @@ class DurableUpgradeQueue(unittest.TestCase):
         self.assertEqual(self.status()['state'], 'launch-unconfirmed')
         self.assertEqual(json.loads((directory / 'status.json').read_text())['state'], 'launch-unconfirmed')
         shutil.rmtree(self.source.parent)
-        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.2')
+        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.3')
         self.assertNotIn('NOT installed yet', self.stdout.getvalue())
 
     def test_lost_launch_acknowledgment_does_not_overwrite_worker_progress(self):
@@ -202,7 +202,7 @@ class DurableUpgradeQueue(unittest.TestCase):
         directory, candidate, _ = self.staged()
         self.assertEqual(self.status()['state'], 'waiting-dns')
         self.assertEqual(json.loads((directory / 'status.json').read_text())['state'], 'waiting-dns')
-        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.2')
+        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.3')
 
     def test_detected_worker_failure_is_not_returned_as_queued_success(self):
         def acknowledged_failure(args, **kwargs):
@@ -309,7 +309,7 @@ class DurableUpgradeQueue(unittest.TestCase):
         self.assertEqual(self.status()['state'], 'failed')
         self.assertEqual(self.status()['error_type'], 'RuntimeError')
         self.assertEqual(json.loads((directory / 'status.json').read_text()), self.status())
-        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.2')
+        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.3')
 
     def test_run_rejects_wrong_job_path_and_execution_directory(self):
         queue.submit(self.source)
@@ -357,7 +357,7 @@ class DurableUpgradeQueue(unittest.TestCase):
         value = json.loads(manifest_path.read_text())
         value['date'] = '2026-12-01'
         manifest_path.write_text(json.dumps(value))
-        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.2')
+        self.assertEqual(package_archive.payload(candidate)[0]['version'], '0.7.3')
         with patch.object(queue, '__file__', str(candidate / 'upgrade_queue.py')), \
                 patch.object(queue.upgrade_dashboard, 'main') as upgrade:
             with self.assertRaisesRegex(ValueError, 'manifest changed'):
