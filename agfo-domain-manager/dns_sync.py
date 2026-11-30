@@ -395,7 +395,9 @@ def ssh(peer,key,action,*args):
     try:
         out=ssh_transport.run_python(peer_payload(),100,root=ROOT,
                                      arguments=(peer,action)+args,peer=peer,key=key)
-    except (ssh_transport.TransportError,ValueError,OSError) as exc:
+    except ssh_transport.TransportError as exc:
+        raise Blocked(str(exc)[:300]) from exc
+    except (ValueError,OSError) as exc:
         raise Blocked('Hetzner Tailscale SSH bağlantısı doğrulanamadı') from exc
     try: return json.loads(out)
     except ValueError: raise Blocked('invalid peer response')

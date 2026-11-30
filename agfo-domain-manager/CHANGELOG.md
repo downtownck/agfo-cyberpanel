@@ -1,3 +1,11 @@
+## 0.6.2 — 2026-11-30
+
+- Tailscale SSH geçişinde mevcut anahtarın farklı adla kayıtlı olması desteklenir. Açıkça ayarlanmış sunucu anahtarı adı korunur; yalnız tanınmayan kayıt durumunda kayıtlı eski hedef, Tailscale adresi ve ns2 adı sınırlı olarak değerlendirilir.
+- Değişmiş sunucu anahtarı veya makine kimliği, kimlik doğrulama hatası ve bağlantı hatasında başka adla devam edilmez. Sıkı SSH doğrulaması korunur; güvenilir anahtar dosyaları değiştirilmez.
+- SSH hatasının gerçek sınıfı kaybolmaz: anahtar kaydı, değişmiş anahtar, oturum yetkisi, bağlantı ve uzak sunucu kimliği ayrı, kısa Türkçe sonuçlarla bildirilir. Ham SSH çıktısı ve özel ayarlar yayımlanmaz.
+- Yükseltme SSH doğrulamasını paneli ve zamanlayıcıyı durdurmadan, kurulu dosyaları değiştirmeden tamamlar. Doğrulanmış ayarlar uygulamadan önce yeniden denetlenir ve geri alma işlemine dahil edilir.
+- Salt okunur SSH kontrolü eklenir. 0.6.0 ve 0.6.1 üzerinden ayar koruyan yükseltme, tam sürümlü paket ve önceki bütün işlevler korunur.
+
 ## 0.6.1 — 2026-11-30
 
 - Tek Netcup kurulumu; Hetzner kurulum, panel ve kuyruk başlatma işlemleri yazmadan önce engellenir.

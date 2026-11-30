@@ -23,7 +23,7 @@ Ortak tasarım kuralları:
 | [agfo-firewall-ai](agfo-firewall-ai/) | 1.1.2 | CrowdSec üzerine AI destekli güvenlik duvarı paneli; öneri üretir, siz onaylarsınız |
 | [agfo-app-store](agfo-app-store/) | 1.2.0 | Uygulama kurma ve kaldırma (63 uygulama, sunucuda sağlık testi), AI destekli hata analizi ve katalog onarımı, Runner araçlarını yönetme, **CyberPanel menü editörü** |
 | [agfo-file-manager](agfo-file-manager/) | 1.0.1 | Root yetkili web dosya yöneticisi (Tiny File Manager uyarlaması): tüm diskte gezinme, kod düzenleyici, sürükle-bırak yükleme, zip, izinler |
-| [agfo-domain-manager](agfo-domain-manager/) | 0.6.0 | Netcup/Hetzner mail şablonu, DKIM/SPF/DMARC/MX doğrulaması, sapma denetimi, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
+| [agfo-domain-manager](agfo-domain-manager/) | 0.6.2 | Netcup üzerinden iki sunucu yönetimi, doğrulanmış Tailscale SSH geçişi, mail şablonu, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
 
 ## Hızlı kurulum
 
@@ -43,7 +43,7 @@ bash agfo-app-store/install.sh
 # Dosya yöneticisi (8826) — tüm sunucu, root yetkisiyle
 AGFO_FM_ALLOW_IPS="sabit.ip.adresiniz" bash agfo-file-manager/install.sh
 
-# Domain Manager (8825) — Netcup ve Hetzner; kendi menü girdisini kurar
+# Domain Manager (8825) — yalnız Netcup kurulumu; Hetzner mevcut SSH üzerinden yönetilir
 bash agfo-domain-manager/install.sh
 
 # Yeni paneller kurulduktan sonra menüyü tazele

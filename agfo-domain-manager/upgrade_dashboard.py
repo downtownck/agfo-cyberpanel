@@ -14,7 +14,7 @@ DNS='agfo-domain-manager-dns.service'
 TIMER='agfo-domain-manager-dns.timer'
 TIMER_PATH=Path('/etc/systemd/system')/TIMER
 DNS_PATH=Path('/etc/systemd/system')/DNS
-VERSION='0.6.1'
+VERSION='0.6.2'
 ROOT_UID=0
 UNSET=object()
 
@@ -170,7 +170,7 @@ def _upgrade_locked(progress,release_dns):
         if path.is_symlink() or not path.exists() or path.stat().st_uid!=ROOT_UID:raise RuntimeError('Unexpected managed path')
     manifest=json.loads(MANIFEST.read_text());cfg_path=STATE/'panel-config.json';old_cfg=json.loads(cfg_path.read_text())
     role=mail_config.server_role(STATE)
-    if manifest.get('slug')!='agfo-domain-manager' or role!='netcup' or manifest.get('server')!=role or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
+    if manifest.get('slug')!='agfo-domain-manager' or role!='netcup' or manifest.get('server')!=role or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
         raise RuntimeError('Yönetilen Netcup 0.4.x, 0.5.x veya 0.6.x kurulumu gerekli')
     cfg=token_auth.ensure_auth(old_cfg);public=urlsplit(cfg['public_url'])
     if cfg.get('port')!=8825 or public.scheme!='https' or public.port!=8825:raise RuntimeError('Unexpected panel configuration')
@@ -185,7 +185,14 @@ def _upgrade_locked(progress,release_dns):
     menu_plan=menu_integration.prepare_live(MENU,cfg_path,cfg)
     for row in files:
         if row['path'].endswith('.py'):compile((source/row['path']).read_text(),row['path'],'exec')
-    backup=Path(tempfile.mkdtemp(prefix='revision-061-',dir=str(STATE)));os.chmod(backup,0o700)
+    # Verify remote access while the previous panel and timer are still running.
+    # Only the guarded transaction below may persist the prepared private config.
+    progress('checking-ssh','Hetzner SSH bağlantısı ve sunucu kimliği doğrulanıyor; mevcut panel çalışmaya devam ediyor.')
+    transport_before=digest(STATE/'config.json')
+    transport_plan=ssh_transport.prepare(root=STATE)
+    if digest(STATE/'config.json')!=transport_before:
+        raise RuntimeError('SSH yapılandırması ön kontrol sırasında değişti; yükseltme uygulanmadı')
+    backup=Path(tempfile.mkdtemp(prefix='revision-062-',dir=str(STATE)));os.chmod(backup,0o700)
     change=Changes(backup);timer_active=active(TIMER);timer_stopped=False;panel_stopped=False
     mirror=menu_plan['files'].get(str(getattr(menu_integration,'MIRROR_PATH','')))
     if mirror:
@@ -193,6 +200,8 @@ def _upgrade_locked(progress,release_dns):
             if type(uid) is int and uid>=0:change.private_menu_owners.add(uid)
     progress('installing','Preflight passed; applying the upgrade transaction.')
     try:
+        if digest(STATE/'config.json')!=transport_before:
+            raise RuntimeError('SSH yapılandırması ön kontrolden sonra değişti; yükseltme uygulanmadı')
         if timer_active:run('systemctl','stop',TIMER);timer_stopped=True
         if job_running():raise RuntimeError('Web job running; no upgrade applied')
         for name,record in menu_plan['files'].items():
@@ -212,7 +221,7 @@ def _upgrade_locked(progress,release_dns):
             def mail_writer(path,data,mode,exclusive=False):
                 if exclusive:change.write(path,data,mode,expected=None)
                 else:change.write(path,data,mode)
-            ssh_transport.configure(root=STATE,writer=mail_writer)
+            ssh_transport.apply_prepared(transport_plan,root=STATE,writer=mail_writer)
             mail_config.initialize(root=STATE,app=APP,writer=mail_writer)
             change.write(DNS_PATH,render_service().encode(),0o644)
             change.write(TIMER_PATH,dns_timer.render_timer().encode(),0o644)

@@ -103,7 +103,9 @@ def remote(action,data=None):
     code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\nprint(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\n'
     try:
         output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only') else 40,root=ROOT)
-    except (ssh_transport.TransportError,ValueError,OSError) as exc:
+    except ssh_transport.TransportError as exc:
+        raise web.Blocked(str(exc)[:300]) from exc
+    except (ValueError,OSError) as exc:
         raise web.Blocked('Hetzner SSH işlemi tamamlanamadı') from exc
     return json.loads(output)
 
