@@ -1,3 +1,8 @@
+## 0.7.5 — 2026-11-30
+
+- **Mail yok DNS incelemesi**: 0.6.2'den beri Hetzner eşi Tailscale adıyla/adresiyle tanımlı; inceleme ise eşin ns2'nin genel IP'si olmasını bekleyip "Configured DNS peer differs from the public secondary" hatasıyla duruyordu. Artık eş farklıysa SSH kimliği sorulur ve yalnız Hetzner ikincili olduğunu kanıtlarsa devam edilir.
+- 0.7.4'in tüm işlevleri korunur.
+
 ## 0.7.4 — 2026-11-30
 
 - Netcup'ta yeni site: CyberPanel bazı alan adlarının (ör. .tr) bölgesini kendi varsayılanı ns1/ns2.<alan adı> ile açıyor, araç da bölgeyi "AGFO NS çifti yok" diye reddedip yarım bırakıyordu. Bu işlemin az önce açtığı bölgede yalnız bu varsayılan çift görülürse apex NS ve SOA ns1/ns2.agfocert.net yapılır; diğer kayıtlara dokunulmaz. İmzalı ya da başka NS'li bölge değiştirilmez.

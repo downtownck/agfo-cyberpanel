@@ -1,8 +1,8 @@
 {
-  "generated_at": "2026-11-30T14:58:34+00:00",
+  "generated_at": "2026-11-30T15:03:39+00:00",
   "tools": {
     "agfo-domain-manager": {
-      "latest": "0.7.4",
+      "latest": "0.7.5",
       "versions": {
         "0.4.2": {
           "file": "agfo-domain-manager/agfo-domain-manager-0.4.2.zip",
@@ -100,6 +100,13 @@
           "version": "0.7.4",
           "sha256": "e8e68d7d439b07c019ce60072b7d2b0ac373e8da524e43505b99d24896a6a876",
           "size": 1299600,
+          "date": "2026-11-30"
+        },
+        "0.7.5": {
+          "file": "agfo-domain-manager/agfo-domain-manager-0.7.5.zip",
+          "version": "0.7.5",
+          "sha256": "f2a786dfefda02738d8489d72487c736e295677598401c009f581bebfa387cdc",
+          "size": 1301406,
           "date": "2026-11-30"
         }
       }

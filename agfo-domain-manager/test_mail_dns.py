@@ -134,6 +134,19 @@ class AuthorityChecks(unittest.TestCase):
                     patch.object(m.dns, 'call', return_value='[{"addr_info":[{"local":"192.0.2.9"}]}]'):
                 with self.assertRaisesRegex(m.Blocked, 'identity'): m._configuration(NAME)
 
+    def test_tailscale_peer_accepted_only_when_it_proves_hetzner(self):
+        cfg = dict(CFG, peer='agfo-hetzner')
+        for identity, ok in (({'role': 'hetzner'}, True), ({'role': 'netcup'}, False)):
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp); (root / 'config.json').write_text(json.dumps(cfg))
+                with patch.object(m, 'ROOT', root), \
+                        patch.object(m, '_resolve', side_effect=[['192.0.2.1'], ['192.0.2.2']]), \
+                        patch.object(m.dns, 'call', return_value='[{"addr_info":[{"local":"192.0.2.1"}]}]'), \
+                        patch.object(m.dns, 'ssh', return_value=identity):
+                    if ok: self.assertEqual(m._configuration(NAME)['secondary_ip'], '192.0.2.2')
+                    else:
+                        with self.assertRaisesRegex(m.Blocked, 'differs'): m._configuration(NAME)
+
     def parent_resolve(self, name, kind):
         return ['parent.tld'] if kind == 'NS' else ['192.0.2.53']
 

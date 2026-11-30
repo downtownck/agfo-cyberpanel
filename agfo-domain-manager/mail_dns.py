@@ -285,7 +285,14 @@ def _configuration(name):
     if len(ns1) != 1 or len(ns2) != 1 or ns1[0] not in local or ns2[0] in local:
         raise Blocked('Netcup primary identity could not be verified')
     if cfg.get('peer') != ns2[0]:
-        raise Blocked('Configured DNS peer differs from the public secondary')
+        # Since 0.6.2 the peer is reached over Tailscale (name or 100.x address):
+        # accept it only when that host proves it is the Hetzner secondary.
+        try:
+            peer = dns.ssh(cfg['peer'], cfg['key'], 'identity')
+        except Exception:
+            peer = {}
+        if not isinstance(peer, dict) or peer.get('role') != 'hetzner':
+            raise Blocked('Configured DNS peer differs from the public secondary')
     cfg = dict(cfg, primary_ip=ns1[0], secondary_ip=ns2[0])
     return cfg
 
