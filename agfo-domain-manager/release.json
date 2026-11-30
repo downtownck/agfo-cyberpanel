@@ -1,17 +1,17 @@
 {
   "slug": "agfo-domain-manager",
-  "version": "0.7.3",
+  "version": "0.7.4",
   "date": "2026-11-30",
   "files": [
     {
       "path": "CHANGELOG.md",
       "mode": 420,
-      "sha256": "e7424383b54bc6a074e98ba4e3ef16258675e91599d5520ea70b3eca2c5317c9"
+      "sha256": "05c3ff2044516692ec4b1cc52558757dc64b1578238c183f5438d5e6c57a9c9e"
     },
     {
       "path": "README.md",
       "mode": 420,
-      "sha256": "44f3e8b528f47f29f44df36bada3d17f0cbee91740bd442ecc4ed9d7c00dda2e"
+      "sha256": "128a49e51bc5da698d1aa03706aed4b8410e26c9f4234a1e716674913f82f359"
     },
     {
       "path": "SPEC-DELTA.md",
@@ -31,7 +31,7 @@
     {
       "path": "VERSION",
       "mode": 420,
-      "sha256": "9c788a838dc1f6bfd80fa39757a95f94260071c35011c9a05301da1c73507657"
+      "sha256": "786aebf3f673c87c5f643e65953ffd9b336284b41b28d54c7aeee806fcdd8ea4"
     },
     {
       "path": "bulk.py",
@@ -96,7 +96,7 @@
     {
       "path": "domain_manager.py",
       "mode": 420,
-      "sha256": "b1e91b17575c25791b82832c33d83854a4e913e0c30e70278939d762b8e8384a"
+      "sha256": "ce6f1d01f28b52362c072920429fec14c21e493374fd7335f6bc62a85a1aede0"
     },
     {
       "path": "examples/bulk-domains.csv",
@@ -121,7 +121,7 @@
     {
       "path": "install.sh",
       "mode": 493,
-      "sha256": "af17ed0bf54a38f376d438480c2ab787d9e22006c0d199570a17f458545286bc"
+      "sha256": "1ab0e1ac2b7f5aa33b84015e336437c380c7961b814dff5db7dfdd2040459295"
     },
     {
       "path": "login.html",
@@ -211,7 +211,7 @@
     {
       "path": "primary_dns.py",
       "mode": 420,
-      "sha256": "aa7eb6f398f1219a22bb1c8a655274e9f7b4430064e535d300c4a46d5592d430"
+      "sha256": "2a20092852c65a536d4309dc1005d98878c4b8c13e1ee47d906df92265d0b05b"
     },
     {
       "path": "restore.py",
@@ -306,7 +306,7 @@
     {
       "path": "test_mail_install.py",
       "mode": 420,
-      "sha256": "80f68ecd0f3764daee87728169b41864c4284c4a76f5f7ce6ca2cfe47393c6c3"
+      "sha256": "6bf2d3c2ef8ef4a1d85d64acf7162c98aa51f072551222ae302331b527707a82"
     },
     {
       "path": "test_mail_jobs.py",
@@ -366,7 +366,7 @@
     {
       "path": "test_primary_dns.py",
       "mode": 420,
-      "sha256": "1ad05424338ecef502ab0459b4767d26152ba23fa364bc377c2750f0e6c7e9a8"
+      "sha256": "0b3794abeaf96ad99a4cd9b364fabf512d1b583710cffacaeb2386a1bbce0e91"
     },
     {
       "path": "test_remote_payload.py",
@@ -421,12 +421,12 @@
     {
       "path": "test_upgrade.py",
       "mode": 420,
-      "sha256": "8c074f906e4734810a29929a272119149efa03090ff1c5b9b0834071c10356e0"
+      "sha256": "ef3d8f1f6955cb87665ce5278a8ea8903b15a8821ad25b7c8c3dba57c7219c9b"
     },
     {
       "path": "test_upgrade_queue.py",
       "mode": 420,
-      "sha256": "0fe071edad35227a06d5628778aa64ba3277fddf9062ecc346a95ec91564bb70"
+      "sha256": "f20ea30c0bbd2978c9497c4581791d913282ba542ea6d6afb32adcc94a521159"
     },
     {
       "path": "test_web_executor.py",
@@ -471,7 +471,7 @@
     {
       "path": "upgrade_dashboard.py",
       "mode": 420,
-      "sha256": "f5360f9ed111746d03e8855ac516e527629f8cd8d8b57d4d49b404454fae3423"
+      "sha256": "ae07e2789305e77f1156a67bcca55087834daaca08fc5f3a9ad46da08e59f1ec"
     },
     {
       "path": "upgrade_queue.py",
@@ -481,7 +481,7 @@
     {
       "path": "web_executor.py",
       "mode": 420,
-      "sha256": "055a64d5c4a2dd9c0b9476676d8833fc59f1bbe3a705b095f3e18d8b20c1b73b"
+      "sha256": "82c1a3fd305312c74f1cda0af2eb666f61a1eb5e317cd82193fc1c1e2d971ddc"
     },
     {
       "path": "wordpress.py",

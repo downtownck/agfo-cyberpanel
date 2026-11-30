@@ -440,3 +440,23 @@ class FreshZoneTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class CyberPanelDefaultNsTests(unittest.TestCase):
+    def test_own_pair_replaced_with_agfo_pair(self):
+        import primary_dns as p
+        calls = []
+        snaps = [{'serial': 2026113001, 'ns': ['ns1.agfocert.net', 'ns2.agfocert.net'], 'signed': False}]
+        with patch.object(p.dns, "call", lambda a, *x, **k: calls.append(a) or ''), \
+             patch.object(p.dns, "snapshot", lambda n: snaps[0]):
+            r = p._adopt_cyberpanel_defaults('agfocert.tr', {'serial': 1, 'ns': ['ns1.agfocert.tr', 'ns2.agfocert.tr'], 'signed': False})
+        self.assertTrue(p.dns.eligible(r))
+        self.assertEqual(calls[1], ['pdnsutil', 'replace-rrset', 'agfocert.tr', '@', 'NS', '3600', 'ns1.agfocert.net.', 'ns2.agfocert.net.'])
+
+    def test_foreign_or_signed_zone_untouched(self):
+        import primary_dns as p
+        with patch.object(p.dns, "call", side_effect=AssertionError('no change')):
+            s = {'serial': 1, 'ns': ['ns1.other.net', 'ns2.other.net'], 'signed': False}
+            self.assertIs(p._adopt_cyberpanel_defaults('agfocert.tr', s), s)
+            s = {'serial': 1, 'ns': ['ns1.agfocert.tr', 'ns2.agfocert.tr'], 'signed': True}
+            self.assertIs(p._adopt_cyberpanel_defaults('agfocert.tr', s), s)

@@ -11,6 +11,7 @@ import json
 import os
 import stat
 import tempfile
+import time
 from pathlib import Path
 
 import dns_sync as dns
@@ -73,14 +74,15 @@ def _local_identity():
     return dns.tail_ip()
 
 
-def preflight_new_zone(name, server):
-    """Read-only checks. Call while holding the DNS lock, before createWebsite."""
+def preflight_new_zone(name, server, resume=False):
+    """Read-only checks. Call while holding the DNS lock, before createWebsite.
+    resume=True: the zone was created by an earlier run of this same operation."""
     name = domain(name)
     if server != 'netcup':
         return {'name': name, 'managed': False, 'reason': 'hosting-only'}
     _require_root()
     cfg = _config()
-    if name in dns.zones():
+    if name in dns.zones() and not resume:
         raise Blocked('Existing local DNS zone: primary setup is only for a newly created website zone')
     external = dict(dns.EXTERNAL_DNS)
     external.update(cfg.get('external_dns', {}))
@@ -129,6 +131,20 @@ def _verify(name, before, expected_meta, expected_kinds):
     return zone, after
 
 
+def _adopt_cyberpanel_defaults(name, snapshot):
+    """CyberPanel opens some new zones with its own ns1/ns2.<domain> pair. This
+    operation just created the zone, so the apex NS and SOA are set to the AGFO
+    pair; every other record stays as CyberPanel wrote it."""
+    own = {'ns1.' + name, 'ns2.' + name}
+    if snapshot.get('signed') or set(snapshot.get('ns') or []) != own:
+        return snapshot
+    serial = time.strftime('%Y%m%d', time.gmtime()) + '01'
+    dns.call(['pdnsutil', 'replace-rrset', name, '@', 'SOA', '3600',
+              'ns1.agfocert.net. hostmaster.agfocert.net. ' + serial + ' 10800 3600 1209600 3600'])
+    dns.call(['pdnsutil', 'replace-rrset', name, '@', 'NS', '3600', 'ns1.agfocert.net.', 'ns2.agfocert.net.'])
+    return dns.snapshot(name)
+
+
 def configure_created_zone(name, context):
     """Configure this operation's newly created zone without changing its records."""
     name = domain(name)
@@ -141,6 +157,8 @@ def configure_created_zone(name, context):
     if not zone or zone['kind'] not in ('NATIVE', 'MASTER', 'PRIMARY') or zone.get('master'):
         raise Blocked('CyberPanel did not create the expected local zone; site retained for review')
     before = dns.snapshot(name)
+    if not dns.eligible(before):
+        before = _adopt_cyberpanel_defaults(name, before)
     if not dns.eligible(before):
         raise Blocked('New zone needs the AGFO apex NS pair, one SOA and no DNSSEC; site and records retained for review')
     if before.get('meta', {}).get('TSIG-ALLOW-AXFR'):
@@ -218,3 +236,24 @@ def create_site(name, server, create):
         except Exception as exc:
             raise Blocked('CyberPanel website was created; DNS setup did not finish: ' +
                           (str(exc) if isinstance(exc, (Blocked, dns.Blocked)) else type(exc).__name__)) from exc
+
+
+def resume_site(name, server):
+    """Finish DNS for a site whose earlier creation stopped after CyberPanel created it."""
+    name = domain(name)
+    if server != 'netcup':
+        return {'status': 'hosting-only', 'records_changed': False}
+    _require_root()
+    fd = os.open(str(dns.ROOT / 'dns.lock'), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Blocked('DNS operation is running; retry after completion') from exc
+        zone = dns.zones().get(name)
+        if not zone:
+            raise Blocked('Site zone not found; manual review required')
+        if zone['kind'] in ('MASTER', 'PRIMARY') and dns.eligible(dns.snapshot(name)):
+            return {'status': 'netcup-primary', 'records_changed': False, 'resumed': True}
+        context = preflight_new_zone(name, server, resume=True)
+        return dict(configure_created_zone(name, context), resumed=True)

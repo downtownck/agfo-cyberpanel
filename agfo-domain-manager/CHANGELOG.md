@@ -1,3 +1,9 @@
+## 0.7.4 — 2026-11-30
+
+- Netcup'ta yeni site: CyberPanel bazı alan adlarının (ör. .tr) bölgesini kendi varsayılanı ns1/ns2.<alan adı> ile açıyor, araç da bölgeyi "AGFO NS çifti yok" diye reddedip yarım bırakıyordu. Bu işlemin az önce açtığı bölgede yalnız bu varsayılan çift görülürse apex NS ve SOA ns1/ns2.agfocert.net yapılır; diğer kayıtlara dokunulmaz. İmzalı ya da başka NS'li bölge değiştirilmez.
+- Netcup'ta DNS adımı yarım kalan site yönetim kaydına alınır. Aynı plan yeniden uygulanınca site yeniden açılmaz, bölge kurulumu kaldığı yerden tamamlanır.
+- 0.7.3'ün tüm işlevleri korunur.
+
 ## 0.7.3 — 2026-11-30
 
 - Yönlendirme doğrulaması: hedef yalın alan adı olduğunda (https://cemalkara.com) curl adresin sonuna "/" ekliyor, doğrulama 301 aldığı halde başarısız sayıyordu. Adresler karşılaştırılmadan önce normalleştirilir.

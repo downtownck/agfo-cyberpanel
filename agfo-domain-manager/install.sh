@@ -4,7 +4,7 @@ set -euo pipefail
 exec 2>&1
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
-APP_VERSION=0.7.3
+APP_VERSION=0.7.4
 APP=/opt/agfo-domain-manager
 STATE=/var/lib/agfo/domain-manager
 MANIFEST=/var/lib/agfo/installed/agfo-domain-manager.json
@@ -19,7 +19,7 @@ ROLE=$(PYTHONPATH="$SRC" python3 "$SRC/mail_config.py" role)
 # Managed upgrades run from a verified durable copy, outside Runner's HTTP request.
 if [ -f "$MANIFEST" ] && [ -f "$STATE/panel-config.json" ] && python3 - "$MANIFEST" <<'PYUP'
 import json,sys
-m=json.load(open(sys.argv[1]));sys.exit(0 if m.get('slug')=='agfo-domain-manager' and m.get('version') in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1','0.6.2','0.7.0','0.7.1','0.7.2','0.7.3') else 1)
+m=json.load(open(sys.argv[1]));sys.exit(0 if m.get('slug')=='agfo-domain-manager' and m.get('version') in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1','0.6.2','0.7.0','0.7.1','0.7.2','0.7.3','0.7.4') else 1)
 PYUP
 then
  exec python3 "$SRC/upgrade_queue.py" submit

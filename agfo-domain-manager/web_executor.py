@@ -229,7 +229,16 @@ def apply_web(item, server, allow_local_zone=False):
             raise Blocked('Existing local DNS zone: cannot create site without a separate DNS plan')
         if sp.exists():
             raise Blocked('Existing management record: manual review required')
-        dns_setup = create_website(name, server, item['php'])
+        try:
+            dns_setup = create_website(name, server, item['php'])
+        except Blocked as exc:
+            if str(exc).startswith('CyberPanel website was created') and (HOME/name).is_dir() and not sp.exists():
+                # Record it so the same plan can be applied again and finish DNS.
+                pending = {'domain':name,'host':server,'mode':'created','files':regular_files(owned_paths(name)[0]),
+                           'updated_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                           'backup':str(backup),'forward':'','status':0,'dns_pending':server}
+                atomic_write(sp, json.dumps(pending,indent=2).encode(), 0, 0, 0o600)
+            raise
         print(name+': CyberPanel site created; DNS setup: '+dns_setup['status'], flush=True)
     else:
         if not sp.is_file() or sp.is_symlink():
@@ -239,6 +248,12 @@ def apply_web(item, server, allow_local_zone=False):
             raise Blocked('Management record mismatch')
         if old_state.get('dns_pending') and server == 'hetzner':
             dns_setup = {'status': 'hosting-only', 'records_changed': False, 'resumed': True}
+        elif old_state.get('dns_pending') == 'netcup' and server == 'netcup':
+            import primary_dns
+            try:
+                dns_setup = primary_dns.resume_site(name, server)
+            except (primary_dns.Blocked, primary_dns.dns.Blocked) as exc:
+                raise Blocked('DNS setup did not finish: ' + str(exc)) from exc
     root, vhost = owned_paths(name)
     uid, gid = vhost_owner(vhost)
     before = regular_files(root)
