@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Private, resumable mail-template jobs for the authenticated local panel."""
+"""Private, resumable mail-template jobs in the central Netcup queue."""
 import contextlib
 import csv
 import datetime
@@ -33,7 +33,7 @@ STEP_LABELS = {
     'preflight': 'Ön kontrol', 'dkim_key': 'DKIM anahtarı',
     'signer_tables': 'İmzalayıcı tabloları', 'dns_records': 'DNS kayıtları',
     'mail_account': 'Mail hesabı', 'signer_recheck': 'Yeniden imza kontrolü',
-    'propagation': 'Yayılım kontrolü', 'local_signature': 'Yerel imza testi',
+    'propagation': 'Yayılım kontrolü', 'local_signature': 'Yerel imza denemesi',
     'result': 'Sonuç kartı', 'rollback': 'Geri alma',
 }
 SECRET_FIELDS = {'password', 'passwd', 'secret', 'token', 'private_key', 'private_pem'}
@@ -48,7 +48,18 @@ def _root(root):
 
 
 def _engine():
-    return importlib.import_module('mail_template')
+    return importlib.import_module('mail_routing')
+
+
+def require_central(root=None):
+    """Reject a peer invocation before creating locks, state or worker units."""
+    config = importlib.import_module('mail_config')
+    try:
+        role = config.server_role(root=_root(root))
+    except (config.ConfigError, OSError, ValueError) as exc:
+        raise JobError('Sunucu kimliği doğrulanamadı; merkez işlemi başlatılmadı') from exc
+    if role != 'netcup':
+        raise JobError('Panel ve mail kuyruğu yalnız Netcup merkezinde çalışır')
 
 
 def _private(path, directory=False):
@@ -96,6 +107,8 @@ def _write(path, value):
             os.fsync(directory_fd)
         finally:
             os.close(directory_fd)
+        if _read(path) != value:
+            raise JobError('Yazılan mail işlem kaydı yeniden okunarak doğrulanamadı')
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
@@ -144,13 +157,14 @@ def _no_secrets(value):
 def _source_fingerprint():
     digest = hashlib.sha256()
     app = Path(__file__).resolve().parent
-    for name in ('mail_jobs.py', 'mail_template.py', 'mail_config.py', 'dns_sync.py', 'domain_manager.py'):
+    for name in ('mail_jobs.py', 'mail_template.py', 'mail_config.py', 'mail_routing.py',
+                 'mail_remote.py', 'ssh_transport.py', 'dns_sync.py', 'domain_manager.py'):
         path = app / name
         if not path.is_file() or path.is_symlink():
             raise JobError('Mail yazılımı dosyaları doğrulanamadı')
         digest.update(name.encode('ascii') + b'\0' + path.read_bytes())
     template_dir = app / 'templates' / 'mail'
-    for name in ('self-hosted.json', 'none.json'):
+    for name in ('self-hosted.json', 'none.json', 'self-hosted.source.json', 'none.source.json'):
         path = template_dir / name
         if not path.is_file() or path.is_symlink():
             raise JobError('Mail şablonu dosyaları doğrulanamadı')
@@ -201,6 +215,12 @@ def _safe_error(exc):
             return str(exc)[:400]
     except (ImportError, AttributeError):
         pass
+    for module, name in (('mail_config', 'ConfigError'), ('ssh_transport', 'TransportError')):
+        try:
+            if isinstance(exc, getattr(importlib.import_module(module), name)):
+                return str(exc)[:400]
+        except (ImportError, AttributeError):
+            pass
     return 'Mail işlemi tamamlanamadı (' + type(exc).__name__ + ')'
 
 
@@ -223,14 +243,17 @@ def _credential_available(root, job):
         return False
     _private(path.parent, True)
     _private(path)
-    return True
+    value = _read(path)
+    return (value.get('account') == job.get('account') and value.get('job_id', job['job_id']) == job['job_id']
+            and isinstance(value.get('password'), str) and 1 <= len(value['password']) <= 512)
 
 
 def _public(root, job, active=None):
-    allowed = ('job_id', 'request_id', 'domain', 'account', 'profile', 'operation', 'action',
+    allowed = ('job_id', 'request_id', 'domain', 'server', 'account', 'profile', 'operation', 'action',
                'name', 'state', 'queue_count', 'message', 'requested_at', 'updated_at', 'started_at',
                'finished_at', 'steps', 'events', 'result', 'error', 'recoveries', 'reused')
     value = {key: job[key] for key in allowed if key in job}
+    value.setdefault('server', job.get('plan', {}).get('server', 'netcup'))
     if active is None:
         active = [row for row in _all(root) if row.get('state') in ACTIVE] if job['state'] == 'queued' else []
     value['queue_count'] = next((index + 1 for index, row in enumerate(active)
@@ -304,6 +327,7 @@ def submit(plans, root=None, request_id=None):
     root = _root(root)
     if os.geteuid() != ROOT_UID:
         raise JobError('Mail işi yetkili panel işlemiyle başlatılmalıdır')
+    require_central(root)
     _prepare(root)
     if not isinstance(plans, list) or not 1 <= len(plans) <= 100:
         raise JobError('Bir işlemde 1–100 mail alan adı gerekir')
@@ -314,15 +338,17 @@ def submit(plans, root=None, request_id=None):
     steps = tuple(_engine().STEPS)
     if len(steps) != 9 or set(steps) != set(STEP_LABELS) - {'rollback'}:
         raise JobError('Mail işlem adımları doğrulanamadı')
-    identities = [plan.get('domain') for plan in plans]
-    if any(not isinstance(value, str) for value in identities) or len(set(identities)) != len(identities):
+    identities = [(plan.get('server', 'netcup'), plan.get('domain')) for plan in plans]
+    if (any(server not in ('netcup', 'hetzner') or not isinstance(name, str) for server, name in identities)
+            or len(set(identities)) != len(identities)):
         raise JobError('Bir kuyruğa aynı alan adı iki kez eklenemez')
     signature = _source_fingerprint()
     with _lock(root / 'mail-job-submit.lock'):
         previous = _all(root)
         replay = [job for job in previous if job.get('request_id') == request_id]
         if replay:
-            if [job['plan']['fingerprint'] for job in replay] != [plan.get('fingerprint') for plan in plans]:
+            if [(job.get('server', 'netcup'), job['plan']['fingerprint']) for job in replay] != [
+                    (plan.get('server', 'netcup'), plan.get('fingerprint')) for plan in plans]:
                 raise JobError('İstek kimliği başka bir mail planına ait')
             return [_public(root, dict(job, reused=True)) for job in replay]
         for plan in plans:
@@ -330,7 +356,8 @@ def submit(plans, root=None, request_id=None):
                 raise JobError('Mail plan parmak izi geçersiz')
             if plan.get('executable') is False or plan.get('can_apply') is False:
                 raise JobError('Bu mail planı kullanıcı kararı veya ön kontrol bekliyor')
-            if any(job['domain'] == plan['domain'] and job['state'] in ACTIVE for job in previous):
+            if any(job['domain'] == plan['domain'] and job.get('server', 'netcup') == plan.get('server', 'netcup')
+                   and job['state'] in ACTIVE for job in previous):
                 raise JobError(plan['domain'] + ': bu alan adının mail işlemi zaten kuyrukta')
         if sum(job['state'] in ACTIVE for job in previous) + len(plans) > 200:
             raise JobError('Mail kuyruğu dolu; çalışan işlerin bitmesini bekleyin')
@@ -342,7 +369,8 @@ def submit(plans, root=None, request_id=None):
             last = now
             job = {'job_id': job_id, 'request_id': request_id,
                    'unit': 'agfo-domain-manager-mail-' + job_id + '.service',
-                   'name': 'Mail şablonu', 'domain': plan['domain'], 'account': plan.get('account', ''),
+                   'name': 'Mail şablonu', 'domain': plan['domain'], 'server': plan.get('server', 'netcup'),
+                   'account': plan.get('account', ''),
                    'profile': plan['profile'], 'operation': plan.get('operation', 'apply'), 'action': 'apply',
                    'state': 'queued', 'message': 'Kuyrukta', 'queue_count': 1,
                    'requested_at': now, 'updated_at': now, 'launch_pending': False, 'dispatched': False, 'recoveries': 0,
@@ -431,10 +459,15 @@ def _pause_batch(root, failed, reason):
 
 def _record_health(engine, plan, state, health, root, checkpoint):
     """Keep the immediate domain card consistent with this exact job's result."""
+    if getattr(engine, 'ROUTED', False) and hasattr(engine, 'record_health'):
+        return engine.record_health(plan, state, health, root=root, checkpoint=checkpoint)
     if not hasattr(engine, 'read_registry') or not hasattr(engine, 'write_registry'):
         return
     expected = state.get('result', {}).get('updated_at')
-    record = engine.read_registry(plan['domain'], root=root)
+    arguments = {'root': root}
+    if getattr(engine, 'ROUTED', False):
+        arguments['server'] = plan.get('server', 'netcup')
+    record = engine.read_registry(plan['domain'], **arguments)
     owned = (record and expected is not None and record.get('selector') == plan.get('selector', '')
              and record.get('account') == plan.get('account', '')
              and (record.get('updated_at') == expected or
@@ -486,6 +519,7 @@ def _run_job(job_id, root=None, wait_seconds=WAIT_SECONDS):
     root = _root(root)
     if os.geteuid() != ROOT_UID:
         raise JobError('Mail işçisi yetkili kullanıcıyla çalışmalıdır')
+    require_central(root)
     _prepare(root)
     _, job = _job(root, job_id)
     if job['state'] not in ACTIVE:
@@ -577,6 +611,7 @@ def _run_job(job_id, root=None, wait_seconds=WAIT_SECONDS):
 
 def run_job(job_id, root=None, wait_seconds=WAIT_SECONDS):
     root = _root(root)
+    require_central(root)
     try:
         return _run_job(job_id, root, wait_seconds)
     finally:
@@ -590,6 +625,7 @@ def run_job(job_id, root=None, wait_seconds=WAIT_SECONDS):
 
 
 def _transition(job_id, action, root):
+    require_central(root)
     _prepare(root)
     with _lock(root / 'mail-job-submit.lock'):
         path, job = _job(root, job_id)
@@ -597,7 +633,8 @@ def _transition(job_id, action, root):
             raise JobError('Bu iş için kurtarma işlemi kullanılamaz; çalışan işlem durdurulmadı')
         if _unit_state(job['unit']) in UNIT_ACTIVE:
             raise JobError('Mail işçisi henüz kapanmadı; kısa süre sonra yeniden deneyin')
-        if any(row['domain'] == job['domain'] and row['state'] in ACTIVE for row in _all(root)):
+        if any(row['domain'] == job['domain'] and row.get('server', 'netcup') == job.get('server', 'netcup')
+               and row['state'] in ACTIVE for row in _all(root)):
             raise JobError('Bu alan adında başka bir mail işi çalışıyor')
         if action == 'abandon':
             return _public(root, _update(root, job_id, state='abandoned', message='İş terk edildi; mevcut değişiklikler korundu',
@@ -612,6 +649,8 @@ def _transition(job_id, action, root):
             for step in job['steps']:
                 if step['id'] in ('propagation', 'local_signature', 'result'):
                     step['state'] = 'pending'
+            execution = job.setdefault('execution', {'job_id': job['job_id']})
+            execution['verification_epoch'] = int(execution.get('verification_epoch', 0)) + 1
         job.update(state='queued', message='Kaldığı yerden devam etmek için kuyrukta', launch_pending=False, dispatched=False,
                    updated_at=_timestamp(job.get('updated_at')), launch_at=_timestamp())
         _write(path, job)
@@ -634,6 +673,7 @@ def abandon(job_id, root=None):
 def recover(root=None):
     """Restart interrupted workers from private checkpoints, at most three times."""
     root = _root(root)
+    require_central(root)
     if not (root / 'mail-jobs').exists():
         return []
     _prepare(root)
@@ -678,6 +718,7 @@ def recover(root=None):
 def observe(root=None):
     """Expose a stopped worker promptly without executing work from a GET."""
     root = _root(root)
+    require_central(root)
     if not (root / 'mail-jobs').exists():
         return
     try:
@@ -706,6 +747,7 @@ def observe(root=None):
 def credentials(job_id, root=None):
     """Return credentials once; retain an owner-only recovery copy on the server."""
     root = _root(root)
+    require_central(root)
     with _lock(root / 'mail-credentials.lock'):
         job = _job(root, job_id)[1]
         if not _credential_available(root, job):
@@ -714,7 +756,8 @@ def credentials(job_id, root=None):
         value = _read(path)
         if not isinstance(value.get('account'), str) or not isinstance(value.get('password'), str):
             raise JobError('Hesap bilgisi doğrulanamadı')
-        if not value['account'].endswith('@' + job['domain']) or len(value['password']) > 512:
+        if (value['account'] != job.get('account') or value.get('job_id', job_id) != job_id or
+                not 1 <= len(value['password']) <= 512):
             raise JobError('Hesap bilgisi iş kapsamıyla eşleşmiyor')
         delivered = path.with_name(job_id + '.delivered.json')
         if delivered.exists() or delivered.is_symlink():
@@ -726,6 +769,9 @@ def credentials(job_id, root=None):
 def preview(data, root=None):
     if not isinstance(data, dict):
         raise JobError('Mail planı bir nesne olmalıdır')
+    server = data.get('server', 'auto')
+    if server not in ('auto', 'netcup', 'hetzner'):
+        raise JobError('Mail sunucusu seçimi geçersiz')
     requests = []
     if 'csv' in data:
         if not isinstance(data['csv'], str) or len(data['csv']) > 100000:
@@ -736,7 +782,7 @@ def preview(data, root=None):
             if len(row) != 2:
                 raise JobError('Satır ' + str(index) + ': alan_adı,hesap gerekir')
             requests.append({'domain': row[0].strip(), 'account': row[1].strip(),
-                             'profile': data.get('profile', 'self-hosted'), 'operation': 'apply'})
+                             'profile': data.get('profile', 'self-hosted'), 'operation': 'apply', 'server': server})
     else:
         requests = [data]
     if not 1 <= len(requests) <= 100:
@@ -745,7 +791,7 @@ def preview(data, root=None):
         plans = [_engine().preview(request, root=root) for request in requests]
     except Exception as exc:
         raise JobError(_safe_error(exc)) from exc
-    names = [plan['domain'] for plan in plans]
+    names = [(plan.get('server', 'netcup'), plan['domain']) for plan in plans]
     if len(set(names)) != len(names):
         raise JobError('Mail listesinde aynı alan adı birden fazla kez var')
     _no_secrets(plans)
@@ -758,6 +804,12 @@ def status(root=None):
     monitor = importlib.import_module('mail_monitor')
     try:
         observe(root)
+        engine = _engine()
+        if getattr(engine, 'ROUTED', False):
+            result = engine.status(root=root)
+            if not isinstance(result, dict) or not isinstance(result.get('domains'), list):
+                raise JobError('Merkezi mail durumu doğrulanamadı')
+            return dict(result, jobs=history(root=root))
         return {'settings': config.public_settings(root=root), 'domains': monitor.status(root=root),
                 'jobs': history(root=root)}
     except config.ConfigError as exc:

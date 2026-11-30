@@ -8,7 +8,7 @@ UNIT=agfo-domain-manager-panel
 MANIFEST=/var/lib/agfo/installed/agfo-domain-manager.json
 [ "$(id -u)" = 0 ] || exit 1
 ROLE=$(PYTHONPATH="$APP" python3 "$APP/mail_config.py" role)
-case "$ROLE" in netcup|hetzner) ;; *) echo 'Unknown server role'; exit 1 ;; esac
+[ "$ROLE" = netcup ] || { echo 'Panel yalnız Netcup sunucusuna kurulur; bu sunucuda değişiklik yapılmadı.'; exit 1; }
 # Do not take over an existing port or unrelated unit.
 if ss -H -ltn 'sport = :8825' | grep -q .; then echo 'TCP 8825 is already occupied; no panel change'; exit 1; fi
 if [ -e "/etc/systemd/system/$UNIT.service" ] && ! grep -qx 'ExecStart=/usr/bin/python3 /opt/agfo-domain-manager/panel.py' "/etc/systemd/system/$UNIT.service"; then echo 'Unmanaged unit; refusing to overwrite'; exit 1; fi
@@ -80,7 +80,3 @@ SUCCESS=1
 printf '\nAGFO DOMAIN MANAGER %s\nPanel: %s\n' "$(cat "$APP/VERSION")" "$PUBLIC"
 echo 'Existing password is retained. Private recovery file: /var/lib/agfo/domain-manager/panel-initial-password (never included in Runner output).'
 echo 'HTTPS panel self-check passed. Menu reload is pending; its verified/rolled-back result will be in the panel access status.'
-
-if [ "$ROLE" = hetzner ]; then
- echo 'Hetzner Console → Firewall → Inbound: TCP 8825 ekleyin. Yalnız Tailscale erişiminde dış port gerekmez.'
-fi

@@ -55,6 +55,7 @@ class MailTemplateTests(unittest.TestCase):
         self.dns_bad_key = False
         self.local_bad_signature = False
         self.failure = None
+        self.silent_noop = None
         self.sent_message = ''
         self.start(patch.object(mail.mail_config, 'settings', side_effect=lambda **k: copy.deepcopy(self.settings)))
         self.start(patch.object(mail.mail_config, 'template', side_effect=lambda profile, **k: copy.deepcopy(self.none if profile == 'none' else self.template)))
@@ -80,6 +81,8 @@ class MailTemplateTests(unittest.TestCase):
         if self.failure and argv[:len(self.failure)] == self.failure:
             self.failure = None
             raise mail.MailError('Injected command failure')
+        if self.silent_noop and argv[:len(self.silent_noop)] == self.silent_noop:
+            return ''
         if argv[:2] == ['cyberpanel', 'listWebsitesJson']:
             return json.dumps([{'domain': self.name}])
         if argv[:2] == ['cyberpanel', 'listEmailsJson']:
@@ -124,6 +127,11 @@ class MailTemplateTests(unittest.TestCase):
             self.metadata[argv[3]] = argv[4:]
             return ''
         if argv[:2] == ['pdnsutil', 'increase-serial']:
+            for row in self.rows:
+                if row['owner'] == argv[2] and row['type'] == 'SOA':
+                    fields = row['content'].split()
+                    fields[2] = str((int(fields[2]) + 1) % (2 ** 32))
+                    row['content'] = ' '.join(fields)
             return ''
         if argv[0] == 'opendkim-genkey':
             self.counters['genkey'] += 1
@@ -368,7 +376,10 @@ class MailTemplateTests(unittest.TestCase):
         state, unused = self.execute(plan)
         result = mail.rollback(plan, state, self.root)
         self.assertTrue(result['ok'])
-        self.assertEqual(sorted(self.rows, key=json.dumps), sorted(original_rows, key=json.dumps))
+        self.assertEqual(sorted((row for row in self.rows if row['type'] != 'SOA'), key=json.dumps),
+                         sorted((row for row in original_rows if row['type'] != 'SOA'), key=json.dumps))
+        self.assertEqual(mail.dns_sync.serial_cmp(mail._serial(self.rows, self.name),
+                                                  mail._serial(original_rows, self.name)), 1)
         self.assertEqual(self.keytable.read_text(), original_key)
         self.assertEqual(self.signingtable.read_text(), original_signing)
         self.assertEqual(self.kind, 'NATIVE')
@@ -720,6 +731,251 @@ class MailTemplateTests(unittest.TestCase):
         self.assertIn('d=mail.example.test;\r\n\ts=s2026', result)
         self.assertTrue(result.endswith('Body with  spaces\r\n'))
         self.assertIn('Subject: unchanged  spaces\r\n\r\n', result)
+
+    def test_primary_kind_noop_exit_zero_is_not_success(self):
+        plan = self.plan()
+        state, unused = self.execute(plan, end='signer_tables')
+        self.silent_noop = ['pdnsutil', 'set-kind']
+        with self.assertRaisesRegex(mail.MailError, 'bölge türü'):
+            mail.execute_step(plan, 'dns_records', state, self.root)
+        self.assertFalse(state.get('dns_published'))
+        self.assertNotIn(['pdns_control', 'notify', self.name], self.calls)
+
+    def test_notify_metadata_noop_exit_zero_is_not_success(self):
+        plan = self.plan()
+        state, unused = self.execute(plan, end='signer_tables')
+        self.silent_noop = ['pdnsutil', 'add-meta']
+        with self.assertRaisesRegex(mail.MailError, 'bildirim hedefi'):
+            mail.execute_step(plan, 'dns_records', state, self.root)
+        self.assertNotIn('100.64.0.2', self.metadata['ALSO-NOTIFY'])
+        self.assertFalse(state.get('dns_published'))
+
+    def test_serial_noop_never_purges_or_notifies(self):
+        plan = self.plan()
+        state, unused = self.execute(plan, end='signer_tables')
+        self.silent_noop = ['pdnsutil', 'increase-serial']
+        with self.assertRaisesRegex(mail.MailError, 'seri artışı'):
+            mail.execute_step(plan, 'dns_records', state, self.root)
+        self.assertNotIn(['pdns_control', 'purge', self.name + '$'], self.calls)
+        self.assertNotIn(['pdns_control', 'notify', self.name], self.calls)
+
+    def test_signer_write_is_read_back_before_restart(self):
+        plan = self.plan()
+        state, unused = self.execute(plan, end='dkim_key')
+        atomic = mail._atomic_text
+        def no_keytable(path, *args, **kwargs):
+            if Path(path) != self.keytable:
+                return atomic(path, *args, **kwargs)
+        with patch.object(mail, '_atomic_text', side_effect=no_keytable):
+            with self.assertRaisesRegex(mail.MailError, 'yazımdan sonra'):
+                mail.execute_step(plan, 'signer_tables', state, self.root)
+        self.assertNotIn(['systemctl', 'restart', 'opendkim'], self.calls)
+
+    def test_rollback_noop_dns_restore_is_not_marked_done(self):
+        plan = self.plan()
+        state, unused = self.execute(plan)
+        self.silent_noop = ['pdnsutil', 'replace-rrset', self.name, self.name, 'TXT']
+        result = mail.rollback(plan, state, self.root)
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['state'], 'rollback-blocked')
+        self.assertNotIn(self.name + ' TXT', state['rollback_done'])
+        self.assertTrue(any('okunarak' in value for value in result['errors']))
+
+    def test_rollback_waits_for_secondary_and_resumes_without_serial_regression(self):
+        plan = self.plan()
+        state, unused = self.execute(plan)
+        original = mail.query
+        def stale(owner, kind, server, **kwargs):
+            if server == self.settings['secondary_ns'] and kind == 'SOA':
+                return ['ns1.example.test. hostmaster.example.test. 1 3600 900 604800 300']
+            return original(owner, kind, server, **kwargs)
+        with patch.object(mail, 'query', side_effect=stale):
+            first = mail.rollback(plan, state, self.root)
+        self.assertEqual(first['state'], 'rollback-pending')
+        self.assertFalse(first['ok'])
+        self.assertTrue(mail.read_registry(self.name, self.root))
+        serial = mail._serial(self.rows, self.name)
+        second = mail.rollback(plan, state, self.root)
+        self.assertTrue(second['ok'])
+        self.assertEqual(mail._serial(self.rows, self.name), serial)
+        self.assertFalse(mail.read_registry(self.name, self.root))
+
+    def test_retirement_noop_delete_never_marks_removed(self):
+        self.execute(self.plan())
+        self.execute(self.plan(operation='rotate'), state={'job_id': '2' * 16})
+        record = mail.read_registry(self.name, self.root)
+        entry = record['retired_keys'][0]
+        self.silent_noop = ['pdnsutil', 'delete-rrset']
+        self.calls = []
+        result = mail.retire_expired(self.root, entry['delete_after'] + 1)
+        self.assertEqual(result[0]['state'], 'warning')
+        self.assertFalse(mail.read_registry(self.name, self.root)['retired_keys'][0].get('removed_at'))
+        self.assertFalse(any(call[:2] == ['pdnsutil', 'increase-serial'] for call in self.calls))
+
+    def test_retirement_waits_for_secondary_key_absence(self):
+        self.execute(self.plan())
+        self.execute(self.plan(operation='rotate'), state={'job_id': '2' * 16})
+        record = mail.read_registry(self.name, self.root)
+        entry = record['retired_keys'][0]
+        owner = entry['selector'] + '._domainkey.' + self.name
+        original = mail.query
+        def old_key(name, kind, server, **kwargs):
+            if name == owner and server == self.settings['secondary_ns']:
+                return [row['content'] for row in entry['records']]
+            return original(name, kind, server, **kwargs)
+        with patch.object(mail, 'query', side_effect=old_key):
+            first = mail.retire_expired(self.root, entry['delete_after'] + 1)
+        self.assertEqual(first[0]['state'], 'pending')
+        self.assertFalse(mail.read_registry(self.name, self.root)['retired_keys'][0].get('removed_at'))
+        second = mail.retire_expired(self.root, entry['delete_after'] + 2)
+        self.assertEqual(second[0]['state'], 'removed')
+
+    def test_sixty_second_deadline_retrieves_then_rechecks_full_records(self):
+        plan = self.plan()
+        state, unused = self.execute(plan, end='signer_recheck')
+        current = mail.verify_records(plan, state)
+        stale = copy.deepcopy(current)
+        stale[1]['serial'] = 1
+        with patch.object(mail, 'PROPAGATION_SECONDS', 60), \
+                patch.object(mail.time, 'monotonic', side_effect=[0, 60, 60]), \
+                patch.object(mail, 'verify_records', side_effect=[stale, current]) as probes, \
+                patch.object(mail, 'retrieve_secondary', return_value={'ok': True, 'message': 'aktarıldı'}) as retrieve:
+            result = mail.execute_step(plan, 'propagation', state, self.root)
+        retrieve.assert_called_once_with(plan, root=self.root)
+        self.assertEqual(probes.call_count, 2)
+        self.assertEqual(probes.call_args_list[0][0][2], 60)
+        self.assertEqual(probes.call_args_list[1][0][2], 120)
+        self.assertTrue(result['ns2']['ok'])
+        self.assertEqual(result['retrieval']['state'], 'completed')
+
+    def test_retrieve_failure_keeps_warning_and_reprobes(self):
+        plan = self.plan()
+        state, unused = self.execute(plan, end='signer_recheck')
+        stale = mail.verify_records(plan, state)
+        stale[1]['serial'] = 1
+        with patch.object(mail, 'verify_records', return_value=stale) as probes, \
+                patch.object(mail, 'retrieve_secondary', side_effect=mail.MailError('SSH doğrulanamadı')):
+            result = mail.execute_step(plan, 'propagation', state, self.root)
+        self.assertEqual(probes.call_count, 2)
+        self.assertFalse(result['ns2']['ok'])
+        self.assertEqual(result['state'], 'warning')
+        self.assertIn('SSH', result['ns2']['reason'])
+
+    def test_external_propagation_never_calls_retrieve(self):
+        self.settings['external_domains'][self.name] = 'Provider'
+        with patch.object(mail, 'retrieve_secondary', side_effect=AssertionError('external mutation')) as retrieve:
+            self.execute(self.plan())
+        retrieve.assert_not_called()
+
+    def test_retrieve_refuses_missing_secondary_without_creating_one(self):
+        import primary_dns
+        plan = self.plan()
+        mail._write_json(self.root / 'config.json', {'role': 'netcup', 'peer': '192.0.2.2', 'key': '/private/ssh-key'})
+        snapshot = {'meta': {}, 'signed': False, 'ns': mail.dns_sync.NS, 'serial': 10, 'digest': 'a' * 64}
+        responses = [{'role': 'hetzner', 'tail': '100.64.0.2'}, {'kind': 'missing'}]
+        with patch.object(primary_dns, '_local_identity', return_value='100.64.0.1'), \
+                patch.object(mail.dns_sync, 'source_check', return_value='100.64.0.2'), \
+                patch.object(mail.dns_sync, 'snapshot', return_value=snapshot), \
+                patch.object(mail.dns_sync, 'ssh', side_effect=responses) as ssh:
+            with self.assertRaisesRegex(mail.MailError, 'mevcut ve doğru'):
+                mail.retrieve_secondary(plan, self.root)
+        self.assertEqual([call[0][2] for call in ssh.call_args_list], ['identity', 'peer-status'])
+
+    def remote_plan(self):
+        return {'domain': self.name, 'profile': 'self-hosted', 'operation': 'apply', 'selector': 's2026',
+                'template': copy.deepcopy(self.template), 'existing_public_key': '',
+                'settings': {'role': 'hetzner', 'server_ipv4': '198.51.100.25', 'mail_host': 'mail.hetzner.example.test'}}
+
+    def test_central_primary_dns_uses_remote_public_settings_without_local_mail(self):
+        self.settings['dkim_supported'] = False
+        with patch.object(mail, 'cyberpanel_domain', side_effect=AssertionError('local account lookup')), \
+                patch.object(mail, 'signer_info', side_effect=AssertionError('local signer lookup')):
+            plan = mail.preview_primary_dns(self.remote_plan(), self.root)
+            state = {'job_id': '3' * 16}
+            result = mail.execute_primary_dns(plan, self.key, state, self.root)
+            verified = mail.verify_primary_dns(plan, self.key, state, self.root)
+        self.assertTrue(result['ok'])
+        self.assertTrue(verified['ns2']['ok'])
+        self.assertEqual(self.counters, {'genkey': 0, 'createEmail': 0, 'sendmail': 0})
+        apex = [mail._txt(row['content']) for row in self.rows if row['owner'] == self.name and row['type'] == 'TXT']
+        self.assertIn('v=spf1 a mx ip4:198.51.100.25 ~all', apex)
+        self.assertIn('google-site-verification=preserve-me', apex)
+        self.assertEqual(next(row['content'] for row in self.rows if row['type'] == 'MX'),
+                         '10 mail.hetzner.example.test.')
+        self.assertEqual(plan['settings']['notify_targets'], self.settings['notify_targets'])
+
+    def test_central_dns_fingerprint_rejects_affected_edit_but_allows_sibling(self):
+        plan = mail.preview_primary_dns(self.remote_plan(), self.root)
+        self.rows.append(self.rr('unrelated.' + self.name, 'A', '192.0.2.99'))
+        self.assertTrue(mail.validate_primary_dns(plan, self.root)['ok'])
+        self.rows.append(self.rr(self.name, 'TXT', '"additional-verification"'))
+        with self.assertRaisesRegex(mail.MailError, 'durum değişti'):
+            mail.execute_primary_dns(plan, self.key, {'job_id': '3' * 16}, self.root)
+        self.assertFalse(any(call[:2] == ['pdnsutil', 'replace-rrset'] for call in self.calls))
+
+    def test_central_external_dns_stays_read_only_and_key_is_bound(self):
+        self.settings['external_domains'][self.name] = 'Provider'
+        plan = mail.preview_primary_dns(self.remote_plan(), self.root)
+        state = {'job_id': '3' * 16}
+        result = mail.execute_primary_dns(plan, self.key, state, self.root)
+        self.assertEqual(result['dns_writes'], 0)
+        self.assertTrue(result['external_records'])
+        self.assertFalse(any(call[0] == 'pdns_control' or call[:2] == ['pdnsutil', 'replace-rrset'] for call in self.calls))
+        with self.assertRaisesRegex(mail.MailError, 'farklı bir DKIM'):
+            mail.execute_primary_dns(plan, self.otherkey, state, self.root)
+
+    def test_central_dns_rollback_restores_without_touching_local_signer(self):
+        original = copy.deepcopy(self.rows)
+        keytable = self.keytable.read_text()
+        plan = mail.preview_primary_dns(self.remote_plan(), self.root)
+        state = {'job_id': '3' * 16}
+        mail.execute_primary_dns(plan, self.key, state, self.root)
+        result = mail.rollback_primary_dns(plan, state, self.root)
+        self.assertTrue(result['ok'])
+        self.assertEqual([row for row in self.rows if row['type'] != 'SOA'],
+                         [row for row in original if row['type'] != 'SOA'])
+        self.assertEqual(self.keytable.read_text(), keytable)
+        self.assertEqual(self.accounts, [])
+
+    def test_central_retirement_requires_fresh_remote_key_proof(self):
+        self.execute(self.plan())
+        self.execute(self.plan(operation='rotate'), state={'job_id': '2' * 16})
+        record = mail.read_registry(self.name, self.root)
+        record.update(server='hetzner', dns_server='netcup')
+        inspector = unittest.mock.Mock(return_value=dict(record, ready=False))
+        first = mail.retire_primary_dns(record, inspector, record['retired_keys'][0]['delete_after'] + 1, self.root)
+        self.assertEqual(first['results'][0]['state'], 'warning')
+        self.assertFalse(first['record']['retired_keys'][0].get('removed_at'))
+        inspector.return_value = dict(record, ready=True)
+        second = mail.retire_primary_dns(record, inspector, record['retired_keys'][0]['delete_after'] + 2, self.root)
+        self.assertEqual(second['results'][0]['state'], 'removed')
+        self.assertTrue(second['record']['retired_keys'][0]['removed_at'])
+        self.assertEqual(inspector.call_count, 2)
+        self.assertFalse(mail.read_registry(self.name, self.root)['retired_keys'][0].get('removed_at'))
+        mirrored = json.loads((self.root / 'mail-remote-registry' / 'hetzner' / (self.name + '.json')).read_text())
+        self.assertTrue(mirrored['retired_keys'][0]['removed_at'])
+
+    def test_account_created_before_lost_reply_recovers_private_credential(self):
+        plan = self.plan()
+        state, unused = self.execute(plan, end='dns_records')
+        original = self.command
+        snapshots = []
+        def lost_reply(argv, *args, **kwargs):
+            result = original(argv, *args, **kwargs)
+            if argv[:2] == ['cyberpanel', 'createEmail']:
+                raise RuntimeError('response lost after account creation')
+            return result
+        with patch.object(mail, 'command', side_effect=lost_reply):
+            with self.assertRaises(RuntimeError):
+                mail.execute_step(plan, 'mail_account', state, self.root,
+                                  checkpoint=lambda value: snapshots.append(copy.deepcopy(value)))
+        state = snapshots[-1]
+        self.assertTrue(state['account_creation_started'])
+        self.assertFalse(state.get('account_created'))
+        result = mail.execute_step(plan, 'mail_account', state, self.root)
+        self.assertTrue(state['account_created'])
+        self.assertTrue(result['credential_available'])
+        self.assertEqual(self.counters['createEmail'], 1)
 
 
 if __name__ == '__main__':

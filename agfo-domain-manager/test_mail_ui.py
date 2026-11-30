@@ -27,9 +27,9 @@ class Element{
 }
 function response(value,status=200){return {ok:status>=200&&status<300,status,json:async()=>value}}
 function checks(ok=true){return ['spf','dkim','dmarc','mx','ptr','ns2'].map(name=>({name,ok,reason:name+' doğrulandı'}))}
-function job(state='queued',extra={}){return {job_id:'0123456789abcdef',domain:'mail.example.invalid',account:'first@mail.example.invalid',profile:'self-hosted',operation:'apply',state,queue_count:1,message:'',updated_at:NOW,steps:STEP_IDS.map(id=>({id,state:'pending'})),...extra}}
+function job(state='queued',extra={}){return {job_id:'0123456789abcdef',domain:'mail.example.invalid',account:'first@mail.example.invalid',server:'netcup',profile:'self-hosted',operation:'apply',state,queue_count:1,message:'',updated_at:NOW,steps:STEP_IDS.map(id=>({id,state:'pending'})),...extra}}
 function report(extra={}){return {settings:{role:'netcup',server_ipv4:'',mail_host:'mail.example.invalid',dns_mode:'auto',primary_ns:'ns1.example.invalid',secondary_ns:'ns2.example.invalid',notify_targets:[]},domains:[],jobs:[],checked_at:NOW,...extra}}
-function plan(extra={}){return {domain:'mail.example.invalid',account:'first@mail.example.invalid',profile:'self-hosted',operation:'apply',selector:'s2026',dns_mode:'local-primary',steps:STEP_IDS.map(id=>({id})),warnings:[],records:[],review_id:'valid-review',executable:true,...extra}}
+function plan(extra={}){return {domain:'mail.example.invalid',account:'first@mail.example.invalid',server:'netcup',profile:'self-hosted',operation:'apply',selector:'s2026',dns_mode:'local-primary',steps:STEP_IDS.map(id=>({id})),warnings:[],records:[],review_id:'valid-review',executable:true,...extra}}
 function deferred(){let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}}
 async function flush(){for(let n=0;n<40;n++)await Promise.resolve()}
 function descendants(root){return root.children.flatMap(child=>child instanceof Element?[child,...descendants(child)]:[])}
@@ -37,7 +37,7 @@ function buttons(root,label){return descendants(root).filter(value=>value.tagNam
 function app(initial=report()){
  const nodes={};for(const match of html.matchAll(/\bid="([^"]+)"/g)){const element=new Element();element.id=match[1];nodes[element.id]=element}
  for(const id of ['actions','mail','dns','transfer','jobs','mailCredential'])nodes[id].hidden=true;
- for(const [id,value] of [['mode','park'],['host','netcup'],['roleFilter','all'],['mailProfile','preserve'],['mailTemplateProfile','self-hosted'],['mailDnsMode','auto']])nodes[id].value=value;
+ for(const [id,value] of [['mode','park'],['host','netcup'],['roleFilter','all'],['mailProfile','preserve'],['mailTemplateProfile','self-hosted'],['mailDnsMode','auto'],['mailSettingsServer','netcup']])nodes[id].value=value;
  const navigation=['inventory','actions','mail','dns','transfer','jobs'].map(id=>{const element=new Element('button');element.dataset.tab=id;return element});
  const quick=[...html.matchAll(/data-quick="([^"]+)"/g)].map(match=>{const element=new Element('button');element.dataset.quick=match[1];return element});
  const document={getElementById:id=>{assert.ok(nodes[id],'Unknown DOM id '+id);return nodes[id]},createElement:tag=>new Element(tag),querySelector:()=>({content:'csrf-fixture'}),querySelectorAll:selector=>selector==='.tab'?['inventory','actions','mail','dns','transfer','jobs'].map(id=>nodes[id]):selector==='nav button'?navigation:selector==='[data-quick]'?quick:[],addEventListener(){}};
@@ -49,13 +49,13 @@ function app(initial=report()){
 }
 async function run(){
  if(scenario==='form'){
-  const a=app();await a.ready();assert.equal(a.quick.length,8);await a.open();assert.equal(a.nodes.mail.hidden,false);assert.equal(a.nodes.mailServer.textContent,'Netcup · mail.example.invalid');await a.plan();
-  const call=a.calls.find(call=>call.path==='/mail/plan');assert.deepEqual(call.data,{domain:'mail.example.invalid',account:'first',profile:'self-hosted',operation:'apply'});assert.equal(call.options.headers['X-CSRF-Token'],'csrf-fixture');assert.equal(a.nodes.mailApply.disabled,false);
-  for(const label of ['Ön kontrol','DKIM anahtarı','İmzalayıcı tabloları','DNS kayıtları','Mail hesabı','Yeniden imza kontrolü','Yayılım kontrolü','Yerel imza testi','Sonuç kartı'])assert.ok(a.nodes.mailPlanRows.textContent.includes(label));
+  const a=app();await a.ready();assert.equal(a.quick.length,8);await a.open();assert.equal(a.nodes.mail.hidden,false);assert.equal(a.nodes.mailServer.textContent,'Sunucu otomatik');await a.plan();
+  const call=a.calls.find(call=>call.path==='/mail/plan');assert.deepEqual(call.data,{domain:'mail.example.invalid',account:'first',profile:'self-hosted',operation:'apply',server:'auto'});assert.equal(call.options.headers['X-CSRF-Token'],'csrf-fixture');assert.equal(a.nodes.mailApply.disabled,false);
+  for(const label of ['Ön kontrol','DKIM anahtarı','İmzalayıcı tabloları','DNS kayıtları','Mail hesabı','Yeniden imza kontrolü','Yayılım kontrolü','Yerel imza denemesi','Sonuç kartı'])assert.ok(a.nodes.mailPlanRows.textContent.includes(label));
   a.nodes.mailDomain.value='other.invalid';a.nodes.mailDomain.oninput();assert.equal(a.nodes.mailApply.disabled,true);await a.nodes.mailApply.onclick();assert.equal(a.count('/mail/apply'),0);
  }else if(scenario==='bulk_none'){
   const a=app();await a.ready();await a.open();a.nodes.mailTemplateProfile.value='none';a.nodes.mailTemplateProfile.onchange();assert.equal(a.nodes.mailAccount.disabled,true);assert.equal(a.nodes.mailAccount.required,false);a.nodes.mailBulkCsv.value='one.invalid,first\ntwo.invalid,second';await a.nodes.mailBulkPlan.onclick();
-  assert.deepEqual(a.calls.find(call=>call.path==='/mail/plan').data,{csv:'one.invalid,first\ntwo.invalid,second',profile:'none'});
+  assert.deepEqual(a.calls.find(call=>call.path==='/mail/plan').data,{csv:'one.invalid,first\ntwo.invalid,second',profile:'none',server:'auto'});
  }else if(scenario==='duplicate'){
   const a=app();await a.ready();await a.plan();const pending=deferred();a.handler('/mail/apply',()=>pending.promise);const first=a.nodes.mailApply.onclick();assert.equal(a.nodes.mailApply.disabled,true);assert.equal(a.nodes.mailApply.textContent,'Çalışıyor…');await a.nodes.mailApply.onclick();assert.equal(a.count('/mail/apply'),1);
   const call=a.calls.find(call=>call.path==='/mail/apply');assert.equal(call.data.confirm,'APPLY-MAIL-TEMPLATE');assert.deepEqual(call.data.reviews,['valid-review']);assert.match(call.data.request_id,/^[a-zA-Z0-9_-]{16,128}$/);
@@ -80,6 +80,14 @@ async function run(){
   const a=app(report({jobs:[job('completed',{credential_available:true})]}));await a.ready();await a.open();assert.ok(!a.nodes.mailJobRows.textContent.includes('private-generated-value'));await a.find('mailJobRows','Hesap şifresini göster')[0].onclick();assert.equal(a.nodes.mailPassword.value,'private-generated-value');assert.equal(a.nodes.mailCredential.hidden,false);assert.equal(a.count('/mail/credentials'),1);await a.nodes.mailPasswordCopy.onclick();assert.equal(a.clipboard(),'private-generated-value');a.context.tab('inventory');assert.equal(a.nodes.mailPassword.value,'');assert.equal(a.nodes.mailCredential.hidden,true);
  }else if(scenario==='settings'){
   const a=app();await a.ready();await a.open();await a.plan();a.nodes.mailHost.value='edited.example.invalid';a.nodes.mailNotifyTargets.value='one.example.invalid\ntwo.example.invalid';a.nodes.mailSettingsForm.oninput();assert.equal(a.nodes.mailApply.disabled,true);await a.refresh();assert.equal(a.nodes.mailHost.value,'edited.example.invalid');await a.nodes.mailSettingsForm.onsubmit({preventDefault(){}});const call=a.calls.find(call=>call.path==='/mail/settings');assert.equal(call.data.settings.mail_host,'edited.example.invalid');assert.deepEqual(call.data.settings.notify_targets,['one.example.invalid','two.example.invalid']);assert.equal(a.nodes.mailSettingsSave.disabled,false);
+ }else if(scenario==='server_context'){
+  const a=app();await a.ready();a.handler('/mail/plan',options=>response({plans:[plan({server:JSON.parse(options.body).server==='auto'?'netcup':JSON.parse(options.body).server})]}));a.context.openAction('mail','same.example.invalid','hetzner');await flush();assert.equal(a.nodes.mailServer.textContent,'Hetzner');a.nodes.mailAccount.value='first';await a.nodes.mailForm.onsubmit({preventDefault(){}});assert.equal(a.calls.filter(call=>call.path==='/mail/plan').at(-1).data.server,'hetzner');assert.ok(a.nodes.mailPlanRows.textContent.includes('Hetzner'));a.nodes.mailDomain.value='different.example.invalid';a.nodes.mailDomain.oninput();assert.equal(a.nodes.mailApply.disabled,true);await a.nodes.mailForm.onsubmit({preventDefault(){}});assert.equal(a.calls.filter(call=>call.path==='/mail/plan').at(-1).data.server,'auto');a.context.openAction('mail','same.example.invalid','hetzner');await flush();a.nodes.mailBulkCsv.value='one.invalid,first';await a.nodes.mailBulkPlan.onclick();assert.equal(a.calls.filter(call=>call.path==='/mail/plan').at(-1).data.server,'auto');a.context.openMail();await flush();assert.equal(a.nodes.mailServer.textContent,'Sunucu otomatik');
+ }else if(scenario==='server_cards'){
+  const domain='same.example.invalid';const rows=['netcup','hetzner'].map(server=>({domain,server,profile:'self-hosted',account:'first@'+domain,status:'drift',checks:checks(false),can_reapply:true,can_rotate:true}));const a=app(report({domains:rows,jobs:[job('running',{domain,server:'netcup'}),job('completed',{job_id:'fedcba9876543210',domain,server:'hetzner'})]}));await a.ready();await a.open();const reapply=a.find('mailDomains','Şablonu yeniden uygula');assert.equal(reapply.length,2);assert.equal(reapply[0].disabled,true);assert.equal(reapply[1].disabled,false);await reapply[1].onclick();assert.equal(a.calls.filter(call=>call.path==='/mail/plan').at(-1).data.server,'hetzner');assert.ok(a.nodes.mailJobRows.textContent.includes('Hetzner'));assert.ok(a.nodes.mailJobRows.textContent.includes('Netcup'));
+ }else if(scenario==='server_settings'){
+  const netcup=report().settings,hetzner={...netcup,role:'hetzner',mail_host:'mail.remote.invalid'};const a=app(report({servers:{netcup:{settings:netcup},hetzner:{settings:hetzner}}}));await a.ready();await a.open();a.nodes.mailHost.value='local-edited.invalid';a.nodes.mailSettingsForm.oninput();a.nodes.mailSettingsServer.value='hetzner';a.nodes.mailSettingsServer.onchange();assert.equal(a.nodes.mailHost.value,'mail.remote.invalid');a.nodes.mailHost.value='remote-edited.invalid';a.nodes.mailSettingsForm.oninput();await a.refresh();assert.equal(a.nodes.mailHost.value,'remote-edited.invalid');a.nodes.mailSettingsServer.value='netcup';a.nodes.mailSettingsServer.onchange();assert.equal(a.nodes.mailHost.value,'local-edited.invalid');a.nodes.mailSettingsServer.value='hetzner';a.nodes.mailSettingsServer.onchange();assert.equal(a.nodes.mailHost.value,'remote-edited.invalid');await a.nodes.mailSettingsForm.onsubmit({preventDefault(){}});const call=a.calls.find(call=>call.path==='/mail/settings');assert.equal(call.data.server,'hetzner');assert.equal(call.data.settings.mail_host,'remote-edited.invalid');a.nodes.mailSettingsServer.value='netcup';a.nodes.mailSettingsServer.onchange();assert.equal(a.nodes.mailHost.value,'local-edited.invalid');
+ }else if(scenario==='server_unavailable'){
+  const a=app(report({servers:{hetzner:{error:'Eş sunucuya ulaşılamadı'}}}));await a.ready();await a.open();a.nodes.mailSettingsServer.value='hetzner';a.nodes.mailSettingsServer.onchange();assert.equal(a.nodes.mailSettingsSave.disabled,true);assert.equal(a.nodes.mailSettingsMessage.textContent,'Eş sunucuya ulaşılamadı');await a.nodes.mailSettingsForm.onsubmit({preventDefault(){}});assert.equal(a.count('/mail/settings'),0);
  }else if(scenario==='ambiguous'){
   const a=app();await a.ready();await a.plan();a.handler('/mail/apply',async()=>{throw Error('Yanıt alınamadı')});await a.nodes.mailApply.onclick();assert.equal(a.nodes.mailApply.disabled,true);assert.match(a.nodes.mailMessage.textContent,/tekrar gönderilmeyecek/);const call=a.calls.find(call=>call.path==='/mail/apply');a.status(report({jobs:[job('running',{request_id:call.data.request_id,message:'Anahtar hazır'})]}));await a.poll();assert.equal(a.count('/mail/apply'),1);assert.ok(a.nodes.mailJobRows.textContent.includes('Anahtar hazır'));
  }else if(scenario==='stale_plan'){
@@ -144,6 +152,18 @@ class MailUIBehavior(unittest.TestCase):
 
     def test_settings_keep_unsaved_edits_and_invalidate_prior_plan(self):
         self.execute('settings')
+
+    def test_inventory_mail_preserves_server_and_domain_edit_returns_to_auto(self):
+        self.execute('server_context')
+
+    def test_cards_and_jobs_identify_server_and_only_block_the_matching_target(self):
+        self.execute('server_cards')
+
+    def test_settings_target_preserves_separate_unsaved_server_values(self):
+        self.execute('server_settings')
+
+    def test_remote_settings_cannot_submit_when_peer_is_unavailable(self):
+        self.execute('server_unavailable')
 
     def test_lost_apply_response_observes_request_id_without_resubmitting(self):
         self.execute('ambiguous')

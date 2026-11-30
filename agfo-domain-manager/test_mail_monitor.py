@@ -12,6 +12,7 @@ from unittest.mock import Mock, patch
 import mail_config
 import mail_monitor as monitor
 import mail_maintenance as maintenance
+import mail_routing
 
 
 class MailMonitorTests(unittest.TestCase):
@@ -104,24 +105,28 @@ class MailMonitorTests(unittest.TestCase):
             'drift': {'ok': True, 'reason': 'Anahtar doğru'}})
         self.assertFalse(row['ready']); self.assertEqual(row['status'], 'attention')
 
-    def test_both_roles_have_mail_audit_and_only_primary_has_dns_reconciliation(self):
-        for role in ('netcup', 'hetzner'):
-            with self.subTest(role=role), \
-                 patch.object(maintenance.mail_jobs, 'recover', return_value=[]), \
-                 patch.object(mail_config, 'server_role', return_value=role), \
-                 patch.object(monitor, 'audit', return_value={'domains': [], 'drift_count': 0, 'updated_at': 'now'}) as audit, \
-                 patch.object(maintenance.subprocess, 'run', return_value=Mock(returncode=0)) as run, \
-                 contextlib.redirect_stdout(io.StringIO()):
-                self.assertEqual(maintenance.run(self.root), 0)
-                audit.assert_called_once_with(root=self.root)
-                self.assertEqual(run.call_count, 1 if role == 'netcup' else 0)
+    def test_only_netcup_runs_central_audit_and_dns_reconciliation(self):
+        with patch.object(maintenance.mail_jobs, 'recover', return_value=[]), \
+             patch.object(mail_config, 'server_role', return_value='netcup'), \
+             patch.object(mail_routing, 'audit', return_value={'domains': [], 'drift_count': 0, 'updated_at': 'now'}) as audit, \
+             patch.object(maintenance.subprocess, 'run', return_value=Mock(returncode=0)) as run, \
+             contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(maintenance.run(self.root), 0)
+            audit.assert_called_once_with(root=self.root)
+            self.assertEqual(run.call_count, 1)
+        with patch.object(mail_config, 'server_role', return_value='hetzner'), \
+             patch.object(maintenance.mail_jobs, 'recover') as recover, \
+             self.assertRaises(mail_config.ConfigError):
+            maintenance.run(self.root)
+        recover.assert_not_called()
 
     def test_maintenance_skips_active_mail_operation_without_stopping_it(self):
         path = self.root / 'mail-worker.lock'; path.touch(mode=0o600)
         with path.open('a') as held:
             fcntl.flock(held, fcntl.LOCK_EX)
             with patch.object(maintenance.mail_jobs, 'recover', return_value=[]), \
-                 patch.object(monitor, 'audit') as audit, \
+                 patch.object(mail_config, 'server_role', return_value='netcup'), \
+                 patch.object(mail_routing, 'audit') as audit, \
                  patch.object(maintenance.subprocess, 'run') as run, \
                  contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(maintenance.run(self.root), 0)
@@ -141,7 +146,7 @@ class MailMonitorTests(unittest.TestCase):
             raise subprocess.TimeoutExpired(args[0], 1100)
         with patch.object(maintenance.mail_jobs, 'recover', return_value=[]), \
              patch.object(mail_config, 'server_role', return_value='netcup'), \
-             patch.object(monitor, 'audit', side_effect=audit), \
+             patch.object(mail_routing, 'audit', side_effect=audit), \
              patch.object(maintenance.subprocess, 'run', side_effect=stalled), \
              contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(maintenance.run(self.root), 2)

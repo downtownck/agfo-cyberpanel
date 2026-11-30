@@ -54,6 +54,10 @@ def _unsupported(name, settings):
 def _checks(row):
     """A fresh drift failure must replace an earlier green DKIM card."""
     row = copy.deepcopy(row)
+    if row.get('status') == 'signer-review':
+        # A matching cached key cannot prove that Postfix still signs mail.
+        row.update(ready=False, can_reapply=False, can_rotate=False)
+        return row
     drift = row.get('drift')
     if not isinstance(drift, dict):
         if row.get('health', {}).get('ok') is False:

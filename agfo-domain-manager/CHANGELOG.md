@@ -1,3 +1,14 @@
+## 0.6.1 — 2026-11-30
+
+- Tek Netcup kurulumu; Hetzner kurulum, panel ve kuyruk başlatma işlemleri yazmadan önce engellenir.
+- Tailscale ve sıkı sunucu anahtarı denetimli ortak SSH taşıması; gerçek Hetzner kimliği, kaynak ve plan parmak izi doğrulanır.
+- Hetzner mail anahtarı/hesabı geçici uzak işçiyle yönetilir; merkez DNS yetkisi ayrı doğrulanır ve birincil DNS Netcup üzerinden yazılır.
+- Uzak checkpoint/replay, özel hesap teslimi ve sahiplikli geri alma; kayıp SSH yanıtı yinelenen anahtar/hesap üretmez.
+- Hetzner gerçek imzalayıcı/milter yetenek kanıtı; iki sunuculu merkezi sapma ve sağlık denetimi; eski yeşil uzak kart güncel kanıt olmadan korunmaz.
+- ns2 60 saniye sonunda eşleşmezse mevcut ikincilde retrieve ve tam yeniden sorgu; DNS yazmaları, seri, metadata, geri alma ve eski DKIM temizliği okunarak doğrulanır.
+- Arayüz sunucu bağlamı ve ayrı sunucu mail ayarları; üç alanlı mail formu korunur.
+- SPEC v3, A3 yedek kapsamı ve A8 canlı inceleme sınırı belgeleri. Dal yalnız doğrulanır; yayın main + tarih etiketi sonrasında yapılır.
+
 ## 0.6.0 — 30 Kasım 2026
 
 - Kendi sunucusu ve Mail yok JSON şablonları; otomatik sunucu/IP/Postfix/imzalayıcı tespiti ve düzenlenebilir özel ayarlar.

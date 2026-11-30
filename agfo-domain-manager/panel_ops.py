@@ -95,16 +95,17 @@ def dispatch(action,role,data):
     raise ValueError('Unknown action')
 
 def remote(action,data=None):
-    c=config(); role='netcup' if c.get('role')=='hetzner' else 'hetzner'
-    if not c.get('peer') or not c.get('key'):raise web.Blocked('Eş sunucu bağlantısı henüz yapılandırılmadı')
-    peer=str(ipaddress.IPv4Address(c['peer'])); key=Path(c['key'])
-    if not key.is_file() or key.stat().st_uid!=0 or key.stat().st_mode&0o077: raise web.Blocked('Unsafe SSH key')
+    import ssh_transport
+    if local_role()!='netcup':raise web.Blocked('Merkez yalnız Netcup sunucusunda çalışır')
+    role='hetzner'
+    if action not in ('inventory','apply','apply-web-only'):raise web.Blocked('Uzak işlem geçersiz')
     sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','panel_ops')]
     code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\nprint(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\n'
-    argv=['ssh','-i',str(key),'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=7','root@'+peer,'/usr/bin/python3 -B -']
-    p=subprocess.run(argv,input=code,text=True,capture_output=True,timeout=7200 if action in ('apply','apply-web-only') else 25)
-    if p.returncode: raise web.Blocked(role+' operation failed (SSH exit '+str(p.returncode)+')')
-    return json.loads(p.stdout)
+    try:
+        output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only') else 40,root=ROOT)
+    except (ssh_transport.TransportError,ValueError,OSError) as exc:
+        raise web.Blocked('Hetzner SSH işlemi tamamlanamadı') from exc
+    return json.loads(output)
 
 def both():
     result={}

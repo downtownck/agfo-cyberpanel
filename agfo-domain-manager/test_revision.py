@@ -47,4 +47,4 @@ class RevisionTests(unittest.TestCase):
                 self.assertIs(a.sessions,b.sessions);self.assertIs(a.attempts,b.attempts);self.assertIs(a.busy,b.busy);self.assertTrue(a.busy.acquire(False));self.assertFalse(b.busy.acquire(False));a.busy.release()
             finally:a.server_close();b.server_close()
     def test_dashboard_contract(self):
-        s=Path(__file__).with_name('panel.html').read_text();self.assertEqual(s.count('data-quick='),8);self.assertNotIn('Hetzner DEV',s);self.assertIn('Hetzner PROD',s);self.assertIn('mail_profile',s);self.assertIn('ns1_only_records',s)
+        s=Path(__file__).with_name('panel.html').read_text();self.assertEqual(s.count('data-quick='),8);self.assertNotIn('Hetzner DEV',s);self.assertIn('value="hetzner">Hetzner',s);self.assertIn('Netcup · Tek panel',s);self.assertIn('mail_profile',s);self.assertIn('ns1_only_records',s)

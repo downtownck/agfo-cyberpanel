@@ -387,11 +387,16 @@ def peer_payload():
             "    print('DNS peer blocked: '+(str(e) if isinstance(e,mod.Blocked) else type(e).__name__),file=sys.stderr); sys.exit(1)\n")
 
 def ssh(peer,key,action,*args):
+    # Imported only on the Netcup caller; the stateless peer payload needs no
+    # transport module or persistent application on Hetzner.
+    import ssh_transport
     peer=str(ipaddress.IPv4Address(peer)); key=Path(key)
-    if not key.is_file() or key.stat().st_uid!=0 or key.stat().st_mode&0o077: raise Blocked('SSH key absent or unsafe')
     if action not in ('identity','peer-status','peer-apply'): raise Blocked('invalid peer action')
-    cmd=shlex.join(['/usr/bin/python3','-B','-',peer,action]+list(map(str,args)))
-    out=call(['ssh','-i',str(key),'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=7','root@'+peer,cmd],timeout=100,payload=peer_payload())
+    try:
+        out=ssh_transport.run_python(peer_payload(),100,root=ROOT,
+                                     arguments=(peer,action)+args,peer=peer,key=key)
+    except (ssh_transport.TransportError,ValueError,OSError) as exc:
+        raise Blocked('Hetzner Tailscale SSH bağlantısı doğrulanamadı') from exc
     try: return json.loads(out)
     except ValueError: raise Blocked('invalid peer response')
 

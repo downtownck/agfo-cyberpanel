@@ -3,7 +3,7 @@
 import contextlib,fcntl,hashlib,json,math,os,shutil,stat,subprocess,tempfile,time
 from pathlib import Path
 from urllib.parse import urlsplit
-import dns_timer,menu_integration,package_archive,token_auth,mail_config
+import dns_timer,menu_integration,package_archive,token_auth,mail_config,ssh_transport
 
 APP=Path('/opt/agfo-domain-manager')
 STATE=Path('/var/lib/agfo/domain-manager')
@@ -14,7 +14,7 @@ DNS='agfo-domain-manager-dns.service'
 TIMER='agfo-domain-manager-dns.timer'
 TIMER_PATH=Path('/etc/systemd/system')/TIMER
 DNS_PATH=Path('/etc/systemd/system')/DNS
-VERSION='0.6.0'
+VERSION='0.6.1'
 ROOT_UID=0
 UNSET=object()
 
@@ -32,7 +32,12 @@ def render_service():
 
 
 def active(unit):
-    return subprocess.run(['systemctl','is-active','--quiet',unit],timeout=5).returncode==0
+    return subprocess.run(['systemctl','is-active','--quiet',unit],timeout=5,shell=False).returncode==0
+
+
+def require_netcup(root=None):
+    if mail_config.server_role(STATE if root is None else root)!='netcup':
+        raise RuntimeError('Domain Manager yalnız Netcup sunucusuna kurulur; Hetzner üzerinde değişiklik yapılmadı.')
 
 
 def health(ip,port=8825):
@@ -136,6 +141,7 @@ def main(progress=None,wait_seconds=1500):
     treat a lock file's existence as evidence of an active operation.
     """
     if os.geteuid()!=ROOT_UID:raise RuntimeError('Root required')
+    require_netcup()
     if type(wait_seconds) not in (int,float) or not math.isfinite(wait_seconds) or not 0<=wait_seconds<=3600:
         raise ValueError('Invalid upgrade wait timeout')
     report=progress if progress is not None else lambda state,message:None
@@ -156,6 +162,7 @@ def main(progress=None,wait_seconds=1500):
 
 def _upgrade_locked(progress,release_dns):
     if os.geteuid()!=ROOT_UID:raise RuntimeError('Root required')
+    require_netcup()
     source=Path(__file__).resolve().parent
     release,files=package_archive.payload(source)
     if release['version']!=VERSION:raise RuntimeError('Upgrade release mismatch')
@@ -163,8 +170,8 @@ def _upgrade_locked(progress,release_dns):
         if path.is_symlink() or not path.exists() or path.stat().st_uid!=ROOT_UID:raise RuntimeError('Unexpected managed path')
     manifest=json.loads(MANIFEST.read_text());cfg_path=STATE/'panel-config.json';old_cfg=json.loads(cfg_path.read_text())
     role=mail_config.server_role(STATE)
-    if manifest.get('slug')!='agfo-domain-manager' or role not in ('netcup','hetzner') or manifest.get('server')!=role or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
-        raise RuntimeError('Managed Netcup or Hetzner 0.4.x, 0.5.x or 0.6.0 required')
+    if manifest.get('slug')!='agfo-domain-manager' or role!='netcup' or manifest.get('server')!=role or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
+        raise RuntimeError('Yönetilen Netcup 0.4.x, 0.5.x veya 0.6.x kurulumu gerekli')
     cfg=token_auth.ensure_auth(old_cfg);public=urlsplit(cfg['public_url'])
     if cfg.get('port')!=8825 or public.scheme!='https' or public.port!=8825:raise RuntimeError('Unexpected panel configuration')
     commands={UNIT:('/usr/bin/python3 /opt/agfo-domain-manager/panel.py',),
@@ -178,7 +185,7 @@ def _upgrade_locked(progress,release_dns):
     menu_plan=menu_integration.prepare_live(MENU,cfg_path,cfg)
     for row in files:
         if row['path'].endswith('.py'):compile((source/row['path']).read_text(),row['path'],'exec')
-    backup=Path(tempfile.mkdtemp(prefix='revision-060-',dir=str(STATE)));os.chmod(backup,0o700)
+    backup=Path(tempfile.mkdtemp(prefix='revision-061-',dir=str(STATE)));os.chmod(backup,0o700)
     change=Changes(backup);timer_active=active(TIMER);timer_stopped=False;panel_stopped=False
     mirror=menu_plan['files'].get(str(getattr(menu_integration,'MIRROR_PATH','')))
     if mirror:
@@ -193,7 +200,7 @@ def _upgrade_locked(progress,release_dns):
         for name,expected in menu_plan.get('observed_hashes',{}).items():
             if digest(Path(name))!=expected:raise RuntimeError('Menu changed after preflight; retry')
         for row in files:change.remember(APP/row['path'])
-        for path in [APP/'release.json',cfg_path,MANIFEST,TIMER_PATH,DNS_PATH,MENU,menu_integration.TAG_PATH,STATE/'mail-settings.json',mail_config.SERVER]+[Path(n) for n in menu_plan['files']]:change.remember(path)
+        for path in [APP/'release.json',cfg_path,MANIFEST,TIMER_PATH,DNS_PATH,MENU,menu_integration.TAG_PATH,STATE/'config.json',STATE/'mail-settings.json',mail_config.SERVER]+[Path(n) for n in menu_plan['files']]:change.remember(path)
         try:
             run('systemctl','stop',UNIT);panel_stopped=True
             for row in files:
@@ -205,6 +212,7 @@ def _upgrade_locked(progress,release_dns):
             def mail_writer(path,data,mode,exclusive=False):
                 if exclusive:change.write(path,data,mode,expected=None)
                 else:change.write(path,data,mode)
+            ssh_transport.configure(root=STATE,writer=mail_writer)
             mail_config.initialize(root=STATE,app=APP,writer=mail_writer)
             change.write(DNS_PATH,render_service().encode(),0o644)
             change.write(TIMER_PATH,dns_timer.render_timer().encode(),0o644)
@@ -265,4 +273,8 @@ def _upgrade_locked(progress,release_dns):
 
 if __name__=='__main__':
     os.umask(0o077)
-    main()
+    try:
+        main()
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+        print('Yükseltme tamamlanamadı: '+str(exc)[:250],flush=True)
+        raise SystemExit(1)

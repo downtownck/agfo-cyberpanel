@@ -10,7 +10,7 @@ class UI(unittest.TestCase):
             def post(path,origin,confirm=''):
                 return urllib.request.urlopen(urllib.request.Request(base+path,data=json.dumps({'csv':'domain,server,source,token\nsource.test,netcup,https://source.test,'+token+'\n','confirm':confirm}).encode(),headers={'Content-Type':'application/json','Origin':origin}),timeout=5)
             try:
-                with urllib.request.urlopen(base+'/') as r:self.assertIn(b'Bulk Transfer',r.read())
+                with urllib.request.urlopen(base+'/') as r:self.assertIn('Toplu aktarım'.encode('utf-8'),r.read())
                 with post('/transfer/plan',base) as r:self.assertNotIn(token.encode(),r.read())
                 with self.assertRaises(urllib.error.HTTPError) as e:post('/transfer/plan','https://evil.test')
                 self.assertEqual(e.exception.code,403)

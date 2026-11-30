@@ -66,17 +66,15 @@ class NetcupOnly(unittest.TestCase):
             p=subprocess.run(cmd,input=d.peer_payload(),cwd=tmp,env=env,text=True,capture_output=True)
             self.assertEqual(p.returncode,1)
             self.assertIn('not the verified NS2',p.stderr)
-    def test_ssh_transmits_payload_and_strict_host_check(self):
+    def test_ssh_transmits_payload_through_verified_transport(self):
+        import ssh_transport
         from pathlib import Path
-        import tempfile, os
-        if os.geteuid()!=0: self.skipTest('key deliberately requires root ownership')
-        with tempfile.TemporaryDirectory() as tmp:
-            key=Path(tmp)/'key'; key.write_text('test'); key.chmod(0o600)
-            with patch.object(d,'call',return_value='{"role":"hetzner"}') as c:
-                self.assertEqual(d.ssh('192.0.2.2',str(key),'identity')['role'],'hetzner')
-                self.assertIn('StrictHostKeyChecking=yes',c.call_args.args[0]); self.assertIn('/usr/bin/python3 -B - ',c.call_args.args[0][-1])
-                self.assertNotIn('/opt/agfo-domain-manager/dns_sync.py',c.call_args.args[0][-1])
-                compile(c.call_args.kwargs['payload'],'<remote>','exec')
+        with patch.object(ssh_transport,'run_python',return_value='{"role":"hetzner"}') as call:
+            self.assertEqual(d.ssh('100.64.0.2',Path('/private/key'),'identity')['role'],'hetzner')
+        self.assertEqual(call.call_args.kwargs['arguments'],('100.64.0.2','identity'))
+        self.assertEqual(call.call_args.kwargs['peer'],'100.64.0.2')
+        compile(call.call_args.args[0],'<remote>','exec')
+        self.assertNotIn('/opt/agfo-domain-manager/dns_sync.py',call.call_args.args[0])
     def test_ssh_error_class(self):
         with patch.object(d.subprocess,'run',return_value=subprocess.CompletedProcess([],255,'','Host key verification failed.')):
             with self.assertRaisesRegex(d.Blocked,'Host key verification failed'): d.call(['ssh'])

@@ -1,4 +1,4 @@
-"""Two-server installer orchestration and local TLS identity checks."""
+"""Netcup-only installer orchestration and local TLS identity checks."""
 import hashlib
 import json
 import os
@@ -20,8 +20,8 @@ APP_SOURCE = Path(__file__).parent
 
 
 class MailPanelIdentity(unittest.TestCase):
-    def test_each_role_uses_its_own_address_and_certificate_name(self):
-        for role, hostname in (('netcup', 'agfocert.net'), ('hetzner', 'agfo.app')):
+    def test_netcup_panel_uses_its_own_address_and_certificate_name(self):
+        for role, hostname in (('netcup', 'agfocert.net'),):
             with self.subTest(role=role):
                 calls = []
                 def lookup(argv, **kwargs):
@@ -45,7 +45,7 @@ class MailPanelIdentity(unittest.TestCase):
                 self.assertTrue(key.endswith('key.pem'))
                 self.assertFalse(any('ns1.agfocert.net' in argv for argv in calls))
 
-    def test_hetzner_fallback_looks_up_ns2_and_rejects_nonlocal_address(self):
+    def test_netcup_fallback_looks_up_ns1_and_rejects_nonlocal_address(self):
         calls = []
         def lookup(argv, **kwargs):
             calls.append(argv)
@@ -53,13 +53,22 @@ class MailPanelIdentity(unittest.TestCase):
                 return json.dumps([{'addr_info': [{'local': '192.0.2.10'}]}])
             return '192.0.2.11\n'
         with patch.object(panel_setup.mail_config, 'settings', return_value={
-                'role': 'hetzner', 'server_ipv4': ''}), \
+                'role': 'netcup', 'server_ipv4': ''}), \
                 patch.object(panel_setup.subprocess, 'check_output', side_effect=lookup), \
                 patch.object(panel_setup.Path, 'glob', return_value=[]), \
                 self.assertRaisesRegex(RuntimeError, 'not uniquely local'):
             panel_setup.tls()
-        self.assertTrue(any('ns2.agfocert.net' in argv for argv in calls))
-        self.assertFalse(any('ns1.agfocert.net' in argv for argv in calls))
+        self.assertTrue(any('ns1.agfocert.net' in argv for argv in calls))
+        self.assertFalse(any('ns2.agfocert.net' in argv for argv in calls))
+
+    def test_hetzner_panel_identity_rejected_before_tls_or_configuration_change(self):
+        with patch.object(panel_setup.mail_config,'settings',return_value={'role':'hetzner'}), \
+                patch.object(panel_setup.subprocess,'check_output') as command, \
+                patch.object(panel_setup,'atomic') as write:
+            with self.assertRaisesRegex(RuntimeError,'yalnız Netcup'):
+                panel_setup.tls()
+            command.assert_not_called()
+            write.assert_not_called()
 
 
 class FreshInstallerFlow(unittest.TestCase):
@@ -101,10 +110,12 @@ class FreshInstallerFlow(unittest.TestCase):
             'install-panel.sh': panel,
             'uninstall.sh': '#!/bin/bash\nexit 0\n',
             'preflight.sh': '#!/bin/bash\nexit 0\n',
-            'VERSION': '0.6.0\n',
+            'VERSION': '0.6.1\n',
             'panel.py': '# isolated panel service fixture\n',
             'dns_sync.py': 'def zones():return {}\ndef tail_ip():return "verified"\n',
             'mail_config.py': config,
+            'ssh_transport.py': "import os,sys\nfrom pathlib import Path\nassert sys.argv[1]=='configure'\nassert not Path(os.environ['FIXTURE_APP']).exists()\nif os.environ.get('FIXTURE_PEER_FAIL'): print('Eş sunucu kimliği doğrulanamadı'); sys.exit(1)\nwith open(os.environ['FIXTURE_EVENTS'],'a') as f:f.write('ssh-configure\\n')\n",
+            'upgrade_queue.py': "import os\nwith open(os.environ['FIXTURE_EVENTS'],'a') as f:f.write('upgrade-submit\\n')\n",
             'mail_maintenance.py': '# isolated maintenance service fixture\n',
             'upgrade_dashboard.py': 'def render_service():return ' + repr(upgrade_dashboard.render_service()) + '\n',
             'dns_timer.py': timer,
@@ -123,7 +134,7 @@ class FreshInstallerFlow(unittest.TestCase):
             rows.append({'path': name, 'mode': 0o755 if name.endswith('.sh') else 0o644,
                          'sha256': hashlib.sha256(data).hexdigest()})
         (source / 'release.json').write_text(json.dumps({'slug': 'agfo-domain-manager',
-            'version': '0.6.0', 'date': '2026-11-30', 'files': rows}))
+            'version': '0.6.1', 'date': '2026-11-30', 'files': rows}))
         (commands / 'python3').symlink_to(sys.executable)
         scripts = {
             'id': '#!/bin/sh\nprintf "0\\n"\n',
@@ -140,8 +151,8 @@ class FreshInstallerFlow(unittest.TestCase):
                    FIXTURE_ROLE=role, FIXTURE_APP=str(app), FIXTURE_EVENTS=str(events))
         return source, app, state, manifest, units, packages, events, env
 
-    def test_fresh_install_copies_nested_templates_and_installs_panel_on_both_roles(self):
-        for role in ('netcup', 'hetzner'):
+    def test_fresh_netcup_install_copies_templates_and_installs_only_local_panel(self):
+        for role in ('netcup',):
             with self.subTest(role=role), tempfile.TemporaryDirectory() as temporary:
                 source, app, state, manifest, units, packages, events, env = self.fixture(Path(temporary), role)
                 result = subprocess.run(['bash', str(source / 'install.sh')], text=True,
@@ -150,7 +161,7 @@ class FreshInstallerFlow(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 installed = json.loads(manifest.read_text())
                 self.assertEqual(installed['server'], role)
-                self.assertEqual(installed['version'], '0.6.0')
+                self.assertEqual(installed['version'], '0.6.1')
                 self.assertIn('agfo-domain-manager-dns.timer', installed['units'])
                 self.assertEqual(installed['mail_interval_minutes'], 15)
                 self.assertTrue((app / 'templates/mail/self-hosted.source.json').is_file())
@@ -158,10 +169,73 @@ class FreshInstallerFlow(unittest.TestCase):
                 self.assertIn('mail_maintenance.py', (units / 'agfo-domain-manager-dns.service').read_text())
                 self.assertIn('OnUnitInactiveSec=15min', (units / 'agfo-domain-manager-dns.timer').read_text())
                 log = events.read_text()
+                self.assertLess(log.index('ssh-configure'), log.index('mail-initialize'))
                 self.assertLess(log.index('mail-initialize'), log.index('panel-install'))
                 self.assertIn('systemctl enable --now agfo-domain-manager-dns.timer', log)
                 self.assertNotIn('unexpected-adapter', log)
-                self.assertTrue((packages / 'agfo-domain-manager/agfo-domain-manager-0.6.0.zip').is_file())
+                self.assertTrue((packages / 'agfo-domain-manager/agfo-domain-manager-0.6.1.zip').is_file())
+
+
+    def test_unverified_peer_stops_netcup_before_application_and_service_changes(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source,app,state,manifest,units,packages,events,env=self.fixture(Path(temporary),'netcup')
+            env['FIXTURE_PEER_FAIL']='1'
+            env.pop('AGFO_DM_PEER',None)
+            result=subprocess.run(['bash',str(source/'install.sh')],text=True,
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,shell=False,timeout=20)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('kimliği doğrulanamadı',result.stdout)
+            for path in (app,manifest,packages):self.assertFalse(path.exists(),str(path))
+            self.assertEqual(list(units.iterdir()),[])
+            log=events.read_text()
+            self.assertNotIn('systemctl stop',log)
+            self.assertNotIn('systemctl enable',log)
+            self.assertNotIn('panel-install',log)
+            self.assertNotIn('peer',json.loads((state/'config.json').read_text()))
+
+    def test_fresh_hetzner_install_has_no_files_services_or_port_mutations(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source,app,state,manifest,units,packages,events,env=self.fixture(Path(temporary),'hetzner')
+            result=subprocess.run(['bash',str(source/'install.sh')],text=True,
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,shell=False,timeout=20)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('yalnız Netcup',result.stdout)
+            for path in (app,state,manifest,packages,events):self.assertFalse(path.exists(),str(path))
+            self.assertEqual(list(units.iterdir()),[])
+
+    def test_hetzner_managed_install_cannot_queue_upgrade_or_touch_existing_data(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source,app,state,manifest,units,packages,events,env=self.fixture(Path(temporary),'hetzner')
+            app.mkdir();state.mkdir();manifest.parent.mkdir()
+            (app/'VERSION').write_text('0.6.0\n')
+            (state/'panel-config.json').write_text('{"password_hash":"retained"}')
+            manifest.write_text('{"slug":"agfo-domain-manager","server":"hetzner","version":"0.6.0"}')
+            before={str(p):p.read_bytes() for parent in (app,state,manifest.parent) for p in parent.rglob('*') if p.is_file()}
+            result=subprocess.run(['bash',str(source/'install.sh')],text=True,
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,shell=False,timeout=20)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('yalnız Netcup',result.stdout)
+            after={str(p):p.read_bytes() for parent in (app,state,manifest.parent) for p in parent.rglob('*') if p.is_file()}
+            self.assertEqual(before,after)
+            self.assertFalse(events.exists())
+            self.assertEqual(list(units.iterdir()),[])
+            self.assertFalse(packages.exists())
+
+    def test_direct_hetzner_panel_installer_stops_before_port_or_service_commands(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            source,app,state,manifest,units,packages,events,env=self.fixture(Path(temporary),'hetzner')
+            app.mkdir()
+            (app/'mail_config.py').write_bytes((source/'mail_config.py').read_bytes())
+            installer=(APP_SOURCE/'install-panel.sh').read_text()
+            installer=installer.replace('APP=/opt/agfo-domain-manager','APP='+shlex.quote(str(app)))
+            path=source/'panel-guard.sh';path.write_text(installer)
+            result=subprocess.run(['bash',str(path)],text=True,
+                stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=env,shell=False,timeout=20)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('yalnız Netcup',result.stdout)
+            self.assertFalse(events.exists())
+            self.assertFalse(state.exists())
+            self.assertFalse(manifest.exists())
 
 
 if __name__ == '__main__':

@@ -157,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
                     for plan in plans:
                         review_id=secrets.token_urlsafe(24)
                         saved[review_id]={'plan':plan,'expiry':expiry}
-                        visible={key:value for key,value in plan.items() if not key.startswith('_') and key not in ('snapshot','state','config','settings')}
+                        visible={key:value for key,value in plan.items() if not key.startswith('_') and key not in ('snapshot','state','config','settings','remote_plan','dns_plan','local_plan')}
                         response.append(dict(visible,review_id=review_id,expires_at=expiry))
                     s['mail_reviews']=saved
                 return self.send(200,{'plans':response})
@@ -202,16 +202,19 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get('confirm')!='SHOW-MAIL-CREDENTIAL':raise ValueError('Hesap şifresini göstermek için açık istek gerekir')
                 return self.send(200,mail_jobs.credentials(data.get('job_id'),ROOT))
             if path=='/mail/settings':
-                import mail_config
+                server=data.get('server','netcup')
+                if server not in ('netcup','hetzner'):raise ValueError('Mail ayarları için sunucu seçimi geçersiz')
                 try:
                     with contextlib.ExitStack() as locks:
                         locks.enter_context(maintenance_gate())
                         for name in ('mail-worker.lock','dns.lock','mail-signer.lock'):
                             locks.enter_context(mail_jobs._lock(ROOT/name,fcntl.LOCK_EX|fcntl.LOCK_NB))
-                        mail_config.save_settings(data.get('settings'),root=ROOT)
-                        result=mail_config.public_settings(root=ROOT)
+                        result=mail_jobs._engine().save_settings(data.get('settings'),root=ROOT,server=server)
                 except BlockingIOError:raise mail_jobs.JobError('Çalışan iş bitmeden mail ayarları değiştirilemez')
-                return self.send(200,{'settings':result})
+                except Exception as exc:
+                    if isinstance(exc,getattr(mail_jobs._engine(),'MailError',())):raise mail_jobs.JobError(mail_jobs._safe_error(exc)) from exc
+                    raise
+                return self.send(200,{'server':server,'settings':result})
             if path=='/dns/no-mail/plan':
                 review=mail_dns.preview(data['domain']);review_id=secrets.token_urlsafe(24);expiry=time.time()+900
                 with self.server.guard:
@@ -276,6 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:return self.send(500,{'error':type(e).__name__})
 
 def serve(cfg):
+    mail_jobs.require_central(ROOT)
     def recover_mail():
         try:mail_jobs.recover(ROOT)
         except (mail_jobs.JobError,OSError,ValueError) as exc:print('Mail kuyruğu denetlenemedi: '+mail_jobs._safe_error(exc),flush=True)
@@ -309,5 +313,9 @@ def serve(cfg):
         primary.server_close()
 
 def main():
-    os.umask(0o077);cfg=json.loads((ROOT/'panel-config.json').read_text());serve(cfg)
-if __name__=='__main__':main()
+    os.umask(0o077);mail_jobs.require_central(ROOT);cfg=json.loads((ROOT/'panel-config.json').read_text());serve(cfg)
+if __name__=='__main__':
+    try:main()
+    except mail_jobs.JobError as exc:
+        print(str(exc),flush=True)
+        raise SystemExit(1)

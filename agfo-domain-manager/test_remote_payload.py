@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import panel_ops
+import ssh_transport
 
 
 class RemotePayloadTests(unittest.TestCase):
@@ -20,31 +21,17 @@ class RemotePayloadTests(unittest.TestCase):
             key.write_text('test fixture, never used for SSH')
             captured = {}
 
-            # The local SSH-key check is not this test's subject; keep the
-            # subprocess test usable by non-root developers as well.
-            class TestKey:
-                def is_file(self):
-                    return True
-
-                def stat(self):
-                    return SimpleNamespace(st_uid=0, st_mode=0o600)
-
-                def __str__(self):
-                    return str(key)
-
-            def paths(value):
-                return TestKey() if str(value) == str(key) else Path(value)
-
-            def capture(argv, **kwargs):
-                captured.update(argv=argv, code=kwargs['input'])
-                return subprocess.CompletedProcess(argv, 0, '[]', '')
+            # Transport identity has its own isolated checks. Capture the trusted
+            # source sent by the real dispatcher and run its modules unchanged.
+            def capture(source, timeout, root=None):
+                captured.update(code=source)
+                return '[]'
 
             item = {'domain': 'remote-example.test', 'mode': 'park', 'host': 'hetzner'}
-            with patch.object(panel_ops, 'config', return_value={'peer': '100.64.0.2', 'key': str(key)}), \
-                    patch.object(panel_ops, 'Path', side_effect=paths), \
-                    patch.object(panel_ops.subprocess, 'run', side_effect=capture):
+            with patch.object(panel_ops, 'local_role', return_value='netcup'), \
+                    patch.object(ssh_transport, 'run_python', side_effect=capture) as transport:
                 self.assertEqual(panel_ops.remote('apply', [item]), [])
-            self.assertEqual(captured['argv'][0], 'ssh')
+            transport.assert_called_once()
 
             # Fake only the three external commands needed by identity checking
             # and createWebsite. An isolated interpreter has no repository on

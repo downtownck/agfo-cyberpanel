@@ -1,3 +1,9 @@
+# 0.6.1 sürüm notu
+
+Bağlayıcı kaynak `SPEC.md` v3.0'dır. Tek kurulum Netcup, geçici SSH işçisi Hetzner; mail ve DNS yetkisi ayrı doğrulanır. Güncel teslim kapsamı `docs/0.6.1-delivery.md` içindedir. Aşağıdaki eski sürüm notları tarihsel kayıttır; v3 ile çelişen iki ayrı panel/kurulum veya doğrudan dal yayını uygulanmaz.
+
+---
+
 ## 0.6.0 — Mail şablonu iş emri
 
 30 Kasım 2026 tarihli kullanıcı iş emri bu sürümde mail akışını tanımlar. Dal `feat/dm-0.6.0-mail-sablonu`, taban 0.5.4 düzeltmesidir. Kullanıcı bu sürümün GitHub Release olarak doğrudan yayımlanmasını yetkilendirmiştir; main birleştirmesi beklenmez ve main doğrudan değiştirilmez.

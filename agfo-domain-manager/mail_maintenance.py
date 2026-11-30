@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The existing 15-minute timer: DNS on the primary, mail drift on both nodes."""
+"""The single Netcup timer: local DNS and both servers' mail evidence."""
 import contextlib
 import fcntl
 import json
@@ -35,6 +35,10 @@ def maintenance_locks(root):
 
 def run(root=None):
     root = Path(root) if root is not None else ROOT
+    # Guard before queue recovery, lock creation or any remote operation.
+    if mail_config.server_role(root) != 'netcup':
+        raise mail_config.ConfigError('Mail denetimi yalnız Netcup merkezinden çalışır')
+    import mail_routing
     recovered = mail_jobs.recover(root=root)
     try:
         with maintenance_locks(root) as stack:
@@ -47,7 +51,7 @@ def run(root=None):
                     handle = audit_locks.enter_context(os.fdopen(fd, 'a'))
                     mail_config._safe_path(root / filename, private=True)
                     fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                report = mail_monitor.audit(root=root)
+                report = mail_routing.audit(root=root)
             dns_code = 0
             if role == 'netcup':
                 # The unchanged reconciler obtains its own global DNS lock.

@@ -4,7 +4,7 @@ name: release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v20*.*.*"]
   workflow_dispatch:
 
 permissions:
@@ -12,9 +12,15 @@ permissions:
 
 jobs:
   package:
+    if: startsWith(github.ref, 'refs/tags/v20')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: İncelenmiş main ve tarih etiketini doğrula
+        run: python3 tools/publish-domain-manager.py release-gate
       - name: Paketleri üret
         run: bash tools/make-packages.sh
       - name: Sürüm notunu hazırla

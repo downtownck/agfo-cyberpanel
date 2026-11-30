@@ -19,8 +19,8 @@ import upgrade_dashboard as upgrade
 
 
 def release_source(folder):
-    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.6.0\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
-           'VERSION':b'0.6.0\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
+    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.6.1\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
+           'VERSION':b'0.6.1\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
            'new_module.py':b'# new helper\n','examples/new.csv':b'domain,mode\nexample.test,park\n'}
     for name in ('self-hosted.json','none.json','self-hosted.source.json','none.source.json'):
         files['templates/mail/'+name]=(Path(__file__).parent/'templates/mail'/name).read_bytes()
@@ -29,7 +29,7 @@ def release_source(folder):
         path=folder/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         rows.append({'path':name,'mode':0o755 if name.endswith('.sh') else 0o644,
                      'sha256':hashlib.sha256(data).hexdigest()})
-    manifest={'slug':'agfo-domain-manager','version':'0.6.0','date':'2026-11-30','files':rows}
+    manifest={'slug':'agfo-domain-manager','version':'0.6.1','date':'2026-11-30','files':rows}
     (folder/'release.json').write_text(json.dumps(manifest,indent=2))
     return files,manifest
 
@@ -74,7 +74,7 @@ class PackageArchive(unittest.TestCase):
         (target/'index.json').write_text(json.dumps({'tools':{'other':unrelated}}))
         kept=archive.retain(self.source,target)
         self.assertEqual(kept['sha256'],metadata['sha256'])
-        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.6.0.zip').read_bytes(),first.read_bytes())
+        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.6.1.zip').read_bytes(),first.read_bytes())
         self.assertEqual(json.loads((target/'index.json').read_text())['tools']['other'],unrelated)
 
     def test_same_version_different_bytes_cannot_replace_archive(self):
@@ -128,7 +128,8 @@ class ManagedUpgrade(unittest.TestCase):
                       'salt':'test salt','password_hash':'test existing hash','auth':{'token_login':True,'login_token':'A'*43},
                       'allow_ips':['192.0.2.0/24']}
         self.cfg=self.state/'panel-config.json';self.cfg.write_text(json.dumps(self.old_cfg));self.cfg.chmod(0o600)
-        (self.state/'config.json').write_text('{"role":"netcup"}');(self.state/'config.json').chmod(0o600)
+        self.peer_config=self.state/'config.json';self.peer_config.write_text('{"role":"netcup","key":"/root/.ssh/retained-fixture","custom":42}');self.peer_config.chmod(0o600)
+        self.old_peer_config=self.peer_config.read_bytes()
         self.server=self.root/'server.json';self.server.write_text('{"server":"netcup"}');self.server.chmod(0o600)
         self.dns_service=self.root/'dns.service';self.old_service=b'[Service]\nExecStart=/usr/bin/python3 /opt/agfo-domain-manager/dns_sync.py sync\n';self.dns_service.write_bytes(self.old_service)
         self.timer=self.root/'dns.timer';self.old_timer=b'[Timer]\nOnBootSec=60s\nOnUnitInactiveSec=60s\n';self.timer.write_bytes(self.old_timer)
@@ -142,6 +143,7 @@ class ManagedUpgrade(unittest.TestCase):
         for name,value in (('APP',self.app),('STATE',self.state),('MANIFEST',self.manifest),('MENU',self.template),
                            ('TIMER_PATH',self.timer),('DNS_PATH',self.dns_service),('__file__',str(self.source/'upgrade_dashboard.py')),('ROOT_UID',os.geteuid())):
             self.start(patch.object(upgrade,name,value))
+        self.transport=self.start(patch.object(upgrade.ssh_transport,'configure',side_effect=self.configure_transport))
         self.start(patch.object(upgrade.mail_config,'SERVER',self.server))
         self.start(patch.object(upgrade.mail_config,'ROOT_UID',os.geteuid()))
         self.start(patch.object(upgrade.mail_config,'OPENDKIM',self.root/'missing-opendkim.conf'))
@@ -157,6 +159,14 @@ class ManagedUpgrade(unittest.TestCase):
 
     def start(self,patcher):
         result=patcher.start();self.addCleanup(patcher.stop);return result
+
+    def configure_transport(self,root=None,writer=None):
+        self.assertEqual(root,self.state)
+        self.assertTrue(callable(writer))
+        value=json.loads(self.peer_config.read_text())
+        value.update(peer='100.64.0.2',ssh_host_key_alias='ns2.example.test')
+        writer(self.peer_config,(json.dumps(value)+'\n').encode(),0o600)
+        return {'server':'hetzner','verified':True}
 
     def record(self,path,text):
         return {'text':text,'before_sha256':upgrade.digest(path),'mode':0o644,'uid':os.geteuid(),'gid':os.getegid()}
@@ -192,6 +202,7 @@ class ManagedUpgrade(unittest.TestCase):
     def assert_restored(self):
         for name,data in self.old_files.items():self.assertEqual((self.app/name).read_bytes(),data)
         self.assertEqual(json.loads(self.cfg.read_text()),self.old_cfg)
+        self.assertEqual(self.peer_config.read_bytes(),self.old_peer_config)
         self.assertEqual(json.loads(self.manifest.read_text()),self.old_manifest)
         self.assertEqual(self.timer.read_bytes(),self.old_timer)
         self.assertEqual(self.dns_service.read_bytes(),self.old_service)
@@ -213,6 +224,21 @@ class ManagedUpgrade(unittest.TestCase):
         self.assertIn(b'OnUnitInactiveSec=15min',self.timer.read_bytes());self.assertTrue(self.timer_active)
         self.assertEqual(json.loads((self.state/'menu-status.json').read_text())['status'],'pending')
         self.assertEqual(len([e for e in self.events if e[0]=='systemd-run']),1)
+
+    def test_verified_private_peer_migration_keeps_key_and_other_settings(self):
+        self.execute()
+        config=json.loads(self.peer_config.read_text())
+        self.assertEqual(config['peer'],'100.64.0.2')
+        self.assertEqual(config['key'],'/root/.ssh/retained-fixture')
+        self.assertEqual(config['custom'],42)
+        self.transport.assert_called_once()
+
+    def test_unverified_peer_rolls_back_code_without_leaving_new_services(self):
+        self.transport.side_effect=RuntimeError('Eş sunucu kimliği doğrulanamadı')
+        with self.assertRaisesRegex(RuntimeError,'kimliği doğrulanamadı'):
+            self.execute()
+        self.assert_restored()
+        self.assertFalse(any(event[0]=='systemd-run' for event in self.events))
 
     def test_archive_failure_rolls_back_timer_config_menu_and_all_files(self):
         self.keep.side_effect=ValueError('archive unavailable')
@@ -243,7 +269,7 @@ class ManagedUpgrade(unittest.TestCase):
                 release();worker.join(7)
         self.assertFalse(worker.is_alive());self.assertEqual(errors,[])
         self.assertEqual(states,['waiting-dns','preflight','installing'])
-        self.assertEqual((self.app/'VERSION').read_text(),'0.6.0\n')
+        self.assertEqual((self.app/'VERSION').read_text(),'0.6.1\n')
         self.assertFalse(any(event[:2]==('systemctl','stop') and event[-1]==upgrade.DNS for event in self.events))
         self.assert_locks_free()
 
@@ -284,7 +310,7 @@ class ManagedUpgrade(unittest.TestCase):
         self.assertEqual(waits[0][0],waits[1][0]);self.assert_locks_free()
 
     def test_supported_versions_include_04x_05x_and_current_retry(self):
-        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0'):
+        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1'):
             with self.subTest(version=version):
                 self.manifest.write_text(json.dumps(dict(self.old_manifest,version=version)))
                 (self.app/'VERSION').write_text(version+'\n')
@@ -297,17 +323,21 @@ class ManagedUpgrade(unittest.TestCase):
         self.assertFalse(self.timer_active)
         self.assertFalse(any(e[-1]==upgrade.TIMER and e[:2] in (('systemctl','start'),('systemctl','enable')) for e in self.events))
 
-    def test_hetzner_upgrade_installs_local_mail_checks_and_retains_auth(self):
+    def test_hetzner_upgrade_is_rejected_before_locks_or_service_mutations(self):
         self.manifest.write_text(json.dumps(dict(self.old_manifest,server='hetzner')))
         (self.state/'config.json').write_text('{"role":"hetzner"}')
         self.server.write_text('{"server":"hetzner"}')
-        self.execute()
-        self.assertIn(b'mail_maintenance.py',self.dns_service.read_bytes())
-        manifest=json.loads(self.manifest.read_text())
-        self.assertEqual(manifest['server'],'hetzner')
-        self.assertEqual(manifest['mail_interval_minutes'],15)
-        self.assertIn(upgrade.TIMER,manifest['units'])
+        before={str(path):path.read_bytes() for folder in (self.app,self.state) for path in folder.rglob('*') if path.is_file()}
+        with self.assertRaisesRegex(RuntimeError,'yalnız Netcup'):
+            self.execute()
+        after={str(path):path.read_bytes() for folder in (self.app,self.state) for path in folder.rglob('*') if path.is_file()}
+        self.assertEqual(before,after)
+        self.assertEqual(self.events,[])
+        self.assertEqual(self.dns_service.read_bytes(),self.old_service)
+        self.assertEqual(self.timer.read_bytes(),self.old_timer)
         self.assertEqual(json.loads(self.cfg.read_text()),self.old_cfg)
+        self.assertFalse((self.state/'dashboard-upgrade.lock').exists())
+        self.assertFalse((self.state/'dns.lock').exists())
 
     def test_existing_new_wrapper_is_accepted_and_candidate_templates_stay_immutable(self):
         original=self.command

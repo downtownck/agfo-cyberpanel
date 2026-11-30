@@ -20,7 +20,7 @@ class PanelTest(unittest.TestCase):
     self.assertEqual(e.exception.code,401)
     with post('/login',{'password':pw}) as r:cookie=r.headers['Set-Cookie'].split(';')[0]
     with get('/?utm_source=test',cookie) as r:
-     page=r.read();self.assertIn(b'Bulk Transfer',page);self.assertEqual(page.count(b'data-quick='),8)
+     page=r.read();self.assertIn(b'data-tab="transfer"',page);self.assertIn('Toplu aktarım'.encode('utf-8'),page);self.assertEqual(page.count(b'data-quick='),8)
     with get('/inventory',cookie) as r:self.assertIn('netcup',json.load(r))
     csrf=next(iter(s.sessions.values()))['csrf']
     with self.assertRaises(urllib.error.HTTPError) as e:post('/plan',{'domains':'test.example.test'},cookie,'wrong')

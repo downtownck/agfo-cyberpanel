@@ -1,11 +1,11 @@
-name: Domain Manager 0.6.0
+name: Domain Manager doğrulama
 
 on:
   push:
-    branches: ["feat/dm-0.6.0-mail-sablonu"]
+    branches: ["feat/dm-*", "fix/dm-*"]
     paths:
       - "agfo-domain-manager/**"
-      - "packages/agfo-domain-manager/agfo-domain-manager-0.6.0.zip"
+      - "packages/agfo-domain-manager/*.zip"
       - "packages/index.json"
       - "tools/publish-domain-manager.py"
       - "tools/test_publish_domain_manager.py"
@@ -13,28 +13,26 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  statuses: write
+  contents: read
 
 concurrency:
-  group: agfo-domain-manager-0.6.0
+  group: agfo-domain-manager-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  publish:
-    if: github.ref == 'refs/heads/feat/dm-0.6.0-mail-sablonu'
+  validate:
+    if: startsWith(github.ref, 'refs/heads/feat/dm-') || startsWith(github.ref, 'refs/heads/fix/dm-')
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
-      GH_TOKEN: ${{ github.token }}
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.8"
-      - name: Yayın durumunu kaydet
-        run: python tools/publish-domain-manager.py pending
       - name: Python ve kabuk sözdizimini doğrula
         run: |
           python -m compileall -q agfo-domain-manager
@@ -44,8 +42,28 @@ jobs:
         run: python -m unittest discover -v
       - name: Yayın korumalarını doğrula
         run: python -m unittest discover -s tools -p 'test_publish_domain_manager.py' -v
-      - name: Aynı arşiv baytlarını doğrula ve yayımla
-        run: python tools/publish-domain-manager.py publish
-      - name: Başarısız sonucu kaydet
-        if: failure()
-        run: python tools/publish-domain-manager.py failed
+      - name: Paket baytlarını doğrula
+        run: |
+          python - <<'PY'
+          import hashlib, json, sys, tempfile
+          from pathlib import Path
+          source = Path('agfo-domain-manager')
+          sys.path.insert(0, str(source))
+          import package_archive
+          manifest, _ = package_archive.payload(source)
+          version = manifest['version']
+          assert (source / 'VERSION').read_text().strip() == version
+          assert ('APP_VERSION=' + version + '\n') in (source / 'install.sh').read_text()
+          entry = json.loads(Path('packages/index.json').read_text())['tools']['agfo-domain-manager']['versions'][version]
+          name = 'agfo-domain-manager-' + version + '.zip'
+          assert entry['file'] == 'agfo-domain-manager/' + name
+          archive = Path('packages') / entry['file']
+          data = archive.read_bytes()
+          assert len(data) == entry['size']
+          assert hashlib.sha256(data).hexdigest() == entry['sha256']
+          with tempfile.TemporaryDirectory() as temporary:
+              rebuilt = Path(temporary) / name
+              package_archive.build(source, rebuilt)
+              assert rebuilt.read_bytes() == data
+          print(name + ': doğrulandı; yayın yapılmadı.')
+          PY

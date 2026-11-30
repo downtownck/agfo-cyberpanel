@@ -32,7 +32,7 @@ STEPS = ('preflight', 'dkim_key', 'signer_tables', 'dns_records', 'mail_account'
          'signer_recheck', 'propagation', 'local_signature', 'result')
 STEP_LABELS = dict(zip(STEPS, ('Ön kontrol', 'DKIM anahtarı', 'İmzalayıcı tabloları',
                               'DNS kayıtları', 'Mail hesabı', 'Yeniden imza kontrolü',
-                              'Yayılım kontrolü', 'Yerel imza testi', 'Sonuç')))
+                              'Yayılım kontrolü', 'Yerel imza denemesi', 'Sonuç')))
 SELECTOR = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}')
 LOCALPART = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.+-]{0,63}')
 JOB_ID = re.compile(r'[0-9a-f]{16}')
@@ -285,10 +285,15 @@ def _dns_server(value):
         return domain(value)
 
 
-def query(name, kind, server):
+def query(name, kind, server, deadline=None):
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', name) or kind not in ('TXT', 'MX', 'A', 'SOA', 'NS', 'PTR'):
         raise MailError('DNS sorgusu geçersiz')
-    result = command(['dig', '+short', '+time=2', '+tries=1', '@' + _dns_server(server), name, kind], 6)
+    timeout = 6
+    if deadline is not None:
+        timeout = min(timeout, deadline - time.monotonic())
+        if timeout <= 0:
+            raise MailError('DNS doğrulama süresi doldu')
+    result = command(['dig', '+short', '+time=2', '+tries=1', '@' + _dns_server(server), name, kind], timeout)
     # A successful dig process may still report SERVFAIL or a timeout. These are
     # never equal to an empty authoritative RRset in write decisions.
     if any(line.startswith(';;') for line in result.splitlines()):
@@ -688,6 +693,140 @@ def preview(data, root=None):
     return plan
 
 
+def preview_primary_dns(remote_plan, root=None):
+    """Plan Netcup DNS for a verified Hetzner signer without local mail setup.
+
+    Only public mail settings cross this boundary. The authoritative snapshot,
+    notification targets and DNS ownership are always read on Netcup.
+    """
+    if not isinstance(remote_plan, dict):
+        raise MailError('Uzak mail planı geçersiz')
+    name = domain(str(remote_plan.get('domain', '')))
+    profile = remote_plan.get('profile', 'self-hosted')
+    operation = remote_plan.get('operation', 'apply')
+    selector = str(remote_plan.get('selector', ''))
+    source = remote_plan.get('settings', {})
+    if (profile not in ('self-hosted', 'none') or operation not in ('apply', 'reapply', 'rotate')
+            or not isinstance(source, dict) or source.get('role') != 'hetzner'
+            or (profile == 'self-hosted' and not SELECTOR.fullmatch(selector))
+            or (profile == 'none' and (selector or operation == 'rotate'))):
+        raise MailError('Uzak mail planının alanları doğrulanamadı')
+    settings = mail_config.settings(root=root)
+    if settings.get('role') != 'netcup':
+        raise MailError('Birincil DNS işlemi yalnız Netcup üzerinde çalışır')
+    if name in settings.get('pending_domains', []):
+        raise MailError('Bu alan adı kullanıcı kararını bekliyor; DNS yazılmadı')
+    if profile == 'none' and name in {
+            'agfo.app', 'agfocert.net', 'ns1.agfocert.net', 'ns2.agfocert.net',
+            str(settings.get('mail_host', '')).rstrip('.'), str(source.get('mail_host', '')).rstrip('.'),
+            str(settings.get('server_domain', '')).rstrip('.')}:
+        raise MailError('Sunucu kimliği alan adında Mail yok profili uygulanamaz')
+    source_settings = {key: source.get(key, '') for key in ('role', 'server_ipv4', 'mail_host')}
+    if profile == 'self-hosted':
+        try:
+            address = ipaddress.IPv4Address(source_settings['server_ipv4'])
+            if address.is_unspecified or address.is_multicast or address.is_loopback:
+                raise ValueError('invalid source')
+            source_settings['server_ipv4'] = str(address)
+            source_settings['mail_host'] = domain(source_settings['mail_host'])
+        except (ValueError, TypeError):
+            raise MailError('Hetzner mail adresi veya sunucu adı doğrulanamadı')
+    settings = copy.deepcopy(settings)
+    settings.update({key: source_settings[key] for key in ('server_ipv4', 'mail_host')})
+    template = copy.deepcopy(remote_plan.get('template', {}))
+    if (not isinstance(template, dict) or template.get('id') != profile
+            or type(template.get('ttl')) is not int or not 60 <= template['ttl'] <= 86400
+            or not isinstance(template.get('mx'), list) or len(template['mx']) != 1
+            or not isinstance(template.get('spf'), str) or not template['spf'].startswith('v=spf1 ')
+            or not isinstance(template.get('dmarc'), str) or not template['dmarc'].startswith('v=DMARC1;')):
+        raise MailError('Uzak mail şablonu doğrulanamadı')
+    public_key = str(remote_plan.get('existing_public_key') or '')
+    if public_key and public_key_from_txt(dkim_value(public_key)) != public_key:
+        raise MailError('Uzak DKIM açık anahtarı doğrulanamadı')
+    try:
+        records = _records(name, selector, public_key, template, settings)
+    except (KeyError, ValueError, TypeError):
+        raise MailError('Uzak mail kayıt listesi doğrulanamadı')
+    if any(row['owner'] != name and not row['owner'].endswith('.' + name) for row in records):
+        raise MailError('Mail kaydı onaylanan alan adının dışında')
+    zone = zone_state(name, settings)
+    if zone['mode'] == 'external':
+        authority = _external_authority(name)
+        zone.update(zone=authority['zone'], authority=authority['servers'])
+        servers = authority['servers']
+    else:
+        servers = [settings.get('primary_ns'), settings.get('secondary_ns')]
+    source_plan = {'domain': name, 'profile': profile, 'operation': operation,
+                   'selector': selector, 'settings': source_settings, 'template': template,
+                   'existing_public_key': public_key}
+    plan = {'kind': 'primary-mail-dns', 'domain': name, 'profile': profile,
+            'operation': operation, 'selector': selector, 'template': template,
+            'source_settings': source_settings, 'source_plan': source_plan,
+            'existing_public_key': public_key, 'settings': settings, 'snapshot': {'zone': zone},
+            'dns_mode': zone['mode'], 'dns_zone': zone['zone'],
+            'verification_servers': (list(servers) + [None, None])[:2],
+            'records': records, 'external_records': records if zone['mode'] == 'external' else [],
+            'warnings': [zone['reason']] if zone.get('reason') else []}
+    plan['fingerprint'] = _hash({'request': source_plan, 'settings': settings,
+                                 'snapshot': _fingerprint_snapshot(plan['snapshot'], name, settings)})
+    return plan
+
+
+def validate_primary_dns(plan, root=None):
+    if not isinstance(plan, dict) or plan.get('kind') != 'primary-mail-dns':
+        raise MailError('Birincil DNS planı geçersiz')
+    current = preview_primary_dns(plan['source_plan'], root=root)
+    if current['fingerprint'] != plan.get('fingerprint'):
+        raise MailError('Birincil DNS planından sonra durum değişti; yeniden planlayın')
+    return {'ok': True, 'fingerprint': current['fingerprint']}
+
+
+def _bind_primary_key(plan, public_key, state):
+    public_key = str(public_key or '')
+    if plan['profile'] == 'self-hosted':
+        if not public_key or public_key_from_txt(dkim_value(public_key)) != public_key:
+            raise MailError('Hetzner DKIM açık anahtarı doğrulanamadı')
+        if plan.get('existing_public_key') and plan['existing_public_key'] != public_key:
+            raise MailError('Hetzner DKIM anahtarı onaydan sonra değişti')
+        if state.get('public_key') and state['public_key'] != public_key:
+            raise MailError('DNS işi farklı bir DKIM anahtarıyla devam edemez')
+    elif public_key:
+        raise MailError('Mail yok profiline DKIM anahtarı eklenemez')
+    state['public_key'] = public_key
+    state['selector'] = plan['selector']
+    state['records'] = _records(plan['domain'], plan['selector'], public_key, plan['template'], plan['settings'])
+
+
+def execute_primary_dns(plan, public_key, state, root=None, checkpoint=None):
+    if not JOB_ID.fullmatch(str(state.get('job_id', ''))):
+        raise MailError('Birincil DNS işi geçersiz')
+    if not state.get('primary_dns_approved'):
+        validate_primary_dns(plan, root=root)
+        snapshot = _root(root) / 'snapshots' / plan['domain'] / ('primary-mail-' + state['job_id'] + '.json')
+        if not snapshot.exists():
+            _write_json(snapshot, {'domain': plan['domain'], 'fingerprint': plan['fingerprint'],
+                                   'before': plan['snapshot'], 'created_at': time.time()})
+        state['primary_dns_approved'] = True
+        _checkpoint(state, checkpoint)
+    current = zone_state(plan['domain'], mail_config.settings(root=root))
+    if plan['dns_mode'] == 'local-primary' and (current['mode'] != 'local-primary' or current['zone'] != plan['dns_zone']):
+        raise MailError('Birincil DNS yetkisi değişti; DNS yazılmadı')
+    _bind_primary_key(plan, public_key, state)
+    _checkpoint(state, checkpoint)
+    return _dns(plan, state, root, checkpoint)
+
+
+def verify_primary_dns(plan, public_key, state, root=None, checkpoint=None):
+    _bind_primary_key(plan, public_key, state)
+    return _propagation(plan, state, root, checkpoint)
+
+
+def rollback_primary_dns(plan, state, root=None, checkpoint=None):
+    if state.get('signer_changes') or state.get('account_creation_started'):
+        raise MailError('Birincil DNS durumu yerel mail işlemi içeremez')
+    return rollback(dict(plan, dns_only=True), state, root=root, checkpoint=checkpoint)
+
+
 def _result(message, **fields):
     return dict({'ok': True, 'state': 'completed', 'message': message}, **fields)
 
@@ -876,14 +1015,19 @@ def _signer(plan, state, root, checkpoint, repair=False):
         _checkpoint(state, checkpoint)
         _atomic_text(path, _replace_owned(current, plan['domain'], expected[field], signing),
                      stat.S_IMODE(info.st_mode), (info.st_uid, info.st_gid))
+        if _owned_lines(_read_text(path, optional=False), plan['domain'], signing) != expected[field]:
+            raise MailError('İmzalayıcı satırı yazımdan sonra doğrulanamadı')
         state['signer_changes'][field]['applied'] = True
         changed = True
         _checkpoint(state, checkpoint)
     if changed or state.get('signer_restart_required'):
         command(['systemctl', 'restart', 'opendkim'], 60)
+        command(['systemctl', 'is-active', '--quiet', 'opendkim'])
         state['signer_restart_required'] = False
         _checkpoint(state, checkpoint)
-    if signer_info(plan['domain'], plan['settings'])['selector'] != plan['selector']:
+    verified = signer_info(plan['domain'], plan['settings'])
+    if (verified['selector'] != plan['selector'] or verified['key_lines'] != expected['keytable']
+            or verified['signing_lines'] != expected['signingtable']):
         raise MailError('OpenDKIM seçicisi yeniden doğrulanamadı')
     if repair and changed:
         state.setdefault('warnings', []).append('CyberPanel sonrası imzalayıcı satırları onarıldı')
@@ -892,6 +1036,76 @@ def _signer(plan, state, root, checkpoint, repair=False):
 
 def _current_records(name):
     return parse_zone(command(['pdnsutil', 'list-zone', name]), name)
+
+
+def _serial(rows, name):
+    values = [row['content'].split() for row in rows
+              if row['owner'] == name and row['type'] == 'SOA']
+    if len(values) != 1 or len(values[0]) != 7:
+        raise MailError('Bölgenin tek SOA kaydı doğrulanamadı')
+    try:
+        value = int(values[0][2])
+    except (ValueError, TypeError):
+        raise MailError('SOA seri numarası geçersiz')
+    if not 0 <= value <= 4294967295:
+        raise MailError('SOA seri numarası geçersiz')
+    return value
+
+
+def _wire_serial(name, server):
+    values = query(name, 'SOA', server)
+    return _serial([{'owner': name, 'type': 'SOA', 'content': value} for value in values], name)
+
+
+def _publish(plan, state, checkpoint, field='dns_publication'):
+    """Publish only a read-back serial; a zero exit code is never proof."""
+    name = plan.get('dns_zone', plan['domain'])
+    publication = state.setdefault(field, {})
+    before = _serial(_current_records(name), name)
+    if 'serial' not in publication:
+        publication['before'] = before
+        _checkpoint(state, checkpoint)
+        command(['pdnsutil', 'increase-serial', name])
+        serial = _serial(_current_records(name), name)
+        if dns_sync.serial_cmp(serial, before) != 1:
+            raise MailError('DNS seri artışı okunarak doğrulanamadı; bildirim gönderilmedi')
+        publication['serial'] = serial
+        _checkpoint(state, checkpoint)
+    else:
+        serial = before
+        if dns_sync.serial_cmp(serial, publication['serial']) < 0:
+            raise MailError('DNS seri numarası işlem sırasında geriledi')
+        publication['serial'] = serial
+    command(['pdns_control', 'purge', name + '$'])
+    if _wire_serial(name, plan['settings'].get('primary_ns')) != serial:
+        raise MailError('Birincil SOA önbellek temizliğinden sonra eşleşmedi; bildirim gönderilmedi')
+    command(['pdns_control', 'notify', name])
+    publication['notified'] = True
+    _checkpoint(state, checkpoint)
+    return serial
+
+
+def _logical_rrset(values, kind):
+    return sorted(_txt(value) if kind == 'TXT' else dns_sync.canonical(kind, value)
+                  for value in values)
+
+
+def _verify_dns_changes(plan, changes, field='after'):
+    """Read both authorities after restore/cleanup, including empty RRsets."""
+    name = plan.get('dns_zone', plan['domain'])
+    try:
+        serial = _serial(_current_records(name), name)
+        for server in (plan['settings'].get('primary_ns'), plan['settings'].get('secondary_ns')):
+            if _wire_serial(name, server) != serial:
+                return {'ok': False, 'reason': 'SOA eşleşmesi bekleniyor', 'serial': serial}
+            for change in changes:
+                expected = _logical_rrset([row['content'] for row in change[field]], change['type'])
+                actual = _logical_rrset(query(change['owner'], change['type'], server), change['type'])
+                if actual != expected:
+                    return {'ok': False, 'reason': 'İkincil DNS kayıtlarının eşleşmesi bekleniyor', 'serial': serial}
+        return {'ok': True, 'reason': 'Birincil ve ikincil SOA ile kayıtlar eşleşiyor', 'serial': serial}
+    except (MailError, dns_sync.Blocked, ValueError, TypeError, KeyError):
+        return {'ok': False, 'reason': 'Birincil veya ikincil DNS yanıtı doğrulanamadı'}
 
 
 def _write_rrset(name, owner, kind, rows):
@@ -988,6 +1202,9 @@ def _dns(plan, state, root, checkpoint):
         state['zone_kind_changed'] = True
         _checkpoint(state, checkpoint)
         command(['pdnsutil', 'set-kind', zone_name, 'primary'])
+        written_zone = dns_sync.zones().get(zone_name, {})
+        if written_zone.get('kind') not in ('MASTER', 'PRIMARY') or written_zone.get('master'):
+            raise MailError('Birincil bölge türü yazımdan sonra doğrulanamadı')
         command(['pdns_control', 'rediscover'])
         _checkpoint(state, checkpoint)
     metadata = dns_sync.snapshot(zone_name).get('meta', {})
@@ -1000,14 +1217,15 @@ def _dns(plan, state, root, checkpoint):
                 state['notify_added'].append(target)
             _checkpoint(state, checkpoint)
             command(['pdnsutil', 'add-meta', zone_name, 'ALSO-NOTIFY', target])
-            metadata.setdefault('ALSO-NOTIFY', []).append(target)
+            expected = sorted(metadata.get('ALSO-NOTIFY', []) + [target])
+            metadata = dns_sync.snapshot(zone_name).get('meta', {})
+            if sorted(metadata.get('ALSO-NOTIFY', [])) != expected:
+                raise MailError('DNS bildirim hedefi yazımdan sonra doğrulanamadı')
             _checkpoint(state, checkpoint)
     if not state.get('dns_published'):
         # Repeating increase-serial after an uncertain crash is safe and never
         # decreases the serial; purge must always finish before NOTIFY.
-        command(['pdnsutil', 'increase-serial', zone_name])
-        command(['pdns_control', 'purge', zone_name + '$'])
-        command(['pdns_control', 'notify', zone_name])
+        _publish(plan, state, checkpoint)
         state['dns_published'] = True
         _checkpoint(state, checkpoint)
     return _result('DNS kayıtları yazıldı; önbellek temizlendi ve bildirim gönderildi', records=desired)
@@ -1019,7 +1237,17 @@ def _account(plan, state, root, checkpoint):
     name, address = plan['domain'], plan['account']
     existing = mailbox_list(name)
     if address in existing:
-        return _result('Mevcut hesap korunuyor', account=address, created=bool(state.get('account_created')))
+        # The CLI may have created the account just before a lost response.
+        # Recover only this job's prior absent-inventory/creation intent and
+        # matching private credential; never change an existing password.
+        if state.get('account_creation_started') and not state.get('account_created'):
+            secret = _read_json(_root(root) / 'mail-secrets' / (state['job_id'] + '.json'), {})
+            if secret.get('account') == address and isinstance(secret.get('password'), str) and secret['password']:
+                state['account_created'] = True
+                state['account_creation_recovered'] = True
+                _checkpoint(state, checkpoint)
+        return _result('Mevcut hesap korunuyor', account=address, created=bool(state.get('account_created')),
+                       credential_available=bool(state.get('account_created')))
     secret_path = _root(root) / 'mail-secrets' / (state['job_id'] + '.json')
     secret = _read_json(secret_path, {})
     if not secret:
@@ -1053,7 +1281,7 @@ def _logical_dns(rows, purpose):
     return [item for item in values if re.match(r'^v=' + purpose + r'(?:\s|;|$)', item, re.I)]
 
 
-def verify_records(plan, state):
+def verify_records(plan, state, deadline=None):
     name, settings, selector = plan['domain'], plan['settings'], state.get('selector', plan.get('selector', ''))
     records = state.get('records') or plan['records']
     expected_spf = next(_txt(row['content']) for row in records if row['type'] == 'TXT' and row['owner'] == name)
@@ -1063,19 +1291,21 @@ def verify_records(plan, state):
     servers = [('ns1', authority[0]), ('ns2', authority[1])]
     servers.extend([('google', PUBLIC_RESOLVERS[0]), ('cloudflare', PUBLIC_RESOLVERS[1])])
     results = []
+    def lookup(owner, kind, server):
+        return query(owner, kind, server) if deadline is None else query(owner, kind, server, deadline=deadline)
     for label, server in servers:
         item = {'server': label, 'resolver': str(server or ''), 'spf': False, 'dkim': plan['profile'] == 'none',
                 'dmarc': False, 'mx': False, 'serial': None, 'reason': ''}
         try:
             if not server:
                 raise MailError('DNS sunucusu tanımlı değil')
-            item['spf'] = _logical_dns(query(name, 'TXT', server), 'spf1') == [expected_spf]
-            item['dmarc'] = _logical_dns(query('_dmarc.' + name, 'TXT', server), 'dmarc1') == [expected_dmarc]
-            item['mx'] = sorted(value.rstrip('.').lower() for value in query(name, 'MX', server)) == expected_mx
+            item['spf'] = _logical_dns(lookup(name, 'TXT', server), 'spf1') == [expected_spf]
+            item['dmarc'] = _logical_dns(lookup('_dmarc.' + name, 'TXT', server), 'dmarc1') == [expected_dmarc]
+            item['mx'] = sorted(value.rstrip('.').lower() for value in lookup(name, 'MX', server)) == expected_mx
             if plan['profile'] == 'self-hosted':
-                keys = query(selector + '._domainkey.' + name, 'TXT', server)
+                keys = lookup(selector + '._domainkey.' + name, 'TXT', server)
                 item['dkim'] = len(keys) == 1 and public_key_from_txt(keys[0]) == state.get('public_key')
-            soa = query(plan.get('dns_zone', name), 'SOA', server)
+            soa = lookup(plan.get('dns_zone', name), 'SOA', server)
             if len(soa) == 1 and len(soa[0].split()) == 7:
                 item['serial'] = int(soa[0].split()[2])
             item['reason'] = 'Kayıtlar eşleşiyor' if all(item[key] for key in ('spf', 'dkim', 'dmarc', 'mx')) else 'Beklenen kayıtlar henüz eşleşmiyor'
@@ -1085,16 +1315,76 @@ def verify_records(plan, state):
     return results
 
 
+def retrieve_secondary(plan, root=None):
+    """Retrieve an existing, verified secondary through the existing SSH worker.
+
+    Creating a new secondary belongs to the separate hosting workflow. A mail
+    retry never widens its authority to create or overwrite a conflicting zone.
+    """
+    if plan.get('dns_mode') != 'local-primary':
+        raise MailError('Harici DNS için ikincil aktarım yapılmaz')
+    name = plan.get('dns_zone', plan['domain'])
+    settings = mail_config.settings(root=root)
+    if settings.get('role') != 'netcup':
+        raise MailError('İkincil aktarımı yalnız Netcup başlatabilir')
+    authority = zone_state(plan['domain'], settings)
+    if authority['mode'] != 'local-primary' or authority['zone'] != name:
+        raise MailError('DNS yetkisi değişti; ikincil aktarım yapılmadı')
+    import primary_dns
+    try:
+        cfg = _read_json(_root(root) / 'config.json', {})
+        if cfg.get('role') != 'netcup' or not cfg.get('peer') or not cfg.get('key'):
+            raise MailError('Doğrulanmış DNS eş yapılandırması bulunamadı')
+        primary = primary_dns._local_identity()
+        peer = dns_sync.ssh(cfg['peer'], cfg['key'], 'identity')
+        if peer.get('role') != 'hetzner' or dns_sync.source_check(peer.get('tail')) == primary:
+            raise MailError('Hetzner DNS eşinin kimliği doğrulanamadı')
+        before = dns_sync.snapshot(name)
+        if not dns_sync.eligible(before):
+            raise MailError('Bölge doğrulanmış AGFO DNS aktarımına uygun değil')
+        secondary = dns_sync.ssh(cfg['peer'], cfg['key'], 'peer-status', name, primary)
+        if secondary.get('kind') != 'secondary':
+            raise MailError('Hetzner üzerinde mevcut ve doğru bir ikincil bölge gerekli')
+        result = dns_sync.ssh(cfg['peer'], cfg['key'], 'peer-apply', name, primary,
+                              before['serial'], before['digest'])
+        if (result.get('serial') != before['serial'] or result.get('served') != before['serial']
+                or result.get('digest') != before['digest']):
+            raise MailError('Hetzner aktarımı tamamlandıktan sonra kayıtlar eşleşmedi')
+        return {'ok': True, 'message': 'Hetzner ikincil aktarımı doğrulandı'}
+    except (dns_sync.Blocked, primary_dns.Blocked, OSError, ValueError, TypeError, KeyError):
+        raise MailError('Doğrulanmış Hetzner ikincil aktarımı tamamlanamadı')
+
+
+def _secondary_matches(plan, state, values):
+    first, second = values[0], values[1]
+    expected_serial = state.get('dns_publication', {}).get('serial')
+    return (all(second[key] for key in ('spf', 'dkim', 'dmarc', 'mx')) and
+            first['serial'] is not None and first['serial'] == second['serial'] and
+            (expected_serial is None or first['serial'] == expected_serial))
+
+
 def _propagation(plan, state, root, checkpoint):
     deadline = time.monotonic() + PROPAGATION_SECONDS
     while True:
-        values = verify_records(plan, state)
-        first, second = values[0], values[1]
-        matched = (all(second[key] for key in ('spf', 'dkim', 'dmarc', 'mx')) and
-                   first['serial'] is not None and first['serial'] == second['serial'])
+        values = verify_records(plan, state,
+                                deadline if PROPAGATION_SECONDS > 0 and plan['dns_mode'] != 'external' else None)
+        matched = _secondary_matches(plan, state, values)
         if matched or time.monotonic() >= deadline or plan['dns_mode'] == 'external':
             break
         time.sleep(min(5, max(0, deadline - time.monotonic())))
+    if not matched and plan['dns_mode'] == 'local-primary':
+        state['retrieval'] = {'state': 'running', 'message': 'Hetzner ikincil aktarımı başlatılıyor'}
+        _checkpoint(state, checkpoint)
+        try:
+            transfer = retrieve_secondary(plan, root=root)
+            state['retrieval'] = dict(transfer, state='completed')
+        except MailError as exc:
+            state['retrieval'] = {'ok': False, 'state': 'failed', 'message': str(exc)}
+        _checkpoint(state, checkpoint)
+        # Queue acceptance is not success; reread complete records and serials.
+        values = verify_records(plan, state, time.monotonic() + PROPAGATION_SECONDS if PROPAGATION_SECONDS > 0 else None)
+        matched = _secondary_matches(plan, state, values)
+    second = values[1]
     state['propagation'] = values
     if plan['dns_mode'] == 'external':
         reason = ('Harici DNS ikinci yetkili sunucusuyla SOA ve mail kayıtları eşleşiyor' if matched else
@@ -1102,12 +1392,14 @@ def _propagation(plan, state, root, checkpoint):
                   'Harici DNS için ikinci yetkili sunucu bulunamadı')
     else:
         reason = ('SOA ve mail kayıtları eşleşiyor' if matched else
-                  'İkincil doğrulanamadı; Hetzner üzerinde pdns_control retrieve ' + plan.get('dns_zone', plan['domain']))
+                  'Hetzner aktarımı sonrası ikincil DNS hâlâ eşleşmiyor' if state.get('retrieval', {}).get('ok') else
+                  state.get('retrieval', {}).get('message', 'İkincil DNS doğrulanamadı'))
     state['ns2'] = {'ok': matched, 'reason': reason}
     _checkpoint(state, checkpoint)
     all_ok = all(all(value[key] for key in ('spf', 'dkim', 'dmarc', 'mx')) for value in values) and matched
     return _result('Yayılım doğrulandı' if all_ok else 'Yayılım tamamlanmadı; sonuç kartını kontrol edin',
-                   state='completed' if all_ok else 'warning', verification=values, ns2=state['ns2'])
+                   state='completed' if all_ok else 'warning', verification=values, ns2=state['ns2'],
+                   retrieval=state.get('retrieval'))
 
 
 def _fetch_message(address, message_id):
@@ -1166,7 +1458,7 @@ def _expected_signature_input(raw, expected_domain, selector):
 
 def _local_signature(plan, state, root, checkpoint):
     if plan['profile'] == 'none':
-        state['local_signature'] = {'ok': True, 'reason': 'Mail yok; imza testi gerekmiyor'}
+        state['local_signature'] = {'ok': True, 'reason': 'Mail yok; imza denemesi gerekmiyor'}
         return _result('Mail yok; yerel mail gönderilmedi', state='skipped')
     address = plan['account']
     message_id = state.get('message_id')
@@ -1284,29 +1576,40 @@ def rollback(plan, state, root=None, checkpoint=None):
     name, errors, restored = plan['domain'], [], []
     zone_name = plan.get('dns_zone', name)
     state.setdefault('rollback_done', [])
+    dns_allowed = plan['dns_mode'] != 'external'
+    if dns_allowed and (state.get('dns_changes') or state.get('notify_added') or state.get('zone_kind_changed')):
+        try:
+            authority = zone_state(name, mail_config.settings(root=root))
+            dns_allowed = authority['mode'] == 'local-primary' and authority['zone'] == zone_name
+        except (MailError, dns_sync.Blocked, OSError, ValueError):
+            dns_allowed = False
+        if not dns_allowed:
+            errors.append('DNS yetkisi değişmiş; geri alma DNS kayıtlarını korudu')
     for change in reversed(state.get('dns_changes', [])):
         identity = change['owner'] + ' ' + change['type']
-        if identity in state['rollback_done']:
-            continue
         try:
-            if plan['dns_mode'] == 'external':
+            if not dns_allowed:
                 raise MailError('Harici DNS üzerinde geri alma yazması yapılmaz')
             current = _rrset(_current_records(zone_name), change['owner'], change['type'])
             if _same_rrset(current, change['before']):
                 pass
             elif _same_rrset(current, change['after']):
+                state['rollback_dns_dirty'] = True
+                state.pop('rollback_publication', None)
+                _checkpoint(state, checkpoint)
                 _write_rrset(zone_name, change['owner'], change['type'], change['before'])
+                if not _same_rrset(_rrset(_current_records(zone_name), change['owner'], change['type']), change['before']):
+                    raise MailError('Geri yazılan DNS kaydı okunarak doğrulanamadı')
             else:
                 raise MailError('DNS kaydı değişti; geri alma bu kaydı korudu')
-            state['rollback_done'].append(identity)
+            if identity not in state['rollback_done']:
+                state['rollback_done'].append(identity)
             restored.append(identity)
             _checkpoint(state, checkpoint)
         except MailError as exc:
             errors.append(str(exc))
     signer_changed = False
     for field, change in state.get('signer_changes', {}).items():
-        if field in state['rollback_done']:
-            continue
         try:
             path = Path(plan['settings'][field])
             text = _read_text(path, optional=False)
@@ -1320,19 +1623,23 @@ def rollback(plan, state, root=None, checkpoint=None):
                 _checkpoint(state, checkpoint)
                 _atomic_text(path, _replace_owned(text, name, change['before'], signing),
                              stat.S_IMODE(info.st_mode), (info.st_uid, info.st_gid))
+                if _owned_lines(_read_text(path, optional=False), name, signing) != change['before']:
+                    raise MailError('Geri yazılan imzalayıcı satırı okunarak doğrulanamadı')
                 signer_changed = True
             else:
                 raise MailError('İmzalayıcı satırı değişti; geri alma bu satırı korudu')
-            state['rollback_done'].append(field)
+            if field not in state['rollback_done']:
+                state['rollback_done'].append(field)
             restored.append(field)
             _checkpoint(state, checkpoint)
         except MailError as exc:
             errors.append(str(exc))
     if signer_changed or state.get('rollback_signer_restart_required'):
         command(['systemctl', 'restart', 'opendkim'], 60)
+        command(['systemctl', 'is-active', '--quiet', 'opendkim'])
         state['rollback_signer_restart_required'] = False
         _checkpoint(state, checkpoint)
-    if plan['dns_mode'] != 'external' and (state.get('notify_added') or state.get('zone_kind_changed')):
+    if dns_allowed and (state.get('notify_added') or state.get('zone_kind_changed')):
         try:
             if 'notify-metadata' not in state['rollback_done']:
                 metadata = dns_sync.snapshot(zone_name).get('meta', {})
@@ -1342,6 +1649,9 @@ def rollback(plan, state, root=None, checkpoint=None):
                 retained = [value for value in current_values if value not in owned]
                 if current_values != retained:
                     command(['pdnsutil', 'set-meta', zone_name, 'ALSO-NOTIFY'] + retained)
+                    after = dns_sync.snapshot(zone_name).get('meta', {}).get('ALSO-NOTIFY', [])
+                    if sorted(after) != sorted(retained):
+                        raise MailError('Geri yazılan DNS bildirim hedefleri doğrulanamadı')
                 state['rollback_done'].append('notify-metadata')
                 _checkpoint(state, checkpoint)
             if state.get('zone_kind_changed') and 'zone-kind' not in state['rollback_done']:
@@ -1350,15 +1660,26 @@ def rollback(plan, state, root=None, checkpoint=None):
                     raise MailError('Bölge türü başka işlemde değişti; geri alma bu türü korudu')
                 if kind != state['zone_kind_before']:
                     command(['pdnsutil', 'set-kind', zone_name, state['zone_kind_before'].lower()])
+                    after = dns_sync.zones().get(zone_name, {})
+                    if after.get('kind') != state['zone_kind_before'] or after.get('master'):
+                        raise MailError('Geri yazılan DNS bölge türü doğrulanamadı')
                 state['rollback_done'].append('zone-kind')
                 _checkpoint(state, checkpoint)
         except (MailError, dns_sync.Blocked) as exc:
             errors.append(str(exc) if isinstance(exc, MailError) else 'DNS meta verisi geri alınamadı')
-    if any(' ' in item for item in restored):
-        command(['pdnsutil', 'increase-serial', zone_name])
-        command(['pdns_control', 'purge', zone_name + '$'])
-        command(['pdns_control', 'notify', zone_name])
-    if not errors:
+    pending = False
+    if dns_allowed and state.get('rollback_dns_dirty'):
+        try:
+            _publish(plan, state, checkpoint, field='rollback_publication')
+            changes = [change for change in state.get('dns_changes', [])
+                       if change['owner'] + ' ' + change['type'] in restored]
+            verification = _verify_dns_changes(plan, changes, field='before')
+            state['rollback_verification'] = verification
+            pending = not verification['ok']
+            _checkpoint(state, checkpoint)
+        except (MailError, dns_sync.Blocked) as exc:
+            errors.append(str(exc) if isinstance(exc, MailError) else 'DNS geri alma yayını doğrulanamadı')
+    if not errors and not pending and not plan.get('dns_only'):
         previous = plan['snapshot']['registry']
         if previous:
             write_registry(previous, root)
@@ -1372,9 +1693,12 @@ def rollback(plan, state, root=None, checkpoint=None):
         warnings.append('Mail hesabı ve iletiler korundu; hesap otomatik silinmez')
     if state.get('key_created'):
         warnings.append('DKIM özel anahtarı kurtarma için korundu')
-    return {'ok': not errors, 'state': 'rolled-back' if not errors else 'rollback-blocked',
-            'message': 'Kayıtlar geri alındı' if not errors else 'Geri alma başka değişiklikleri korumak için durdu',
-            'restored': restored, 'errors': errors, 'warnings': warnings}
+    return {'ok': not errors and not pending,
+            'state': 'rollback-blocked' if errors else 'rollback-pending' if pending else 'rolled-back',
+            'message': ('Geri alma başka değişiklikleri korumak için durdu' if errors else
+                        'Geri alma yerelde doğrulandı; ikincil DNS eşleşmesi bekleniyor' if pending else 'Kayıtlar geri alındı'),
+            'restored': restored, 'errors': errors, 'warnings': warnings,
+            'verification': state.get('rollback_verification'), 'pending': pending}
 
 
 def inspect_domain(name, root=None):
@@ -1456,64 +1780,97 @@ def retire_expired(root=None, now=None):
     settings = mail_config.settings(root=root)
     results = []
     for record in read_registry(root=root):
-        name = record['domain']
-        zone_name = record.get('dns_zone', name)
-        if name in settings.get('pending_domains', []):
+        if record.get('server') == 'hetzner':
             continue
-        changed = False
-        for entry in record.get('retired_keys', []):
-            if entry.get('removed_at') or float(entry.get('delete_after', now + 1)) > now:
-                continue
-            selector = str(entry.get('selector', ''))
-            if not SELECTOR.fullmatch(selector) or selector == record.get('selector'):
-                continue
-            owner = selector + '._domainkey.' + name
-            if entry.get('dns_mode') == 'external' or record.get('dns_mode') == 'external' or name in settings.get('external_domains', {}):
-                results.append({'domain': name, 'selector': selector, 'state': 'manual',
-                                'message': 'Eski DKIM kaydını harici DNS üzerinden kaldırın',
-                                'owner': owner, 'type': 'TXT'})
-                continue
-            try:
-                live = inspect_domain(name, root)
-                if not live.get('ready') or not record.get('local_signature', {}).get('ok'):
-                    raise MailError('Yeni DKIM anahtarı doğrulanmadı; eski kayıt korundu')
-                authority = zone_state(name, settings)
-                if authority['mode'] != 'local-primary' or authority['zone'] != zone_name:
-                    raise MailError('DNS yetkisi değişmiş; eski DKIM kaydı yazılmadan korundu')
-                zone = dns_sync.zones().get(zone_name, {})
-                if zone.get('kind') not in ('MASTER', 'PRIMARY') or zone.get('master'):
-                    raise MailError('Eski DKIM kaydı yalnızca yerel birincilde kaldırılabilir')
-                rows = _rrset(_current_records(zone_name), owner, 'TXT')
-                expected = entry.get('records', [])
-                if not rows:
-                    if entry.get('cleanup_started_at'):
-                        command(['pdnsutil', 'increase-serial', zone_name])
-                        command(['pdns_control', 'purge', zone_name + '$'])
-                        command(['pdns_control', 'notify', zone_name])
-                    entry['removed_at'] = now
-                    changed = True
-                    continue
+        results.extend(_retire_record(record, settings, lambda name: inspect_domain(name, root), now, root))
+    return results
+
+
+def _retire_record(record, settings, inspector, now, root, writer=None):
+    name = domain(record['domain'])
+    zone_name = domain(record.get('dns_zone', name))
+    persist = writer if writer is not None else lambda value: write_registry(value, root)
+    if name in settings.get('pending_domains', []):
+        return []
+    results = []
+    for entry in record.get('retired_keys', []):
+        if entry.get('removed_at') or float(entry.get('delete_after', now + 1)) > now:
+            continue
+        selector = str(entry.get('selector', ''))
+        if not SELECTOR.fullmatch(selector) or selector == record.get('selector'):
+            continue
+        owner = selector + '._domainkey.' + name
+        if (entry.get('dns_mode') == 'external' or record.get('dns_mode') == 'external'
+                or any(name == value or name.endswith('.' + value) for value in settings.get('external_domains', {}))):
+            results.append({'domain': name, 'selector': selector, 'state': 'manual',
+                            'message': 'Eski DKIM kaydını harici DNS üzerinden kaldırın', 'owner': owner, 'type': 'TXT'})
+            continue
+        try:
+            live = inspector(name)
+            if (not isinstance(live, dict) or not live.get('ready') or live.get('domain') != name
+                    or live.get('selector') != record.get('selector')
+                    or not record.get('public_key') or live.get('public_key') != record['public_key']
+                    or not record.get('local_signature', {}).get('ok')):
+                raise MailError('Yeni DKIM anahtarı doğrulanmadı; eski kayıt korundu')
+            authority = zone_state(name, settings)
+            if authority['mode'] != 'local-primary' or authority['zone'] != zone_name:
+                raise MailError('DNS yetkisi değişmiş; eski DKIM kaydı yazılmadan korundu')
+            zone = dns_sync.zones().get(zone_name, {})
+            if zone.get('kind') not in ('MASTER', 'PRIMARY') or zone.get('master'):
+                raise MailError('Eski DKIM kaydı yalnızca yerel birincilde kaldırılabilir')
+            rows = _rrset(_current_records(zone_name), owner, 'TXT')
+            expected = entry.get('records', [])
+            if rows:
                 if not expected or not _same_rrset(rows, expected):
                     raise MailError('Eski DKIM kaydı değişmiş; otomatik kaldırılmadı')
                 backup = _root(root) / 'snapshots' / name / ('retire-' + selector + '-' + str(int(now)) + '.json')
                 if not backup.exists():
                     _write_json(backup, {'domain': name, 'owner': owner, 'records': rows, 'created_at': now})
                 entry['cleanup_started_at'] = now
-                write_registry(record, root)
+                entry.pop('publication', None)
+                persist(record)
                 _write_rrset(zone_name, owner, 'TXT', [])
-                command(['pdnsutil', 'increase-serial', zone_name])
-                command(['pdns_control', 'purge', zone_name + '$'])
-                command(['pdns_control', 'notify', zone_name])
+                if _rrset(_current_records(zone_name), owner, 'TXT'):
+                    raise MailError('Eski DKIM kaydının silinmesi okunarak doğrulanamadı')
+            plan = {'domain': name, 'dns_zone': zone_name, 'settings': settings, 'dns_mode': 'local-primary'}
+            if entry.get('cleanup_started_at'):
+                _publish(plan, entry, lambda unused: persist(record), field='publication')
+            verification = _verify_dns_changes(plan, [{'owner': owner, 'type': 'TXT', 'after': []}])
+            entry['cleanup_verification'] = verification
+            if verification['ok']:
                 entry['removed_at'] = now
-                changed = True
                 results.append({'domain': name, 'selector': selector, 'state': 'removed',
-                                'message': 'Yedi günlük eski DKIM kaydı kaldırıldı'})
-            except (MailError, dns_sync.Blocked, OSError, ValueError):
-                results.append({'domain': name, 'selector': selector, 'state': 'warning',
-                                'message': 'Eski DKIM kaydı korunuyor; doğrulama gerekli'})
-        if changed:
-            write_registry(record, root)
+                                'message': 'Yedi günlük eski DKIM kaydı iki DNS sunucusunda kaldırıldı'})
+            else:
+                results.append({'domain': name, 'selector': selector, 'state': 'pending',
+                                'message': 'Eski DKIM kaydı yerelde kaldırıldı; ikincil doğrulaması bekleniyor'})
+            persist(record)
+        except (MailError, dns_sync.Blocked, OSError, ValueError, TypeError, KeyError):
+            results.append({'domain': name, 'selector': selector, 'state': 'warning',
+                            'message': 'Eski DKIM kaydı temizliği doğrulanamadı; tamamlandı sayılmadı'})
     return results
+
+
+def retire_primary_dns(record, inspector, now=None, root=None):
+    """Retire mirrored Hetzner keys using a fresh trusted SSH inspector.
+
+    Caller holds Netcup DNS/signer locks. The local mirror is checkpointed before
+    every mutation, so a lost remote response or process exit can be resumed.
+    """
+    if not callable(inspector) or not isinstance(record, dict):
+        raise MailError('Uzak imzalayıcı denetimi gerekli')
+    if record.get('server') != 'hetzner' or record.get('dns_server') != 'netcup':
+        raise MailError('Merkezî mail DNS kaydı doğrulanamadı')
+    settings = mail_config.settings(root=root)
+    if settings.get('role') != 'netcup':
+        raise MailError('Eski mail DNS kayıtlarını yalnız Netcup kaldırabilir')
+    updated = copy.deepcopy(record)
+    def mirror(value):
+        path = _root(root) / 'mail-remote-registry' / 'hetzner' / (domain(value['domain']) + '.json')
+        _write_json(path, value)
+    results = _retire_record(updated, settings, inspector,
+                             time.time() if now is None else float(now), root, writer=mirror)
+    return {'record': updated, 'results': results}
 
 
 def health_check(plan, root=None):

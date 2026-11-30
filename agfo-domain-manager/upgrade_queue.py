@@ -29,7 +29,8 @@ UNIT_RE = re.compile(r'agfo-domain-manager-upgrade-[0-9a-f]{12}\.service')
 REQUIRED = {'upgrade_queue.py', 'upgrade_dashboard.py', 'package_archive.py',
             'dns_timer.py', 'menu_integration.py', 'token_auth.py',
             'mail_config.py', 'mail_template.py', 'mail_jobs.py',
-            'mail_monitor.py', 'mail_maintenance.py',
+            'mail_monitor.py', 'mail_maintenance.py', 'ssh_transport.py',
+            'mail_routing.py', 'mail_remote.py',
             'templates/mail/self-hosted.json', 'templates/mail/none.json',
             'templates/mail/self-hosted.source.json', 'templates/mail/none.source.json'}
 
@@ -116,7 +117,7 @@ def _service_state(unit):
         raise ValueError('Unrecognized upgrade service')
     result = subprocess.run(
         ['systemctl', 'show', unit, '-p', 'LoadState', '-p', 'ActiveState'],
-        text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10)
+        text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=10, shell=False)
     fields = dict(line.split('=', 1) for line in result.stdout.splitlines() if '=' in line)
     if fields.get('LoadState') == 'not-found':
         return 'inactive'
@@ -157,6 +158,7 @@ def _observe(job):
 def submit(source):
     if os.geteuid() != ROOT_UID:
         raise RuntimeError('Root required')
+    upgrade_dashboard.require_netcup(STATE)
     source = Path(source).resolve()
     release, files = package_archive.payload(source)
     if release['version'] != upgrade_dashboard.VERSION:
@@ -207,7 +209,7 @@ def submit(source):
                  '--property=WorkingDirectory=' + str(candidate),
                  '/usr/bin/python3', '-B', '-u', str(candidate / 'upgrade_queue.py'),
                  'run', str(job_path)],
-                check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20)
+                check=True, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=20, shell=False)
         except (OSError, subprocess.SubprocessError) as exc:
             # Keep the staged source: a lost launch acknowledgement is ambiguous.
             _report(job, 'launch-unconfirmed',
@@ -231,6 +233,7 @@ def submit(source):
 def run_job(job_path):
     if os.geteuid() != ROOT_UID:
         raise RuntimeError('Root required')
+    upgrade_dashboard.require_netcup(STATE)
     _directory(STATE)
     job_path = Path(job_path)
     _directory(job_path.parent)
@@ -272,9 +275,13 @@ def run_job(job_path):
 
 if __name__ == '__main__':
     os.umask(0o077)
-    if len(sys.argv) == 2 and sys.argv[1] == 'submit':
-        submit(Path(__file__).resolve().parent)
-    elif len(sys.argv) == 3 and sys.argv[1] == 'run':
-        run_job(Path(sys.argv[2]))
-    else:
-        raise SystemExit('Usage: upgrade_queue.py submit | run <private-job.json>')
+    try:
+        if len(sys.argv) == 2 and sys.argv[1] == 'submit':
+            submit(Path(__file__).resolve().parent)
+        elif len(sys.argv) == 3 and sys.argv[1] == 'run':
+            run_job(Path(sys.argv[2]))
+        else:
+            raise ValueError('Kullanım: upgrade_queue.py submit | run <özel-iş.json>')
+    except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as exc:
+        print('Yükseltme tamamlanamadı: '+str(exc)[:250],flush=True)
+        raise SystemExit(1)

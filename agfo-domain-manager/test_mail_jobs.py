@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import mail_jobs as jobs
+import mail_config
 import panel
 
 
@@ -39,6 +40,7 @@ class MailJobsTest(unittest.TestCase):
             health_check=Mock(return_value={'ok': True, 'checks': [], 'message': 'Sağlıklı'}),
             preview=Mock(side_effect=lambda request, root=None: self.plan(request.get('domain', 'mail.example.test'))))
         for mocker in (patch.object(jobs, 'ROOT_UID', os.geteuid()), patch.object(jobs, '_engine', return_value=self.engine),
+                       patch.object(mail_config, 'server_role', return_value='netcup'),
                        patch.object(jobs, '_source_fingerprint', return_value='1' * 64),
                        patch.object(jobs.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', ''))):
             mocker.start()
@@ -434,6 +436,74 @@ class MailJobsTest(unittest.TestCase):
         with self.assertRaisesRegex(jobs.JobError, 'DNS bölgesi doğrulanamadı'):
             jobs.preview({'domain': 'one.example.test'}, self.root)
 
+    def test_selected_server_survives_bulk_plan_and_public_job(self):
+        def preview(request, root=None):
+            return dict(self.plan(request['domain']), server=request['server'])
+        self.engine.preview.side_effect = preview
+        plans = jobs.preview({'csv': 'one.example.test,first', 'server': 'hetzner'}, self.root)
+        self.assertEqual(plans[0]['server'], 'hetzner')
+        job = self.queued(plans)[0]
+        self.assertEqual(job['server'], 'hetzner')
+        self.assertEqual(jobs.history(self.root)[0]['server'], 'hetzner')
+        with self.assertRaisesRegex(jobs.JobError, 'sunucusu'):
+            jobs.preview({'domain': 'one.example.test', 'server': 'unverified'}, self.root)
+
+    def test_same_domain_on_distinct_servers_is_not_wrongly_reused(self):
+        netcup = dict(self.plan(), server='netcup')
+        hetzner = dict(self.plan(), server='hetzner')
+        jobs_created = self.queued([netcup, hetzner])
+        self.assertEqual([job['server'] for job in jobs_created], ['netcup', 'hetzner'])
+        self.assertNotEqual(jobs_created[0]['job_id'], jobs_created[1]['job_id'])
+        with self.assertRaisesRegex(jobs.JobError, 'zaten kuyrukta'):
+            self.queued([hetzner])
+
+    def test_request_nonce_cannot_change_server_even_if_fingerprint_is_reused(self):
+        nonce = 'fixture_server_nonce'
+        self.queued([dict(self.plan(), server='netcup')], request_id=nonce)
+        with self.assertRaisesRegex(jobs.JobError, 'başka bir mail planına'):
+            self.queued([dict(self.plan(), server='hetzner')], request_id=nonce)
+
+    def test_same_domain_other_account_secret_is_never_delivered(self):
+        job = self.queued()[0]
+        jobs.run_job(job['job_id'], self.root, wait_seconds=0)
+        folder = self.root / 'mail-secrets'
+        folder.mkdir(mode=0o700)
+        path = folder / (job['job_id'] + '.json')
+        jobs._write(path, {'account': 'someone-else@' + job['domain'], 'password': 'fixture-private-value'})
+        self.assertFalse(jobs.get(job['job_id'], self.root)['credential_available'])
+        with self.assertRaises(jobs.JobError):
+            jobs.credentials(job['job_id'], self.root)
+        self.assertTrue(path.exists())
+
+    def test_status_keeps_remote_availability_and_server_scoped_history(self):
+        self.engine.ROUTED = True
+        self.engine.status = Mock(return_value={'settings': {}, 'domains': [],
+                                               'servers': {'hetzner': {'available': False, 'error': 'Erişilemiyor'}}})
+        job = self.queued([dict(self.plan(), server='hetzner')])[0]
+        result = jobs.status(self.root)
+        self.assertFalse(result['servers']['hetzner']['available'])
+        self.assertEqual(result['jobs'][0]['server'], 'hetzner')
+        self.assertEqual(result['jobs'][0]['job_id'], job['job_id'])
+
+    def test_resume_advances_verification_epoch_without_discarding_remote_receipt(self):
+        job = self.queued([dict(self.plan(), server='hetzner')])[0]
+        remote_state = {'job_id': job['job_id'], 'key_created': True}
+        jobs._update(self.root, job['job_id'], state='failed',
+                     execution={'job_id': job['job_id'], 'remote_state': remote_state})
+        with patch.object(jobs, '_unit_state', return_value='missing'):
+            jobs.resume(job['job_id'], self.root)
+        self.assertEqual(self.raw(job)['execution']['verification_epoch'], 1)
+        self.assertEqual(self.raw(job)['execution']['remote_state'], remote_state)
+
+    def test_routed_health_hook_receives_reviewed_server(self):
+        hook = Mock()
+        engine = types.SimpleNamespace(ROUTED=True, record_health=hook)
+        plan = dict(self.plan(), server='hetzner')
+        checkpoint = Mock()
+        jobs._record_health(engine, plan, {'job_id': 'a' * 16}, {'ok': True}, self.root, checkpoint)
+        hook.assert_called_once_with(plan, {'job_id': 'a' * 16}, {'ok': True},
+                                     root=self.root, checkpoint=checkpoint)
+
 
 class MailPanelApiTest(unittest.TestCase):
     def setUp(self):
@@ -447,6 +517,9 @@ class MailPanelApiTest(unittest.TestCase):
         self.uid_patch = patch.object(jobs, 'ROOT_UID', os.geteuid())
         self.uid_patch.start()
         self.addCleanup(self.uid_patch.stop)
+        role_patch = patch.object(mail_config, 'server_role', return_value='netcup')
+        role_patch.start()
+        self.addCleanup(role_patch.stop)
         cfg = {'hosts': [], 'allow_ips': []}
         self.server = panel.Server(('127.0.0.1', 0), panel.Handler, cfg)
         host = '127.0.0.1:' + str(self.server.server_port)
@@ -562,10 +635,10 @@ class MailPanelApiTest(unittest.TestCase):
             launch.assert_not_called()
 
     def test_settings_wait_for_mail_and_dns_ownership(self):
-        import mail_config
         requested = {'mail_host': 'smtp.example.test'}
-        with patch.object(mail_config, 'save_settings') as save, \
-                patch.object(mail_config, 'public_settings', return_value=requested):
+        save = Mock(return_value=requested)
+        engine = types.SimpleNamespace(save_settings=save)
+        with patch.object(jobs, '_engine', return_value=engine):
             with jobs._lock(self.root / 'dns.lock'):
                 with self.assertRaises(urllib.error.HTTPError) as error:
                     self.request('/mail/settings', {'settings': requested})
@@ -573,7 +646,66 @@ class MailPanelApiTest(unittest.TestCase):
                 self.assertIn('Çalışan iş', json.loads(error.exception.read())['error'])
                 save.assert_not_called()
             self.assertEqual(self.request('/mail/settings', {'settings': requested})[1]['settings'], requested)
-            save.assert_called_once_with(requested, root=self.root)
+            save.assert_called_once_with(requested, root=self.root, server='netcup')
+
+    def test_remote_settings_target_and_review_payload_are_preserved(self):
+        settings = {'mail_host': 'smtp.example.test'}
+        engine = types.SimpleNamespace(save_settings=Mock(return_value=settings))
+        with patch.object(jobs, '_engine', return_value=engine):
+            code, value = self.request('/mail/settings', {'server': 'hetzner', 'settings': settings})
+            self.assertEqual(code, 200)
+            self.assertEqual(value['server'], 'hetzner')
+            engine.save_settings.assert_called_once_with(settings, root=self.root, server='hetzner')
+            with self.assertRaises(urllib.error.HTTPError) as failed:
+                self.request('/mail/settings', {'server': 'unverified', 'settings': settings})
+            self.assertEqual(failed.exception.code, 400)
+        plan = dict(self.plan, server='hetzner', remote_plan={'private': 'internal'}, dns_plan={'private': 'dns'})
+        with patch.object(jobs, 'preview', return_value=[plan]):
+            visible = self.request('/mail/plan', {'server': 'hetzner', 'domain': plan['domain']})[1]['plans'][0]
+        self.assertEqual(visible['server'], 'hetzner')
+        self.assertNotIn('remote_plan', visible)
+        self.assertNotIn('dns_plan', visible)
+
+    def test_remote_settings_failure_is_an_explained_conflict(self):
+        engine = types.SimpleNamespace(MailError=MailError,
+                                       save_settings=Mock(side_effect=MailError('Hetzner bağlantısı doğrulanamadı')))
+        with patch.object(jobs, '_engine', return_value=engine):
+            with self.assertRaises(urllib.error.HTTPError) as failed:
+                self.request('/mail/settings', {'server': 'hetzner', 'settings': {}})
+        self.assertEqual(failed.exception.code, 409)
+        self.assertIn('Hetzner bağlantısı', json.loads(failed.exception.read())['error'])
+
+
+class MailCentralBoundaryTest(unittest.TestCase):
+    def test_peer_cannot_start_or_mutate_central_queue_from_any_entrypoint(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            with patch.object(mail_config, 'server_role', return_value='hetzner'), \
+                    patch.object(jobs, 'ROOT_UID', os.geteuid()), \
+                    patch.object(jobs, '_prepare') as prepare, \
+                    patch.object(jobs, '_dispatch_next') as dispatch:
+                calls = (lambda: jobs.submit([], root), lambda: jobs.run_job('a' * 16, root),
+                         lambda: jobs._run_job('a' * 16, root), lambda: jobs.resume('a' * 16, root),
+                         lambda: jobs.rollback('a' * 16, root), lambda: jobs.abandon('a' * 16, root),
+                         lambda: jobs.recover(root), lambda: jobs.observe(root),
+                         lambda: jobs.credentials('a' * 16, root))
+                for index, call in enumerate(calls):
+                    with self.subTest(entrypoint=index), self.assertRaisesRegex(jobs.JobError, 'Netcup'):
+                        call()
+                prepare.assert_not_called()
+                dispatch.assert_not_called()
+                self.assertEqual(list(root.iterdir()), [])
+
+    def test_peer_panel_guard_precedes_menu_threads_and_listener(self):
+        with patch.object(mail_config, 'server_role', return_value='hetzner'), \
+                patch.object(panel.threading, 'Thread') as thread, \
+                patch.object(panel.menu_integration, 'sync_mirror') as menu, \
+                patch.object(panel, 'Server') as server:
+            with self.assertRaisesRegex(jobs.JobError, 'Netcup'):
+                panel.serve({})
+        thread.assert_not_called()
+        menu.assert_not_called()
+        server.assert_not_called()
 
 
 class MailJobEngineIntegrationTest(unittest.TestCase):
@@ -587,6 +719,13 @@ class MailJobEngineIntegrationTest(unittest.TestCase):
         owner = patch.object(jobs, 'ROOT_UID', os.geteuid())
         owner.start()
         self.addCleanup(owner.stop)
+        role_patch = patch.object(mail_config, 'server_role', return_value='netcup')
+        role_patch.start()
+        self.addCleanup(role_patch.stop)
+        import mail_template
+        engine_patch = patch.object(jobs, '_engine', return_value=mail_template)
+        engine_patch.start()
+        self.addCleanup(engine_patch.stop)
         with patch.object(jobs.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')), \
                 patch.object(jobs._engine(), 'health_check', return_value={'ok': True, 'checks': []}):
             plan = jobs.preview({'domain': fixture.name, 'account': fixture.account, 'profile': 'self-hosted'}, fixture.root)[0]

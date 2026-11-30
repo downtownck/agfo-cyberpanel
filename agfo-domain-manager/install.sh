@@ -4,7 +4,7 @@ set -euo pipefail
 exec 2>&1
 umask 077
 export PYTHONDONTWRITEBYTECODE=1
-APP_VERSION=0.6.0
+APP_VERSION=0.6.1
 APP=/opt/agfo-domain-manager
 STATE=/var/lib/agfo/domain-manager
 MANIFEST=/var/lib/agfo/installed/agfo-domain-manager.json
@@ -13,21 +13,20 @@ SRC=$(cd -- "$(dirname -- "$0")" && pwd)
 cd -- "$SRC"
 [ "$(id -u)" = 0 ] || { echo 'Root required'; exit 1; }
 PYTHONPATH="$SRC" python3 -c 'import package_archive; from pathlib import Path; package_archive.payload(Path(package_archive.__file__).parent)'
+# Role validation is read-only and precedes upgrade submission and every write.
+ROLE=$(PYTHONPATH="$SRC" python3 "$SRC/mail_config.py" role)
+[ "$ROLE" = netcup ] || { echo 'Domain Manager yalnız Netcup sunucusuna kurulur. Hetzner işlemleri Netcup panelinden yürütülür; bu sunucuda değişiklik yapılmadı.'; exit 1; }
 # Managed upgrades run from a verified durable copy, outside Runner's HTTP request.
 if [ -f "$MANIFEST" ] && [ -f "$STATE/panel-config.json" ] && python3 - "$MANIFEST" <<'PYUP'
 import json,sys
-m=json.load(open(sys.argv[1]));sys.exit(0 if m.get('slug')=='agfo-domain-manager' and m.get('version') in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0') else 1)
+m=json.load(open(sys.argv[1]));sys.exit(0 if m.get('slug')=='agfo-domain-manager' and m.get('version') in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1') else 1)
 PYUP
 then
  exec python3 "$SRC/upgrade_queue.py" submit
 fi
 for P in python3 systemctl dig ip; do command -v "$P" >/dev/null || { echo "Missing: $P"; exit 1; }; done
-# Existing shared identity is authoritative; older installations verify local NS addresses.
-ROLE=$(PYTHONPATH="$SRC" python3 "$SRC/mail_config.py" role)
-if [ "$ROLE" = netcup ]; then
- for P in mysql pdnsutil pdns_control tailscale ssh; do command -v "$P" >/dev/null || { echo "Missing: $P"; exit 1; }; done
- systemctl is-active --quiet pdns || { echo 'PowerDNS is not active'; exit 1; }
-fi
+for P in mysql pdnsutil pdns_control tailscale ssh; do command -v "$P" >/dev/null || { echo "Eksik komut: $P"; exit 1; }; done
+systemctl is-active --quiet pdns || { echo 'PowerDNS çalışmıyor'; exit 1; }
 # Do not adopt or overwrite an unrelated application or service.
 if [ -e "$APP" ] && [ ! -f "$MANIFEST" ]; then echo 'Existing unmanaged app; refusing overwrite'; exit 1; fi
 if [ ! -f "$MANIFEST" ] && { [ -e "/etc/systemd/system/$UNIT.service" ] || [ -e "/etc/systemd/system/$UNIT.timer" ]; }; then echo 'Existing unmanaged unit; refusing overwrite'; exit 1; fi
@@ -38,16 +37,25 @@ import json,sys
 assert json.load(open(sys.argv[1]))['role']==sys.argv[2], 'Role mismatch'
 PY
 fi
-# The Netcup reconciler retains its database and peer prerequisites.
-# Hetzner can host mail with external DNS and must not acquire a PowerDNS dependency.
-if [ "$ROLE" = netcup ]; then
+# The sole Netcup installation retains the existing DNS database prerequisites.
  PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$SRC" python3 - <<'PYDNS'
 import dns_sync as d
 assert isinstance(d.zones(),dict)
 assert d.tail_ip()
 print('Database and Tailscale preflight OK')
 PYDNS
+# Private peer settings are verified before application, service or menu changes.
+install -d -m 0700 "$STATE"
+if [ ! -f "$STATE/config.json" ]; then
+ python3 - "$STATE/config.json" "$ROLE" <<'PY'
+import json,os,sys
+path,role=sys.argv[1:]; cfg={'role':role,'key':os.environ.get('AGFO_DM_KEY','/root/.ssh/agfo-sync'),'auto_acl':True}
+peer=os.environ.get('AGFO_DM_PEER','').strip()
+if peer:cfg['peer']=peer
+with open(path,'x') as f: json.dump(cfg,f,indent=2)
+PY
 fi
+python3 "$SRC/ssh_transport.py" configure
 # Do not interrupt a running web job during upgrade.
 if systemctl is-active --quiet agfo-domain-manager-panel.service; then
  if [ -f "$STATE/panel-job.json" ] && python3 - "$STATE/panel-job.json" <<'PYJOB'
@@ -80,20 +88,7 @@ PYCOPY
 chmod 0755 "$TMP" "$TMP/uninstall.sh" "$TMP/preflight.sh"
 if [ -d "$APP" ]; then BACKUP=$(mktemp -d /opt/.agfo-domain-manager-backup-XXXXXXXX); rmdir "$BACKUP"; mv "$APP" "$BACKUP"; fi
 mv "$TMP" "$APP"
-if [ ! -f "$STATE/config.json" ]; then
- python3 - "$STATE/config.json" "$ROLE" <<'PY'
-import json,os,sys,subprocess,ipaddress
-path,role=sys.argv[1:]; cfg={'role':role}
-if role=='netcup':
-    peer=os.environ.get('AGFO_DM_PEER','')
-    if not peer:
-        out=subprocess.check_output(['dig','+short','+time=3','+tries=1','ns2.agfocert.net','A'],text=True).splitlines()
-        if len(out)!=1: raise SystemExit('NS2 IP is ambiguous')
-        peer=out[0]
-    cfg.update(peer=str(ipaddress.IPv4Address(peer)),key=os.environ.get('AGFO_DM_KEY','/root/.ssh/agfo-sync'),auto_acl=True)
-with open(path,'x') as f: json.dump(cfg,f,indent=2)
-PY
-fi
+
 python3 - "$MANIFEST" "$ROLE" "$APP_VERSION" <<'PY'
 import json,sys
 p,role,version=sys.argv[1:]
