@@ -471,7 +471,7 @@
     {
       "path": "upgrade_dashboard.py",
       "mode": 420,
-      "sha256": "bc6b81f7f9e04bf6f91c57127f0dba3e4cb61bbf5fa62c1620fb1b2695297ea6"
+      "sha256": "8464201de17d0bbd278d64e79231ce143b19d5be0680a321c9b065748ee36d5f"
     },
     {
       "path": "upgrade_queue.py",
