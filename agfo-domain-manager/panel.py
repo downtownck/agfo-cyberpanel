@@ -6,6 +6,9 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit,parse_qs
 import panel_ops as ops
+import web_executor
+import dns_adopt
+import re
 import dns_sync
 import dns_jobs
 import token_auth
@@ -40,9 +43,9 @@ class Server(ThreadingHTTPServer):
     def __init__(self,addr,handler,cfg,shared=None):
         super().__init__(addr,handler); self.cfg=cfg
         if shared is None:
-            self.sessions={};self.attempts={};self.guard=threading.Lock();self.busy=threading.Lock();self.work=private_dir(ROOT/'transfers');self.job=ROOT/'panel-job.json'
+            self.sessions={};self.attempts={};self.wp_secrets={};self.guard=threading.Lock();self.busy=threading.Lock();self.work=private_dir(ROOT/'transfers');self.job=ROOT/'panel-job.json'
         else:
-            for name in ('sessions','attempts','guard','busy','work','job'):
+            for name in ('sessions','attempts','wp_secrets','guard','busy','work','job'):
                 setattr(self,name,getattr(shared,name))
     def submit(self,name,fn):
         upgrade_lock=maintenance_gate()
@@ -255,6 +258,57 @@ class Handler(BaseHTTPRequestHandler):
                     local=ops.local_role()
                     return {r:(ops.dispatch(action,r,v) if r==local else ops.remote(action,v)) for r,v in groups.items() if v}
                 self.server.submit('Web operations',execute);return self.send(202,{'accepted':True})
+            if path=='/adopt/plan':
+                if ops.local_role()!='netcup':raise ValueError('Netcup panelinden çalışır')
+                return self.send(200,dns_adopt.preview(str(data.get('domain','')),str(data.get('bind',''))[:150000]))
+            if path=='/adopt/apply':
+                if data.get('confirm')!='ADOPT':raise ValueError('Explicit approval required')
+                name=str(data.get('domain',''));rows=data.get('rows')
+                if not isinstance(rows,list) or not 1<=len(rows)<=500:raise ValueError('Kayıt listesi geçersiz')
+                def execute():
+                    cfg=ops.config();primary=dns_sync.tail_ip()
+                    peer=dns_sync.ssh(cfg['peer'],cfg['key'],'identity')
+                    if peer.get('role')!='hetzner':raise dns_sync.Blocked('ns2 kimliği doğrulanamadı')
+                    created=dns_adopt.create_primary(name,rows,peer['tail'])
+                    try:sec=ops.remote('adopt-secondary',{'domain':created['domain'],'primary':primary})
+                    except Exception:
+                        dns_sync.call(['pdnsutil','delete-zone',created['domain']],timeout=30);raise
+                    record=dict(created,secondary_backup=sec.get('backup',''),at=time.time())
+                    folder=ROOT/'adopt';folder.mkdir(mode=0o700,exist_ok=True);atomic(folder/(created['domain']+'.json'),record)
+                    try:job=dns_jobs.submit(ROOT)
+                    except dns_jobs.JobError:job={}
+                    return {'rows':[dict(record,ok=True,sync_job=job.get('job_id'))]}
+                self.server.submit('AGFO DNS\'e al',execute);return self.send(202,{'accepted':True})
+            if path=='/adopt/verify':
+                rows=data.get('rows');old=str(data.get('old_ns',''))
+                if not isinstance(rows,list) or not re.fullmatch(r'[a-z0-9.-]{3,253}',old):raise ValueError('Geçersiz istek')
+                return self.send(200,dns_adopt.compare(str(data.get('domain','')),rows,old,{'ns1':'ns1.agfocert.net','ns2':'ns2.agfocert.net'}))
+            if path=='/wp/plan':
+                host=data.get('host')
+                if host not in ('netcup','hetzner'):raise ValueError('Sunucu seçin')
+                local=ops.local_role()
+                payload={'domain':str(data.get('domain',''))}
+                return self.send(200,ops.dispatch('wp-preview',host,payload) if host==local else ops.remote('wp-preview',payload))
+            if path=='/wp/apply':
+                if data.get('confirm')!='WP-INSTALL':raise ValueError('Explicit approval required')
+                host=data.get('host')
+                if host not in ('netcup','hetzner'):raise ValueError('Sunucu seçin')
+                payload={k:data.get(k) for k in ('domain','title','email','locale','fingerprint','archive')}
+                server=self.server
+                def execute():
+                    local=ops.local_role()
+                    try:r=ops.dispatch('wp-install',host,payload) if host==local else ops.remote('wp-install',payload)
+                    except web_executor.Blocked as e:return {'rows':[{'domain':payload.get('domain'),'ok':False,'error':str(e)[:300]}]}
+                    cred=r.pop('credentials',None)
+                    if cred:
+                        with server.guard:server.wp_secrets[r['domain']]=dict(cred,expiry=time.time()+1800)
+                    return {'rows':[r]}
+                self.server.submit('WordPress kurulumu',execute);return self.send(202,{'accepted':True})
+            if path=='/wp/credentials':
+                with self.server.guard:
+                    c=self.server.wp_secrets.pop(str(data.get('domain','')),None)
+                if not c or c['expiry']<time.time():return self.send(200,{})
+                return self.send(200,{'user':c['user'],'password':c['password']})
             if path=='/dns/sync':
                 if data.get('confirm')!='SYNC':raise ValueError('Explicit approval required')
                 return self.send(202,{'accepted':True,'job':dns_jobs.submit(ROOT)})
@@ -274,6 +328,7 @@ class Handler(BaseHTTPRequestHandler):
         except UpgradeBusy as e:return self.send(409,{'error':str(e)})
         except (ValueError,KeyError,TypeError) as e:return self.send(400,{'error':str(e)[:250] if isinstance(e,ValueError) else type(e).__name__})
         except dns_sync.Blocked as e:return self.send(409,{'error':str(e)[:300]})
+        except web_executor.Blocked as e:return self.send(409,{'error':str(e)[:300]})
         except dns_jobs.JobError as e:return self.send(500,{'error':str(e)[:300]})
         except mail_jobs.JobError as e:return self.send(409,{'error':str(e)[:400]})
         except Exception as e:return self.send(500,{'error':type(e).__name__})

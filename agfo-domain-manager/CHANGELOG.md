@@ -1,3 +1,10 @@
+## 0.7.0 — 2026-11-30
+
+- **WordPress kur** artık gerçek kurulum yapar (Netcup yerel, Hetzner doğrulanmış SSH ile): plan (PHP, site kullanıcısı, mevcut dosyalar), mevcut dosyaları silmeden arşive taşıma, CyberPanel veritabanı + yeni bilgilerle bağlantı doğrulaması, wp-cli site kullanıcısı ve sitenin lsphp'siyle, `admin` olmayan rastgele yönetici, şifre yalnız stdin ve bir kez ekranda, kalıcı bağlantılar, saat dilimi, arama motoru kapalı başlangıç, CyberPanel izin düzeni, HTTPS doğrulaması. Hata olursa veritabanı silinir ve eski dosyalar geri konur.
+- **AGFO DNS'e al**: mevcut alan adının kayıtları eski sağlayıcının dışa aktarımından ve canlı sorgudan okunur, çelişkiler işaretlenir; Netcup'ta MASTER bölge (ns1/ns2.agfocert.net, geçiş TTL 300, ALSO-NOTIFY/ALLOW-AXFR-FROM Hetzner), Hetzner'daki eski yerel bölge yedeklenip Netcup'un ikincili yapılır; eski sağlayıcı / ns1 / ns2 kayıt kayıt karşılaştırılır. NS değişikliği kullanıcıya bırakılır.
+- Hetzner uzak işlemleri artık gerçek hata metnini döndürür.
+- 0.6.1'in tüm işlevleri korunur.
+
 ## 0.6.1 — 2026-11-30
 
 - Tek Netcup kurulumu; Hetzner kurulum, panel ve kuyruk başlatma işlemleri yazmadan önce engellenir.

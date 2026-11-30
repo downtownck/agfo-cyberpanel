@@ -1,0 +1,72 @@
+"""Existing-domain adoption: zone parsing, merge and validation."""
+import unittest
+from unittest import mock
+
+import dns_adopt as a
+
+ZONE = '''$ORIGIN ornek-alan.com.tr.
+$TTL 3600
+@ IN A 192.0.2.10
+@ 300 IN MX 0 mailserver.purelymail.com.
+@ IN TXT "v=spf1 include:_spf.purelymail.com ~all" ; yorum
+@ IN TXT "google-site-verification=abc;def"
+www IN A 192.0.2.10
+_dmarc IN CNAME dmarcroot.purelymail.com.
+@ IN NS hydrogen.ns.hetzner.com.
+@ IN SOA hydrogen.ns.hetzner.com. dns.hetzner.com. (
+  2026 86400 10800 3600000 3600 )
+'''
+
+
+class AdoptTests(unittest.TestCase):
+    def test_bind_parse_keeps_txt_and_skips_ns_soa(self):
+        rows = a.parse_bind(ZONE, 'ornek-alan.com.tr')
+        kinds = sorted({r['type'] for r in rows})
+        self.assertEqual(kinds, ['A', 'CNAME', 'MX', 'TXT'])
+        txt = [r['content'] for r in rows if r['type'] == 'TXT']
+        self.assertIn('"google-site-verification=abc;def"', txt)
+        self.assertEqual([r['ttl'] for r in rows if r['type'] == 'MX'], [300])
+
+    def test_merge_flags_conflict_and_prefers_live(self):
+        bind = [{'owner': '@', 'type': 'A', 'ttl': 3600, 'content': '192.0.2.10', 'source': 'bind'}]
+        live = [{'owner': '@', 'type': 'A', 'ttl': 3600, 'content': '192.0.2.11', 'source': 'live'}]
+        rows = a.merge(bind, live)
+        self.assertEqual(len(rows), 1)
+        self.assertTrue(rows[0]['conflict'])
+        self.assertEqual(rows[0]['content'], '192.0.2.11')
+
+    def test_validation_rejects_cname_conflict_and_apex_cname(self):
+        with self.assertRaises(a.Blocked):
+            a._validate_rows('ornek-alan.com.tr', [{'owner': 'www', 'type': 'CNAME', 'content': 'x.example.'},
+                                                   {'owner': 'www', 'type': 'A', 'content': '192.0.2.1'}])
+        with self.assertRaises(a.Blocked):
+            a._validate_rows('ornek-alan.com.tr', [{'owner': '@', 'type': 'CNAME', 'content': 'x.example.'}])
+        with self.assertRaises(a.Blocked):
+            a._validate_rows('ornek-alan.com.tr', [{'owner': '@', 'type': 'NS', 'content': 'x.example.'}])
+
+    def test_create_primary_refuses_existing_zone(self):
+        with mock.patch.object(a.dns, 'zones', return_value={'ornek-alan.com.tr': {'kind': 'NATIVE', 'master': ''}}), \
+                mock.patch.object(a.dns, 'call') as call:
+            with self.assertRaises(a.Blocked):
+                a.create_primary('ornek-alan.com.tr', [{'owner': '@', 'type': 'A', 'content': '192.0.2.1'}], '100.64.0.2')
+            call.assert_not_called()
+
+    def test_create_primary_writes_ns_pair_and_transition_ttl(self):
+        calls = []
+        with mock.patch.object(a.dns, 'zones', return_value={}), \
+                mock.patch.object(a.dns, 'source_check', side_effect=lambda x: x), \
+                mock.patch.object(a.dns, 'call', side_effect=lambda argv, timeout=15: calls.append(argv) or ''), \
+                mock.patch.object(a.dns, 'snapshot', return_value={'ns': sorted(a.dns.NS), 'serial': 5}):
+            r = a.create_primary('ornek-alan.com.tr', [{'owner': '@', 'type': 'MX', 'content': '0 mailserver.purelymail.com.'}], '100.64.0.2')
+        self.assertEqual(r['serial'], 5)
+        self.assertIn(['pdnsutil', 'replace-rrset', 'ornek-alan.com.tr', '@', 'NS', '3600', 'ns1.agfocert.net.', 'ns2.agfocert.net.'], calls)
+        self.assertIn(['pdnsutil', 'replace-rrset', 'ornek-alan.com.tr', '@', 'MX', '300', '0 mailserver.purelymail.com.'], calls)
+        self.assertIn(['pdnsutil', 'set-kind', 'ornek-alan.com.tr', 'MASTER'], calls)
+
+    def test_protected_domain_refused(self):
+        with self.assertRaises(a.Blocked):
+            a.create_primary('agfocert.com', [], '100.64.0.2')
+
+
+if __name__ == '__main__':
+    unittest.main()

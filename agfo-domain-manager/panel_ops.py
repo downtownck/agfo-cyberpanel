@@ -92,20 +92,34 @@ def dispatch(action,role,data):
     if action=='inventory': return inventory()
     if action=='apply': return apply(validated(data,role),role)
     if action=='apply-web-only': return apply(validated(data,role,web_only=True),role)
+    if action in ('adopt-secondary','adopt-restore'):
+        import dns_adopt
+        if action=='adopt-secondary': return dns_adopt.to_secondary(data['domain'],data['primary'])
+        return dns_adopt.restore_secondary(data['domain'],data['backup'])
+    if action in ('wp-preview','wp-install'):
+        import wordpress
+        name=domain(data['domain'])
+        if name in PROTECTED: raise web.Blocked('Korumalı alan adı')
+        if action=='wp-preview': return wordpress.preview(name)
+        with open(web.STATE/'lock','a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            return wordpress.install(dict(data,domain=name))
     raise ValueError('Unknown action')
 
 def remote(action,data=None):
     import ssh_transport
     if local_role()!='netcup':raise web.Blocked('Merkez yalnız Netcup sunucusunda çalışır')
     role='hetzner'
-    if action not in ('inventory','apply','apply-web-only'):raise web.Blocked('Uzak işlem geçersiz')
-    sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','panel_ops')]
-    code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\nprint(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\n'
+    if action not in ('inventory','apply','apply-web-only','wp-preview','wp-install','adopt-secondary','adopt-restore'):raise web.Blocked('Uzak işlem geçersiz')
+    sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','wordpress','dns_adopt','panel_ops')]
+    code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\ntry:\n print(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\nexcept Exception as e:\n print(json.dumps({"__error__":(str(e) if isinstance(e,(RuntimeError,ValueError)) else type(e).__name__)[:300]}))\n'
     try:
-        output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only') else 40,root=ROOT)
+        output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only','wp-install') else 120 if action.startswith('adopt') else 40,root=ROOT)
     except (ssh_transport.TransportError,ValueError,OSError) as exc:
         raise web.Blocked('Hetzner SSH işlemi tamamlanamadı') from exc
-    return json.loads(output)
+    value=json.loads(output)
+    if isinstance(value,dict) and '__error__' in value:raise web.Blocked('Hetzner: '+str(value['__error__']))
+    return value
 
 def both():
     result={}
