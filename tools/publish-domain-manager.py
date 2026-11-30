@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 BRANCH = 'feat/dm-0.6.0-mail-sablonu'
@@ -74,6 +75,25 @@ def releases():
     raise RuntimeError('Yayın listesi sınırı aşıldı')
 
 
+def _published(tag, archive):
+    # Draft views can contain a temporary untagged-* page URL. Read the public
+    # release again after publication rather than reusing draft metadata.
+    release = json.loads(gh('api', 'repos/' + REPOSITORY + '/releases/tags/' + quote(tag, safe='')))
+    if not isinstance(release, dict) or release.get('draft') is not False or release.get('tag_name') != tag:
+        raise RuntimeError('Yayımlanmış sürümün etiketi ve görünürlüğü doğrulanamadı')
+    assets = [asset for asset in release.get('assets', []) if asset.get('name') == archive.name]
+    if len(assets) != 1 or assets[0].get('size') != archive.stat().st_size:
+        raise RuntimeError('Yayımlanmış sürümün arşivi doğrulanamadı')
+    release_url = release.get('html_url')
+    download_url = assets[0].get('browser_download_url')
+    base = 'https://github.com/' + REPOSITORY + '/releases/'
+    encoded_tag = quote(tag, safe='')
+    if (release_url != base + 'tag/' + encoded_tag or
+            download_url != base + 'download/' + encoded_tag + '/' + quote(archive.name, safe='')):
+        raise RuntimeError('Yayımlanmış sürümün kalıcı bağlantıları doğrulanamadı')
+    return tag, release_url, download_url
+
+
 def _existing(archive, digest):
     matches = []
     for release in releases():
@@ -100,7 +120,7 @@ def _existing(archive, digest):
                 len(release.get('assets', [])) != 1):
             raise RuntimeError('Önceki taslak bu yayın işlemine ait değil; değiştirilmedi')
         gh('release', 'edit', release['tag_name'], '--repo', REPOSITORY, '--draft=false', '--latest=false')
-    return release['tag_name'], release['html_url'], asset['browser_download_url']
+    return _published(release['tag_name'], archive)
 
 
 def publish():
@@ -137,8 +157,7 @@ def publish():
             if actual != digest:
                 raise RuntimeError('Yüklenen arşivin SHA-256 değeri uyuşmuyor; yayın taslak bırakıldı')
         gh('release', 'edit', tag, '--repo', REPOSITORY, '--draft=false', '--latest=false')
-        release_url = proof['url']
-        download_url = 'https://github.com/' + REPOSITORY + '/releases/download/' + tag + '/' + archive.name
+        tag, release_url, download_url = _published(tag, archive)
     status('success', 'ZIP yayımlandı; SHA-256 ' + digest, release_url)
     print(json.dumps({'tag': tag, 'release_url': release_url, 'download_url': download_url,
                       'sha256': digest}, ensure_ascii=False), flush=True)

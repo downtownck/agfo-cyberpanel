@@ -1,6 +1,8 @@
 """Publication contracts; no test contacts GitHub or changes a real release."""
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -38,6 +40,7 @@ class PublicationTest(unittest.TestCase):
         self.created = False
         self.published = False
         self.tags = []
+        self.public_metadata = None
         self.environment = patch.dict(os.environ, {
             'GITHUB_ACTIONS': 'true', 'GITHUB_REPOSITORY': publisher.REPOSITORY,
             'GITHUB_REF': 'refs/heads/' + publisher.BRANCH, 'GITHUB_SHA': self.sha,
@@ -67,6 +70,8 @@ class PublicationTest(unittest.TestCase):
             endpoint = args[1]
             if '/releases?' in endpoint:
                 return json.dumps(self.remote_releases)
+            if '/releases/tags/' in endpoint:
+                return json.dumps(self.public_metadata or self.release(tag=endpoint.rsplit('/', 1)[-1]))
             if '/git/matching-refs/tags/' in endpoint:
                 return json.dumps([{'ref': 'refs/tags/' + tag} for tag in self.tags])
             if '/statuses/' in endpoint:
@@ -81,7 +86,7 @@ class PublicationTest(unittest.TestCase):
             return 'https://github.com/' + publisher.REPOSITORY + '/releases/tag/' + args[2]
         if args[:2] == ('release', 'view'):
             return json.dumps({'assets': [{'name': self.archive.name, 'size': self.upload_size}],
-                               'url': 'https://github.com/' + publisher.REPOSITORY + '/releases/tag/' + args[2]})
+                               'url': 'https://github.com/' + publisher.REPOSITORY + '/releases/tag/untagged-fixture'})
         if args[:2] == ('release', 'download'):
             destination = Path(args[args.index('--dir') + 1])
             destination.mkdir(parents=True, exist_ok=True)
@@ -155,12 +160,18 @@ class PublicationTest(unittest.TestCase):
 
     def test_owned_draft_download_is_verified_before_publication(self):
         self.remote_releases = [self.release(draft=True)]
+        self.remote_releases[0]['html_url'] = 'https://github.com/' + publisher.REPOSITORY + '/releases/tag/untagged-fixture'
         publisher.publish()
         download = next(index for index, args in enumerate(self.commands) if args[:2] == ('release', 'download'))
         edit = next(index for index, args in enumerate(self.commands) if args[:2] == ('release', 'edit'))
         self.assertLess(download, edit)
         self.assertFalse(self.created)
         self.assertTrue(self.published)
+        refresh = next(index for index, args in enumerate(self.commands)
+                       if args[0] == 'api' and '/releases/tags/' in args[1])
+        self.assertLess(edit, refresh)
+        status = next(args for args in self.commands if args[0] == 'api' and '/statuses/' in args[1])
+        self.assertIn('target_url=' + self.release()['html_url'], status)
 
     def test_new_release_targets_exact_branch_commit_and_upload_proof_precedes_publish(self):
         publisher.publish()
@@ -174,6 +185,38 @@ class PublicationTest(unittest.TestCase):
         self.assertFalse(any('push' in args or 'main' in args or '--clobber' in args for args in self.commands))
         status = next(args for args in self.commands if args[0] == 'api' and '/statuses/' in args[1])
         self.assertIn('state=success', status)
+
+    def test_temporary_draft_url_never_becomes_published_status_or_delivery_url(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            publisher.publish()
+        result = json.loads(output.getvalue())
+        public = self.release()
+        self.assertEqual(result['release_url'], public['html_url'])
+        self.assertEqual(result['download_url'], public['assets'][0]['browser_download_url'])
+        self.assertNotIn('untagged-', output.getvalue())
+        status_index = next(index for index, args in enumerate(self.commands)
+                            if args[0] == 'api' and '/statuses/' in args[1])
+        refresh_index = next(index for index, args in enumerate(self.commands)
+                             if args[0] == 'api' and '/releases/tags/' in args[1])
+        edit_index = next(index for index, args in enumerate(self.commands) if args[:2] == ('release', 'edit'))
+        self.assertLess(edit_index, refresh_index)
+        self.assertLess(refresh_index, status_index)
+        self.assertIn('target_url=' + public['html_url'], self.commands[status_index])
+
+    def test_post_publication_metadata_must_be_public_tagged_and_have_expected_asset(self):
+        wrong_tag = self.release(tag=self.tag + '.unexpected')
+        wrong_asset = self.release()
+        wrong_asset['assets'][0]['name'] = 'other.zip'
+        temporary_url = self.release()
+        temporary_url['html_url'] = 'https://github.com/' + publisher.REPOSITORY + '/releases/tag/untagged-fixture'
+        for metadata in (self.release(draft=True), wrong_tag, wrong_asset, temporary_url):
+            with self.subTest(metadata=metadata):
+                self.public_metadata = metadata
+                self.commands = []
+                with self.assertRaises(RuntimeError):
+                    publisher.publish()
+                self.assertFalse(any(args[0] == 'api' and '/statuses/' in args[1] for args in self.commands))
 
     def test_upload_wrong_size_leaves_draft_unpublished(self):
         self.upload_size += 1
