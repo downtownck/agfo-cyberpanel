@@ -138,7 +138,9 @@ Kullanıcı yalnız **alan adı**, **ilk hesap** ve **profil** (Kendi sunucusu /
 | agfocert.es | Netcup | **Kullanıcı kararı bekliyor**; dokunulmaz |
 | agfo.dev, cemalkara.com | Hetzner | A8'den sonra sapma denetimine alınır |
 
-### 4.3 — 0.7.0: Hetzner'da tam alan adı akışı + toplu park kabulü
+### 4.3 — 0.7.0: Hetzner'da tam alan adı akışı, mevcut alan adını AGFO DNS'e alma, temel WordPress
+
+0.7.0 ayrıntılı iş emri: mevcut alan adını AGFO DNS'e alma (BIND yapıştırma veya canlı okuma, Netcup birincil + Hetzner SLAVE, üçlü karşılaştırma, NS talimatı ve yayılım izleme) ve temel WordPress kurulumu (SPEC'teki 1.2.0'dan öne çekildi). İlk kabul alan adı agfo.net. Toplu park 0.7.x'e kaydı.
 
 **Hetzner'da yeni alan adı (A1):**
 
