@@ -16,12 +16,12 @@ import uninstall_guard as guard
 
 
 REAL_RUN = subprocess.run
-LOCK_NAMES = ('dns-job-submit.lock', 'dashboard-upgrade.lock')
+LOCK_NAMES = ('dns-job-submit.lock', 'dashboard-upgrade.lock', 'mail-job-submit.lock')
 PROBE = '''
 import fcntl,json,os,sys
 from pathlib import Path
 root=Path(sys.argv[1]);held=[]
-for name in ('dns-job-submit.lock','dashboard-upgrade.lock'):
+for name in ('dns-job-submit.lock','dashboard-upgrade.lock','mail-job-submit.lock'):
     with (root/name).open('a') as handle:
         try:
             fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
@@ -136,9 +136,9 @@ class RemovalGuardTests(unittest.TestCase):
         with mock.patch.object(guard.subprocess, 'run', side_effect=removal):
             code, _ = self.invoke()
         self.assertEqual(code, 0)
-        self.assertEqual(observed[0]['held'], [True, True])
-        self.assertEqual(len(observed[0]['inherited']), 2)
-        self.assertEqual(self.probe(), [False, False])
+        self.assertEqual(observed[0]['held'], [True, True, True])
+        self.assertEqual(len(observed[0]['inherited']), 3)
+        self.assertEqual(self.probe(), [False, False, False])
 
     def test_terminal_jobs_allow_removal_and_preserve_exit_failure(self):
         for state in ('completed', 'completed-with-warnings', 'failed'):
@@ -148,7 +148,7 @@ class RemovalGuardTests(unittest.TestCase):
                     code, _ = self.invoke()
                 self.assertEqual(code, 7)
                 run.assert_called_once()
-                self.assertEqual(self.probe(), [False, False])
+                self.assertEqual(self.probe(), [False, False, False])
 
     def test_submission_contention_refuses_before_removal(self):
         with self.held(LOCK_NAMES[0]), mock.patch.object(guard.subprocess, 'run') as run:
@@ -156,6 +156,37 @@ class RemovalGuardTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('DNS isteği kaydediliyor', output)
         run.assert_not_called()
+
+    def test_mail_submission_and_active_jobs_block_both_server_removals(self):
+        directory=self.root/'mail-jobs';directory.mkdir(mode=0o700)
+        job_id='fedcba9876543210';path=directory/(job_id+'.json')
+        for role in ('netcup','hetzner'):
+            self.write(self.manifest,{'slug':'agfo-domain-manager','server':role})
+            for state in ('queued','running'):
+                with self.subTest(role=role,state=state):
+                    self.write(path,{'job_id':job_id,'unit':'agfo-domain-manager-mail-'+job_id+'.service','state':state})
+                    before=path.read_bytes()
+                    with mock.patch.object(guard.subprocess,'run') as run:
+                        code,output=self.invoke()
+                    self.assertEqual(code,1);self.assertIn('Mail işi kuyrukta',output)
+                    self.assertEqual(path.read_bytes(),before);run.assert_not_called()
+        path.unlink()
+        with self.held('mail-job-submit.lock'),mock.patch.object(guard.subprocess,'run') as run:
+            code,output=self.invoke()
+        self.assertEqual(code,1);self.assertIn('Mail isteği kaydediliyor',output)
+        run.assert_not_called()
+
+    def test_terminal_mail_records_are_retained_and_allow_hetzner_removal(self):
+        self.write(self.manifest,{'slug':'agfo-domain-manager','server':'hetzner'})
+        directory=self.root/'mail-jobs';directory.mkdir(mode=0o700)
+        job_id='fedcba9876543210';path=directory/(job_id+'.json')
+        for state in ('completed','completed-with-warnings','failed','interrupted','abandoned','rolled-back'):
+            self.write(path,{'job_id':job_id,'unit':'agfo-domain-manager-mail-'+job_id+'.service','state':state})
+            before=path.read_bytes()
+            with mock.patch.object(guard.subprocess,'run',return_value=subprocess.CompletedProcess([],0)) as run:
+                code,_=self.invoke()
+            self.assertEqual(code,0);self.assertEqual(path.read_bytes(),before)
+            run.assert_called_once()
 
     def test_shared_web_and_exclusive_upgrade_locks_both_block_removal(self):
         for mode in (fcntl.LOCK_SH, fcntl.LOCK_EX):
@@ -249,7 +280,7 @@ class RemovalGuardTests(unittest.TestCase):
         self.assertFalse(mutation.exists())
         self.assertTrue(self.manifest.exists())
         self.assertTrue(app.exists())
-        self.assertEqual(self.probe(), [False, False])
+        self.assertEqual(self.probe(), [False, False, False])
 
 
 if __name__ == '__main__':

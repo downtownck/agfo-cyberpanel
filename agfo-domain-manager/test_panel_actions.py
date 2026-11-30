@@ -152,7 +152,7 @@ class PanelActions(unittest.TestCase):
     def test_web_only_confirmation_does_not_silently_apply_dns(self):
         self.login()
         item=panel.batch({'domains':'park.example.test','host':'netcup','mode':'park','mail_profile':'no-mail','ssl':False})
-        with patch.object(panel.ops,'dispatch',return_value=[{'domain':'park.example.test','ok':True}]) as web,patch.object(panel.mail_dns,'apply') as dns:
+        with patch.object(panel.ops,'local_role',return_value='netcup'),patch.object(panel.ops,'dispatch',return_value=[{'domain':'park.example.test','ok':True}]) as web,patch.object(panel.mail_dns,'apply') as dns:
             self.assertEqual(self.req('/apply',{'items':item,'confirm':'APPLY-WEB'})[0],400)
             self.assertEqual(self.req('/apply',{'items':item,'confirm':'APPLY-WEB-ONLY'})[0],202)
             self.assertEqual(self.wait_job()['state'],'completed');dns.assert_not_called()

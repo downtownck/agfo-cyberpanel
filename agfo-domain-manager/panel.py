@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Authenticated HTTPS panel; no arbitrary shell API."""
-import fcntl,hashlib,hmac,html,ipaddress,json,os,secrets,ssl,subprocess,threading,time
+import contextlib,fcntl,hashlib,hmac,html,ipaddress,json,os,secrets,ssl,subprocess,threading,time
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from http.cookies import SimpleCookie
@@ -10,6 +10,7 @@ import dns_sync
 import dns_jobs
 import token_auth
 import mail_dns
+import mail_jobs
 import menu_integration
 from domain_manager import batch,domains
 from bulk import parse as bulk_parse
@@ -125,14 +126,15 @@ class Handler(BaseHTTPRequestHandler):
                 job=dns_jobs.current(ROOT)
                 p=ROOT/'dns-status.json';report=json.loads(p.read_text()) if p.exists() else {'rows':[],'message':'No report yet'}
                 return self.send(200,dict(report,job=job))
+            if path=='/mail/status':return self.send(200,mail_jobs.status(ROOT))
             if path=='/jobs':
-                p=self.server.job;d=json.loads(p.read_text()) if p.exists() else {};d['busy']=self.server.busy.locked();d['dns_jobs']=dns_jobs.history(ROOT);return self.send(200,d)
+                p=self.server.job;d=json.loads(p.read_text()) if p.exists() else {};d['busy']=self.server.busy.locked();d['dns_jobs']=dns_jobs.history(ROOT);d['mail_jobs']=mail_jobs.history(ROOT);return self.send(200,d)
             if path=='/transfer/status':
                 b=Batch(self.server.work)
                 try:return self.send(200,{'rows':b.status(),'busy':self.server.busy.locked()})
                 finally:b.db.close()
             return self.send(404,{'error':'Not found'})
-        except dns_jobs.JobError as e:return self.send(500,{'error':str(e)[:300]})
+        except (dns_jobs.JobError,mail_jobs.JobError) as e:return self.send(500,{'error':str(e)[:400]})
         except Exception as e:return self.send(500,{'error':type(e).__name__})
     def do_POST(self):
         if not self.permitted() or not self.origin_ok() or self.headers.get('Content-Type')!='application/json':return self.send(403,{'error':'Request rejected'})
@@ -146,6 +148,70 @@ class Handler(BaseHTTPRequestHandler):
             if not s or not hmac.compare_digest(self.headers.get('X-CSRF-Token',''),s['csrf']):return self.send(403,{'error':'Login or CSRF required'})
             if path=='/plan':return self.send(200,batch(data))
             if path=='/bulk/plan':return self.send(200,bulk_parse(data['csv']))
+            if path=='/mail/plan':
+                with maintenance_gate():plans=mail_jobs.preview(data,ROOT)
+                expiry=time.time()+900;response=[]
+                with self.server.guard:
+                    saved={key:value for key,value in s.get('mail_reviews',{}).items() if value['expiry']>time.time()}
+                    if len(saved)+len(plans)>100:raise ValueError('Çok fazla bekleyen mail planı var')
+                    for plan in plans:
+                        review_id=secrets.token_urlsafe(24)
+                        saved[review_id]={'plan':plan,'expiry':expiry}
+                        visible={key:value for key,value in plan.items() if not key.startswith('_') and key not in ('snapshot','state','config','settings')}
+                        response.append(dict(visible,review_id=review_id,expires_at=expiry))
+                    s['mail_reviews']=saved
+                return self.send(200,{'plans':response})
+            if path=='/mail/apply':
+                if data.get('confirm')!='APPLY-MAIL-TEMPLATE':raise ValueError('Gösterilen mail planı için açık onay gerekir')
+                request_id=data.get('request_id') or secrets.token_urlsafe(24)
+                if not isinstance(request_id,str) or not mail_jobs.REQUEST_ID.fullmatch(request_id):raise ValueError('Mail istek kimliği geçersiz')
+                ids=data.get('reviews')
+                if not isinstance(ids,list) or not 1<=len(ids)<=100 or any(not isinstance(key,str) for key in ids) or len(set(ids))!=len(ids):raise ValueError('Mail planı seçimleri geçersiz')
+                with self.server.guard:
+                    requests={key:value for key,value in s.get('mail_requests',{}).items() if value['expiry']>time.time()}
+                    s['mail_requests']=requests
+                    replay=requests.get(request_id)
+                    if replay:
+                        if replay['reviews']!=ids:raise ValueError('İstek kimliği başka bir mail planına ait')
+                        if not replay.get('jobs'):raise ValueError('Mail isteği işleniyor; durumu yenileyin')
+                        return self.send(202,{'accepted':True,'jobs':[mail_jobs.get(job_id,ROOT) for job_id in replay['jobs']]})
+                    saved=s.get('mail_reviews',{});reviews=[saved.get(key) for key in ids]
+                    if any(not review or review['expiry']<=time.time() for review in reviews):raise ValueError('Mail planının süresi doldu; yeniden planlayın')
+                    if any(review.get('pending') for review in reviews):raise ValueError('Mail planı zaten kuyruğa gönderiliyor; durumu yenileyin')
+                    for review in reviews:review['pending']=request_id
+                    requests[request_id]={'reviews':ids,'jobs':[],'expiry':time.time()+28800}
+                    plans=[review['plan'] for review in reviews]
+                try:
+                    with maintenance_gate():jobs=mail_jobs.submit(plans,ROOT,request_id=request_id)
+                except Exception:
+                    with self.server.guard:
+                        s.get('mail_requests',{}).pop(request_id,None)
+                        for review in reviews:review.pop('pending',None)
+                    raise
+                with self.server.guard:
+                    s['mail_requests'][request_id]['jobs']=[job['job_id'] for job in jobs]
+                    for key in ids:s.get('mail_reviews',{}).pop(key,None)
+                return self.send(202,{'accepted':True,'jobs':jobs})
+            if path in ('/mail/resume','/mail/rollback','/mail/abandon'):
+                action=path.rsplit('/',1)[1]
+                expected={'resume':'RESUME-MAIL-TEMPLATE','rollback':'ROLLBACK-MAIL-TEMPLATE','abandon':'ABANDON-MAIL-TEMPLATE'}[action]
+                if data.get('confirm')!=expected:raise ValueError('Mail kurtarma işlemi için açık onay gerekir')
+                with maintenance_gate():job=getattr(mail_jobs,action)(data.get('job_id'),ROOT)
+                return self.send(202 if action!='abandon' else 200,{'accepted':True,'job':job})
+            if path=='/mail/credentials':
+                if data.get('confirm')!='SHOW-MAIL-CREDENTIAL':raise ValueError('Hesap şifresini göstermek için açık istek gerekir')
+                return self.send(200,mail_jobs.credentials(data.get('job_id'),ROOT))
+            if path=='/mail/settings':
+                import mail_config
+                try:
+                    with contextlib.ExitStack() as locks:
+                        locks.enter_context(maintenance_gate())
+                        for name in ('mail-worker.lock','dns.lock','mail-signer.lock'):
+                            locks.enter_context(mail_jobs._lock(ROOT/name,fcntl.LOCK_EX|fcntl.LOCK_NB))
+                        mail_config.save_settings(data.get('settings'),root=ROOT)
+                        result=mail_config.public_settings(root=ROOT)
+                except BlockingIOError:raise mail_jobs.JobError('Çalışan iş bitmeden mail ayarları değiştirilemez')
+                return self.send(200,{'settings':result})
             if path=='/dns/no-mail/plan':
                 review=mail_dns.preview(data['domain']);review_id=secrets.token_urlsafe(24);expiry=time.time()+900
                 with self.server.guard:
@@ -182,7 +248,9 @@ class Handler(BaseHTTPRequestHandler):
                 for r,v in groups.items():
                     if v:groups[r]=ops.validated(v,r,web_only=web_only)
                 action='apply-web-only' if web_only else 'apply'
-                def execute():return {r:(ops.dispatch(action,r,v) if r=='netcup' else ops.remote(action,v)) for r,v in groups.items() if v}
+                def execute():
+                    local=ops.local_role()
+                    return {r:(ops.dispatch(action,r,v) if r==local else ops.remote(action,v)) for r,v in groups.items() if v}
                 self.server.submit('Web operations',execute);return self.send(202,{'accepted':True})
             if path=='/dns/sync':
                 if data.get('confirm')!='SYNC':raise ValueError('Explicit approval required')
@@ -204,9 +272,14 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,KeyError,TypeError) as e:return self.send(400,{'error':str(e)[:250] if isinstance(e,ValueError) else type(e).__name__})
         except dns_sync.Blocked as e:return self.send(409,{'error':str(e)[:300]})
         except dns_jobs.JobError as e:return self.send(500,{'error':str(e)[:300]})
+        except mail_jobs.JobError as e:return self.send(409,{'error':str(e)[:400]})
         except Exception as e:return self.send(500,{'error':type(e).__name__})
 
 def serve(cfg):
+    def recover_mail():
+        try:mail_jobs.recover(ROOT)
+        except (mail_jobs.JobError,OSError,ValueError) as exc:print('Mail kuyruğu denetlenemedi: '+mail_jobs._safe_error(exc),flush=True)
+    threading.Thread(target=recover_mail,daemon=True).start()
     try:
         access=menu_integration.sync_mirror(cfg)
         if not access.get('ok'):print('Menu token refresh unavailable: worker or file validation',flush=True)

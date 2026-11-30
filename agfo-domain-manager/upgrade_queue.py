@@ -27,7 +27,11 @@ OBSERVE_SECONDS = 5.0
 BUSY_STATES = {'active', 'activating', 'reloading', 'deactivating'}
 UNIT_RE = re.compile(r'agfo-domain-manager-upgrade-[0-9a-f]{12}\.service')
 REQUIRED = {'upgrade_queue.py', 'upgrade_dashboard.py', 'package_archive.py',
-            'dns_timer.py', 'menu_integration.py', 'token_auth.py'}
+            'dns_timer.py', 'menu_integration.py', 'token_auth.py',
+            'mail_config.py', 'mail_template.py', 'mail_jobs.py',
+            'mail_monitor.py', 'mail_maintenance.py',
+            'templates/mail/self-hosted.json', 'templates/mail/none.json',
+            'templates/mail/self-hosted.source.json', 'templates/mail/none.source.json'}
 
 
 def _directory(path):

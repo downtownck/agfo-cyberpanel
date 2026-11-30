@@ -1,3 +1,13 @@
+## 0.6.0 — Mail şablonu iş emri
+
+30 Kasım 2026 tarihli kullanıcı iş emri bu sürümde mail akışını tanımlar. Dal `feat/dm-0.6.0-mail-sablonu`, taban 0.5.4 düzeltmesidir. Kullanıcı bu sürümün GitHub Release olarak doğrudan yayımlanmasını yetkilendirmiştir; main birleştirmesi beklenmez ve main doğrudan değiştirilmez.
+
+Mail ekleme artık uygulanabilir dokuz adımlı bir kuyruktur. Şablon, plan parmak izi, kilitler, kaldığı yerden devam, geri alma ve ayrı anahtar yenileme işlemleri kullanılır. Kurulum mail/DNS profili uygulamaz; mevcut alan adlarının denetimi salt okunur sistem sorguları ve özel kayıt dosyasıyla yapılır. Kullanıcı kararı beklenen agfocert.com ve agfocert.es kapsam dışındadır.
+
+Netcup ve Hetzner kendi yerel mail imzalayıcısını yönetir. DNS yazması yalnızca doğrulanmış yerel birincil bölgede yapılır. Hetzner'daki AGFO ikincil bölgeleri birincile dönüştürülmez; bu alan adlarının DNS kayıtları birincil üzerinde veya dış sağlayıcıda uygulanmak üzere gösterilir. Mevcut Netcup DNS Sync akışı aynen korunur.
+
+SPEC v2.0'ın eski sürüm takvimi ve Netcup relay varsayımı son iş emrinin yerine geçmez: doğrudan gönderim şablonu kullanılır; gönderene bağlı mevcut relay okunur ve uyarı gösterilir. Önceki 0.5.4 işlev envanteri ve canlı kabul sınırları docs/0.6.0-delivery.md içindedir.
+
 ## 0.5.4 — Current delta
 
 Manual synchronization has a persistent job identity and authenticated status/history endpoints. The request starts a detached worker and returns its actual queue state. One active manual request is retained; repeated requests reuse it. The worker waits up to 25 minutes for the shared maintenance gate and exclusive DNS lock without interrupting the current operation.

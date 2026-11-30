@@ -10,6 +10,11 @@ PROTECTED={'agfo.app','agfocert.net','ns1.agfocert.net','ns2.agfocert.net'}
 
 def config(): return json.loads((ROOT/'config.json').read_text())
 
+def local_role():
+    role=config().get('role','netcup')
+    if role not in ('netcup','hetzner'):raise web.Blocked('Sunucu rolü doğrulanamadı')
+    return role
+
 def managed_mode(name):
     # Only report a park/forward/default label for a verified Domain Manager page.
     # Never guess a mode from a name, a DNS record or a redirect from an unrelated site.
@@ -32,7 +37,9 @@ def inventory():
         except ValueError: continue
         if p.is_dir() and not p.is_symlink():
             wp=(p/'wp-config.php').is_file();names[n]={'domain':n,'website':True,'wordpress':wp,'web_mode':None if wp else managed_mode(n)}
-    for n,z in dns.zones().items():
+    try:local_zones=dns.zones()
+    except (dns.Blocked,OSError,ValueError):local_zones={}
+    for n,z in local_zones.items():
         names.setdefault(n,{'domain':n,'website':False,'wordpress':False})['dns_type']=z['kind']
     return sorted(names.values(),key=lambda x:x['domain'])
 
@@ -88,18 +95,22 @@ def dispatch(action,role,data):
     raise ValueError('Unknown action')
 
 def remote(action,data=None):
-    c=config(); peer=str(ipaddress.IPv4Address(c['peer'])); key=Path(c['key'])
+    c=config(); role='netcup' if c.get('role')=='hetzner' else 'hetzner'
+    if not c.get('peer') or not c.get('key'):raise web.Blocked('Eş sunucu bağlantısı henüz yapılandırılmadı')
+    peer=str(ipaddress.IPv4Address(c['peer'])); key=Path(c['key'])
     if not key.is_file() or key.stat().st_uid!=0 or key.stat().st_mode&0o077: raise web.Blocked('Unsafe SSH key')
     sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','panel_ops')]
-    code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\nprint(json.dumps(m.dispatch('+repr(action)+',"hetzner",'+repr(data)+')))\n'
+    code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\nprint(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\n'
     argv=['ssh','-i',str(key),'-o','IdentitiesOnly=yes','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=7','root@'+peer,'/usr/bin/python3 -B -']
     p=subprocess.run(argv,input=code,text=True,capture_output=True,timeout=7200 if action in ('apply','apply-web-only') else 25)
-    if p.returncode: raise web.Blocked('Hetzner operation failed (SSH exit '+str(p.returncode)+')')
+    if p.returncode: raise web.Blocked(role+' operation failed (SSH exit '+str(p.returncode)+')')
     return json.loads(p.stdout)
 
 def both():
     result={}
-    for role,fn in [('netcup',lambda:dispatch('inventory','netcup',None)),('hetzner',lambda:remote('inventory'))]:
+    local=local_role()
+    for role in ('netcup','hetzner'):
+        fn=(lambda role=role:dispatch('inventory',role,None)) if role==local else lambda:remote('inventory')
         try: result[role]={'rows':fn()}
         except Exception as e: result[role]={'rows':[],'error':str(e)[:200] if isinstance(e,web.Blocked) else type(e).__name__}
     external=dict(dns.EXTERNAL_DNS)

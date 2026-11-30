@@ -4,6 +4,7 @@ from pathlib import Path
 from panel import password_hash,atomic
 from token_auth import ensure_auth, public_url
 import menu_integration
+import mail_config
 ROOT=Path('/var/lib/agfo/domain-manager'); APP=Path('/opt/agfo-domain-manager')
 ROOT_UID=0
 MENU=Path('/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html')
@@ -13,14 +14,22 @@ def tls():
     candidates=[('/usr/local/lscp/conf/cert.pem','/usr/local/lscp/conf/key.pem'),('/usr/local/lscp/conf/server.crt','/usr/local/lscp/conf/server.key')]
     for p in Path('/etc/letsencrypt/live').glob('*/fullchain.pem'):candidates.append((str(p),str(p.with_name('privkey.pem'))))
     ips={a['local'] for i in json.loads(subprocess.check_output(['ip','-j','-4','addr'])) for a in i.get('addr_info',[])}
-    ns1=set(subprocess.check_output(['dig','+short','+time=3','+tries=1','ns1.agfocert.net','A'],text=True).splitlines())&ips
-    if len(ns1)!=1:raise RuntimeError('NS1 IP not uniquely local')
-    ip=next(iter(ns1)); chosen=None
+    settings=mail_config.settings(ROOT)
+    role=settings['role']; preferred='agfocert.net' if role=='netcup' else 'agfo.app'
+    detected=settings.get('server_ipv4')
+    if detected in ips:ip=detected
+    else:
+        nameserver='ns1.agfocert.net' if role=='netcup' else 'ns2.agfocert.net'
+        matches=set(subprocess.check_output(['dig','+short','+time=3','+tries=1',nameserver,'A'],text=True).splitlines())&ips
+        if len(matches)!=1:raise RuntimeError('Server IPv4 is not uniquely local')
+        ip=next(iter(matches))
+    chosen=None
     for cert,key in candidates:
         try:
             c=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);c.load_cert_chain(cert,key); d=ssl._ssl._test_decode_cert(cert)
         except (OSError,ssl.SSLError):continue
         names=[n for k,n in d.get('subjectAltName',()) if k=='DNS' and not n.startswith('*.') and re.fullmatch(r'[A-Za-z0-9.-]+',n)]
+        names.sort(key=lambda name:(name.lower()!=preferred,name.lower()))
         for n in names:
             try:
                 if ip in subprocess.check_output(['dig','+short','+time=2','+tries=1',n,'A'],text=True,timeout=4).splitlines():return cert,key,n,ip

@@ -30,7 +30,7 @@ class PanelTest(unittest.TestCase):
     with post('/plan',{'domains':'test.example.test','mode':'park','host':'netcup'},cookie,csrf) as r:items=json.load(r)
     with self.assertRaises(urllib.error.HTTPError) as e:post('/apply',{'items':items},cookie,csrf)
     self.assertEqual(e.exception.code,400)
-    with patch.object(panel_ops,'dispatch',return_value=[{'domain':'test.example.test','ok':True}]):
+    with patch.object(panel_ops,'local_role',return_value='netcup'),patch.object(panel_ops,'dispatch',return_value=[{'domain':'test.example.test','ok':True}]):
      with post('/apply',{'items':items,'confirm':'APPLY-WEB'},cookie,csrf) as r:self.assertEqual(r.status,202)
      import time
      for _ in range(50):

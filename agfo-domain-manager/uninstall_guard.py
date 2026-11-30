@@ -25,7 +25,7 @@ set -euo pipefail
 M=/var/lib/agfo/installed/agfo-domain-manager.json
 [ -f "$M" ] || { echo 'No managed installation'; exit 0; }
 ROLE=$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); assert m["slug"]=="agfo-domain-manager"; print(m["server"])' "$M")
-if [ "$ROLE" = netcup ]; then
+if [ "$ROLE" = netcup ] || [ "$ROLE" = hetzner ]; then
  if [ -f /opt/agfo-domain-manager/panel_setup.py ]; then
   python3 /opt/agfo-domain-manager/panel_setup.py remove-menu || { echo 'Menu removal blocked or rolled back; service removal was not started'; exit 1; }
  fi
@@ -43,10 +43,11 @@ PYFW
  rm -f /etc/systemd/system/agfo-domain-manager-dns.timer /etc/systemd/system/agfo-domain-manager-dns.service
  systemctl daemon-reload
 fi
-# Existing DNS data, ACLs, and private job state remain intact.
+# Existing mailboxes, signer tables, keys, DNS data and private job state remain intact.
 rm -rf /opt/agfo-domain-manager
 rm -f "$M"
 echo 'Worker removed; DNS zones and private state retained. Own CyberPanel menu removal reload is pending with guarded rollback.'
+if [ "$ROLE" = hetzner ]; then echo 'Hetzner Console içindeki TCP 8825 kuralını yalnız bu panel için eklediyseniz kaldırın.'; fi
 '''
 
 
@@ -111,6 +112,26 @@ def _check_current():
         raise RemovalBlocked('DNS iş durumu doğrulanamadı; kaldırma yapılmadı.')
 
 
+def _check_mail_jobs():
+    directory = ROOT / 'mail-jobs'
+    if not directory.exists() and not directory.is_symlink():
+        return
+    _directory(directory)
+    terminal = TERMINAL | {'interrupted', 'abandoned', 'rolled-back'}
+    for path in directory.glob('*.json'):
+        if not JOB_ID.fullmatch(path.stem):
+            raise RemovalBlocked('Mail iş kimliği doğrulanamadı; kaldırma yapılmadı.')
+        job = _read(path)
+        if (job.get('job_id') != path.stem or
+                job.get('unit') != 'agfo-domain-manager-mail-' + path.stem + '.service'):
+            raise RemovalBlocked('Mail iş kaydı doğrulanamadı; kaldırma yapılmadı.')
+        state = job.get('state')
+        if not isinstance(state, str) or state not in ACTIVE | terminal:
+            raise RemovalBlocked('Mail iş durumu doğrulanamadı; kaldırma yapılmadı.')
+        if state in ACTIVE:
+            raise RemovalBlocked('Mail işi kuyrukta veya çalışıyor; tamamlandıktan sonra kaldırmayı yeniden deneyin. Çalışan işlem durdurulmadı.')
+
+
 def main(arguments=None):
     try:
         if arguments:
@@ -128,7 +149,11 @@ def main(arguments=None):
             submission = stack.enter_context(_lock(
                 ROOT / 'dns-job-submit.lock',
                 'DNS isteği kaydediliyor; kaldırmayı kısa süre sonra yeniden deneyin.'))
+            mail_submission = stack.enter_context(_lock(
+                ROOT / 'mail-job-submit.lock',
+                'Mail isteği kaydediliyor; kaldırmayı kısa süre sonra yeniden deneyin.'))
             _check_current()
+            _check_mail_jobs()
             maintenance = stack.enter_context(_lock(
                 ROOT / 'dashboard-upgrade.lock',
                 'Yükseltme, web veya DNS işlemi çalışıyor; tamamlandıktan sonra kaldırmayı yeniden deneyin.'))
@@ -138,7 +163,7 @@ def main(arguments=None):
             result = subprocess.run(
                 ['/bin/bash', '-s'], input=REMOVAL_SCRIPT, text=True,
                 shell=False, check=False,
-                pass_fds=(submission.fileno(), maintenance.fileno()),
+                pass_fds=(submission.fileno(), mail_submission.fileno(), maintenance.fileno()),
             )
             return result.returncode if result.returncode >= 0 else 1
     except RemovalBlocked as exc:

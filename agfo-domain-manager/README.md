@@ -1,8 +1,36 @@
-# AGFO Domain Manager 0.5.4
+# AGFO Domain Manager 0.6.0
 
-Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. Managed 0.4.0, 0.4.1, 0.4.2, 0.5.0, 0.5.1, 0.5.2 and 0.5.3 installations are upgraded in place by a background worker. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
+Tam `agfo-domain-manager-0.6.0.zip` paketini önce **Netcup**, sonra **Hetzner** üzerindeki **CyberPanel → AGFO Package Runner** ile kurun; kökteki `install.sh` çalışır. Aynı ZIP iki sunucuyu da destekler. 0.5.4 düzeltmeleri tabandadır; yönetilen 0.4.x/0.5.x kurulumları ayarlar korunarak arka planda yükseltilir. Sunucu kimliği `/var/lib/agfo/server.json` dosyasından okunur. Netcup DNS birincili, Hetzner DNS ikincili olarak kalır.
 
-## This release
+## Mail şablonu
+
+**Mail** ekranında yalnızca **Alan adı**, **İlk hesap** ve **Profil** bulunur. Profil **Kendi sunucusu** veya **Mail yok** olabilir. Toplu girişte her satır `alan_adı,hesap` biçimindedir. **Planla** mevcut durumu ve kayıtları gösterir; **Uygula** onaylanan planı kalıcı kuyruğa ekler. Hesap şifresi güvenli biçimde üretilir ve yetkili oturumda bir kez gösterilir. Mevcut hesabın şifresi değiştirilmez.
+
+| Sıra | Adım | Doğrulama |
+|---|---|---|
+| 1 | Ön kontrol | CyberPanel alan adı, DNS yetkisi, plan parmak izi, relay ve PTR |
+| 2 | DKIM anahtarı | 2048 bit, yeni seçici `s<yıl>`; aynı yıl sonraki anahtar `s<yıl>b` |
+| 3 | İmzalayıcı tabloları | Alan adına ait satırlar, zamanlı yedek, OpenDKIM restart |
+| 4 | DNS kayıtları | SPF dışındaki TXT korunur; MX/DMARC/DKIM; SOA artır → purge → notify |
+| 5 | Mail hesabı | CyberPanel JSON `errorMessage` ve oluşan hesabın tekrar okunması |
+| 6 | Yeniden imza kontrolü | Hesap açılışı sonrası değişen seçici geri düzeltilir |
+| 7 | Yayılım | ns1/ns2 ve Google/Cloudflare; DKIM anahtarının tamamı ve SOA |
+| 8 | Yerel imza | Yerel hesaba ileti, Message-ID ile doveadm, gerçek ileti üzerinde opendkim-testmsg |
+| 9 | Sonuç kartı | SPF / DKIM / DMARC / MX / PTR / ns2; her biri için neden |
+
+Yeni mail işlemi site oluşturmaz. CyberPanel alan adı veya alt alan adı kaydı yeterlidir. Alt alan adının kayıtları mevcut yetkili üst bölgede tutulabilir. Harici DNS ve yerel ikincil bölge için hiçbir DNS yazması yapılmaz; açık anahtar oluşunca tam, kopyalanabilir kayıt listesi gösterilir. Kayıtlar dış sağlayıcıda yayımlandıktan sonra doğrulama yeniden çalıştırılabilir. PTR uyuşmazlığı kurulumu durdurmaz; sonuç kartı bunu uyarı olarak korur.
+
+Şablonlar `/opt/agfo-domain-manager/templates/mail/self-hosted.json` ve `none.json` dosyalarındadır. Genel IPv4, Postfix adı ve bildirim hedefleri kurulumda okunur; sunucuya özel değerler ZIP ve public depoya yazılmaz. `*.source.json` dosyaları değişkenleri içeren kaynak şablonlardır. **Mail ayarları** alanı sunucu IPv4, mail adı, DNS modu, ns1/ns2 ve Tailscale bildirim hedeflerini düzenler. Ayar değişikliği bekleyen eski planı geçersiz kılar.
+
+Mevcut 15 dakikalık zamanlayıcı Netcup üzerinde DNS + mail denetimi, Hetzner üzerinde mail denetimi yapar. Denetim test maili göndermez. KeyTable seçicisi, dosyadan türetilen açık anahtar ve DNS uyuşmazsa kart kırmızı olur. **Şablonu yeniden uygula** mevcut anahtarı kullanır; **Anahtarı yenile** yeni seçici kullanır. Eski DNS anahtarı en az yedi gün ve yeni anahtar sağlıklı doğrulanana kadar korunur. Harici DNS için süresi dolan eski kaydın kaldırılması elle yapılacak işlem olarak gösterilir.
+
+`panlectic.info` ve `agfocert.net` mevcut imzalayıcıları okunarak denetime alınır; çalışan `default` seçicisi kendiliğinden değiştirilmez. `agfo.dev` ve `cemalkara.com` için Hetzner'ın gerçek imzalayıcı yapısı önce incelenir. Desteklenmeyen bir yapı otomatik dönüştürülmez. `agfocert.com` ve `agfocert.es` kullanıcı kararı bekler: şablon uygulanmaz ve denetim kayıtlarına dokunulmaz. Bu karar bekleme durumu genel ayar ekranından topluca kaldırılamaz.
+
+Kuyrukta her alan adı ve dokuz adım ayrı kaydedilir. **Devam et**, **Geri al**, **Terk et** işlemleri mevcut kayda bağlıdır. Geri alma yalnızca hâlâ bu işin yazdığı değeri taşıyan DNS ve imzalayıcı satırlarını geri getirir; sonradan yapılan başka düzenlemeler korunur. Mail kutuları, iletiler ve kurtarma için gereken özel anahtarlar otomatik silinmez.
+
+Kurulumun yerel kontrolleri Gmail kabulünün yerine geçmez. Canlı kabulte iki sunucuda test alanı, ikinci hesap, apex doğrulama TXT'si, ns2 ve Gmail'in gerçek SPF/DKIM/DMARC başlıkları ayrıca kontrol edilir. Bu kaynak paketinin doğrulama kanıtı ve sınırları [0.6.0 teslim notunda](docs/0.6.0-delivery.md) listelenir.
+
+## Korunan bileşenler
 
 | Component | Behavior |
 |---|---|
@@ -17,7 +45,7 @@ Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and 
 
 ## Install and upgrade
 
-Upload `agfo-domain-manager-0.5.4.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
+Upload `agfo-domain-manager-0.6.0.zip` to Package Runner on each target and run its root `install.sh`. Python 3.8+ and the existing CyberPanel, `dig` and systemd are required. Netcup reconciliation additionally requires PowerDNS, the MySQL client, Tailscale and the verified SSH peer. An external-DNS Hetzner mail installation does not require a local DNS database. Mail application checks the existing Postfix, Dovecot, OpenDKIM tools and signer configuration; it does not install or replace the mail stack.
 
 Version 0.5.3 applies the reported primary-notification corrections to future zone creation and DNS publication. Installation does not rewrite `pdns.conf`, restart PowerDNS, or convert existing zones. The running primary setting must already be enabled for new Netcup zone creation. The operator-reported repairs to existing zones are preserved.
 
@@ -43,13 +71,13 @@ python3 /opt/agfo-domain-manager/dns_timer.py verify
 systemctl list-timers agfo-domain-manager-dns.timer --no-pager
 ```
 
-The installed version must be `0.5.4` and `menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
+The installed version must be `0.6.0` and `menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
 
 The reviewed ZIP is reproduced under `/var/lib/agfo/packages/agfo-domain-manager/` and indexed with its SHA-256. A different archive for an existing version is refused. Release bytes are deterministic across Python/zlib versions.
 
 ## Manual DNS synchronization
 
-Choose **Şimdi senkronize et** in **DNS Sync**. The button immediately changes to **Çalışıyor…**. A worker waiting for an upgrade or existing DNS operation reports **Kuyrukta, sırada 1 iş**. Repeated requests reuse the same active job. The shared maintenance gate and exclusive DNS lock keep this worker compatible with upgrades, no-mail writes and the periodic reconciler; a 25-minute wait timeout records a failure without stopping another operation.
+On Netcup, choose **Şimdi senkronize et** in **DNS Sync**. The button immediately changes to **Çalışıyor…**. A worker waiting for an upgrade or existing DNS operation reports **Kuyrukta, sırada 1 iş**. Repeated requests reuse the same active job. The shared maintenance gate and exclusive DNS lock keep this worker compatible with upgrades, no-mail writes and the periodic reconciler; a 25-minute wait timeout records a failure without stopping another operation.
 
 For each eligible zone the manual worker performs cache purge, notification, explicit retrieval on Hetzner and SOA/content comparison, even if the previous report showed matching records. **İş geçmişi** records each phase as completed, failed or skipped. A failed notification can still fall back to the verified explicit transfer and is reported as a warning. Excluded external zones are not modified. The periodic worker retains its 15-minute schedule and skips unnecessary transfers for matching zones.
 
@@ -84,7 +112,7 @@ Results distinguish `applied-and-verified`, `applied-pending-replication`, `stal
 
 ## Other retained functions
 
-The eight Quick Actions, real two-server inventory, domain search/filter, per-domain menu, single/bulk/CSV planning, managed static/park/forward websites, separate SSL issuance, DNS status/trigger, Site Pull bulk export and verified fresh Netcup restore remain available. WordPress clean installation, mailbox provisioning and destructive deletion remain planning-only. “Mail yok” is a DNS policy operation, separate from mailbox provisioning.
+The eight Quick Actions, real two-server inventory, domain search/filter, per-domain menu, single/bulk/CSV planning, managed static/park/forward websites, separate SSL issuance, DNS status/trigger, Site Pull bulk export and verified fresh Netcup restore remain available. WordPress clean installation and destructive deletion remain planning-only. Mailbox provisioning uses the separate reviewed mail-template workflow. “Mail yok” is a DNS policy operation, separate from mailbox provisioning.
 
 The DNS worker still uses the verified existing SSH connection and Tailscale for primary-to-secondary transfer. TXT normalization does not rewrite the stored record representation. DNS status distinguishes storage warnings, authoritative content/SOA mismatches and operational errors. External authority labels and local storage labels remain separate; the Directnic label is a configured mapping, not a new public lookup result.
 

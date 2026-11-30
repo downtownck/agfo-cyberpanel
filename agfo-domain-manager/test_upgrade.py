@@ -19,15 +19,17 @@ import upgrade_dashboard as upgrade
 
 
 def release_source(folder):
-    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.5.4\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
-           'VERSION':b'0.5.4\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
+    files={'install.sh':b'#!/bin/bash\nAPP_VERSION=0.6.0\n','uninstall.sh':b'#!/bin/bash\nexit 0\n',
+           'VERSION':b'0.6.0\n','panel.py':b'# new panel\n','dns_sync.py':b'# new worker\n',
            'new_module.py':b'# new helper\n','examples/new.csv':b'domain,mode\nexample.test,park\n'}
+    for name in ('self-hosted.json','none.json','self-hosted.source.json','none.source.json'):
+        files['templates/mail/'+name]=(Path(__file__).parent/'templates/mail'/name).read_bytes()
     rows=[]
     for name,data in files.items():
         path=folder/name;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
         rows.append({'path':name,'mode':0o755 if name.endswith('.sh') else 0o644,
                      'sha256':hashlib.sha256(data).hexdigest()})
-    manifest={'slug':'agfo-domain-manager','version':'0.5.4','date':'2026-11-30','files':rows}
+    manifest={'slug':'agfo-domain-manager','version':'0.6.0','date':'2026-11-30','files':rows}
     (folder/'release.json').write_text(json.dumps(manifest,indent=2))
     return files,manifest
 
@@ -72,7 +74,7 @@ class PackageArchive(unittest.TestCase):
         (target/'index.json').write_text(json.dumps({'tools':{'other':unrelated}}))
         kept=archive.retain(self.source,target)
         self.assertEqual(kept['sha256'],metadata['sha256'])
-        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.5.4.zip').read_bytes(),first.read_bytes())
+        self.assertEqual((target/'agfo-domain-manager/agfo-domain-manager-0.6.0.zip').read_bytes(),first.read_bytes())
         self.assertEqual(json.loads((target/'index.json').read_text())['tools']['other'],unrelated)
 
     def test_same_version_different_bytes_cannot_replace_archive(self):
@@ -126,7 +128,9 @@ class ManagedUpgrade(unittest.TestCase):
                       'salt':'test salt','password_hash':'test existing hash','auth':{'token_login':True,'login_token':'A'*43},
                       'allow_ips':['192.0.2.0/24']}
         self.cfg=self.state/'panel-config.json';self.cfg.write_text(json.dumps(self.old_cfg));self.cfg.chmod(0o600)
-        (self.state/'config.json').write_text('{"role":"netcup"}')
+        (self.state/'config.json').write_text('{"role":"netcup"}');(self.state/'config.json').chmod(0o600)
+        self.server=self.root/'server.json';self.server.write_text('{"server":"netcup"}');self.server.chmod(0o600)
+        self.dns_service=self.root/'dns.service';self.old_service=b'[Service]\nExecStart=/usr/bin/python3 /opt/agfo-domain-manager/dns_sync.py sync\n';self.dns_service.write_bytes(self.old_service)
         self.timer=self.root/'dns.timer';self.old_timer=b'[Timer]\nOnBootSec=60s\nOnUnitInactiveSec=60s\n';self.timer.write_bytes(self.old_timer)
         self.template=self.root/'template.html';self.template.write_bytes(b'old menu');self.template.chmod(0o640)
         self.tag=self.root/'tag.py';self.registry=self.root/'menu.d/entry.json'
@@ -136,8 +140,12 @@ class ManagedUpgrade(unittest.TestCase):
         for name,data in self.old_files.items():(self.app/name).write_bytes(data)
         self.events=[];self.panel_active=True;self.timer_active=True;self.reloads=[]
         for name,value in (('APP',self.app),('STATE',self.state),('MANIFEST',self.manifest),('MENU',self.template),
-                           ('TIMER_PATH',self.timer),('__file__',str(self.source/'upgrade_dashboard.py')),('ROOT_UID',os.geteuid())):
+                           ('TIMER_PATH',self.timer),('DNS_PATH',self.dns_service),('__file__',str(self.source/'upgrade_dashboard.py')),('ROOT_UID',os.geteuid())):
             self.start(patch.object(upgrade,name,value))
+        self.start(patch.object(upgrade.mail_config,'SERVER',self.server))
+        self.start(patch.object(upgrade.mail_config,'ROOT_UID',os.geteuid()))
+        self.start(patch.object(upgrade.mail_config,'OPENDKIM',self.root/'missing-opendkim.conf'))
+        self.start(patch.object(upgrade.mail_config,'detect',side_effect=lambda root:dict(role=json.loads((self.state/'config.json').read_text())['role'],server_ipv4='192.0.2.1',mail_host='mail.example.test',dns_mode='auto',primary_ns='ns1.example.test',secondary_ns='ns2.example.test',notify_targets=[],warnings=[])))
         self.start(patch.object(upgrade.menu_integration,'TAG_PATH',self.tag))
         self.start(patch.object(upgrade.menu_integration,'prepare_live',return_value=self.plan))
         self.start(patch.object(upgrade,'run',side_effect=self.command))
@@ -186,12 +194,19 @@ class ManagedUpgrade(unittest.TestCase):
         self.assertEqual(json.loads(self.cfg.read_text()),self.old_cfg)
         self.assertEqual(json.loads(self.manifest.read_text()),self.old_manifest)
         self.assertEqual(self.timer.read_bytes(),self.old_timer)
+        self.assertEqual(self.dns_service.read_bytes(),self.old_service)
+        self.assertFalse((self.state/'mail-settings.json').exists())
         self.assertFalse((self.app/'new_module.py').exists());self.assertFalse((self.app/'release.json').exists())
         self.assertTrue(self.panel_active)
 
     def test_full_payload_copied_credentials_preserved_and_reload_pending(self):
         self.execute()
-        for name,data in self.files.items():self.assertEqual((self.app/name).read_bytes(),data)
+        for name,data in self.files.items():
+            if name=='templates/mail/self-hosted.json':
+                rendered=json.loads((self.app/name).read_text())
+                self.assertEqual(rendered['mx'][0]['target'],'mail.example.test.')
+            elif name=='templates/mail/none.json':self.assertEqual(json.loads((self.app/name).read_text()),json.loads(data))
+            else:self.assertEqual((self.app/name).read_bytes(),data)
         self.assertEqual((self.app/'release.json').read_bytes(),(self.source/'release.json').read_bytes())
         self.assertEqual(json.loads(self.cfg.read_text()),self.old_cfg)
         self.assertEqual((self.app/'unrelated.txt').read_bytes(),b'keep me')
@@ -228,7 +243,7 @@ class ManagedUpgrade(unittest.TestCase):
                 release();worker.join(7)
         self.assertFalse(worker.is_alive());self.assertEqual(errors,[])
         self.assertEqual(states,['waiting-dns','preflight','installing'])
-        self.assertEqual((self.app/'VERSION').read_text(),'0.5.4\n')
+        self.assertEqual((self.app/'VERSION').read_text(),'0.6.0\n')
         self.assertFalse(any(event[:2]==('systemctl','stop') and event[-1]==upgrade.DNS for event in self.events))
         self.assert_locks_free()
 
@@ -269,7 +284,7 @@ class ManagedUpgrade(unittest.TestCase):
         self.assertEqual(waits[0][0],waits[1][0]);self.assert_locks_free()
 
     def test_supported_versions_include_04x_05x_and_current_retry(self):
-        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4'):
+        for version in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0'):
             with self.subTest(version=version):
                 self.manifest.write_text(json.dumps(dict(self.old_manifest,version=version)))
                 (self.app/'VERSION').write_text(version+'\n')
@@ -281,6 +296,45 @@ class ManagedUpgrade(unittest.TestCase):
         self.timer_active=False;self.execute()
         self.assertFalse(self.timer_active)
         self.assertFalse(any(e[-1]==upgrade.TIMER and e[:2] in (('systemctl','start'),('systemctl','enable')) for e in self.events))
+
+    def test_hetzner_upgrade_installs_local_mail_checks_and_retains_auth(self):
+        self.manifest.write_text(json.dumps(dict(self.old_manifest,server='hetzner')))
+        (self.state/'config.json').write_text('{"role":"hetzner"}')
+        self.server.write_text('{"server":"hetzner"}')
+        self.execute()
+        self.assertIn(b'mail_maintenance.py',self.dns_service.read_bytes())
+        manifest=json.loads(self.manifest.read_text())
+        self.assertEqual(manifest['server'],'hetzner')
+        self.assertEqual(manifest['mail_interval_minutes'],15)
+        self.assertIn(upgrade.TIMER,manifest['units'])
+        self.assertEqual(json.loads(self.cfg.read_text()),self.old_cfg)
+
+    def test_existing_new_wrapper_is_accepted_and_candidate_templates_stay_immutable(self):
+        original=self.command
+        def command(*args,**kwargs):
+            if args[:3]==('systemctl','show','-p') and args[-1]==upgrade.DNS:
+                return '/usr/bin/python3 /opt/agfo-domain-manager/mail_maintenance.py'
+            return original(*args,**kwargs)
+        before=(self.source/'templates/mail/self-hosted.json').read_bytes()
+        with patch.object(upgrade,'run',side_effect=command):self.execute()
+        self.assertEqual((self.source/'templates/mail/self-hosted.json').read_bytes(),before)
+        self.assertIn(b'{server_ipv4}',before)
+        self.assertNotIn(b'{server_ipv4}',(self.app/'templates/mail/self-hosted.json').read_bytes())
+
+    def test_mail_private_settings_and_new_identity_roll_back_with_templates(self):
+        self.server.unlink()
+        saved={'detected':{},'overrides':{'mail_host':'retained.example.test'},
+               'domain_decisions':{'agfocert.com':{'mail_template':True}}}
+        mail_settings=self.state/'mail-settings.json'
+        mail_settings.write_text(json.dumps(saved));mail_settings.chmod(0o600)
+        old=mail_settings.read_bytes()
+        self.keep.side_effect=ValueError('archive unavailable')
+        with patch.object(upgrade.mail_config,'server_role',return_value='netcup'):
+            with self.assertRaisesRegex(ValueError,'archive unavailable'):self.execute()
+        self.assertEqual(mail_settings.read_bytes(),old)
+        self.assertFalse(self.server.exists())
+        self.assertFalse((self.app/'templates').exists())
+        self.assertEqual(self.dns_service.read_bytes(),self.old_service)
 
     def test_real_calendar_trigger_still_rolls_back_upgrade(self):
         command=self.command

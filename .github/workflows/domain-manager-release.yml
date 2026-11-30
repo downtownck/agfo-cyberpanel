@@ -1,0 +1,51 @@
+name: Domain Manager 0.6.0
+
+on:
+  push:
+    branches: ["feat/dm-0.6.0-mail-sablonu"]
+    paths:
+      - "agfo-domain-manager/**"
+      - "packages/agfo-domain-manager/agfo-domain-manager-0.6.0.zip"
+      - "packages/index.json"
+      - "tools/publish-domain-manager.py"
+      - "tools/test_publish_domain_manager.py"
+      - ".github/workflows/domain-manager-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  statuses: write
+
+concurrency:
+  group: agfo-domain-manager-0.6.0
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/feat/dm-0.6.0-mail-sablonu'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8"
+      - name: Yayın durumunu kaydet
+        run: python tools/publish-domain-manager.py pending
+      - name: Python ve kabuk sözdizimini doğrula
+        run: |
+          python -m compileall -q agfo-domain-manager
+          for script in agfo-domain-manager/*.sh; do bash -n "$script"; done
+      - name: Tüm Domain Manager kontrollerini çalıştır
+        working-directory: agfo-domain-manager
+        run: python -m unittest discover -v
+      - name: Yayın korumalarını doğrula
+        run: python -m unittest discover -s tools -p 'test_publish_domain_manager.py' -v
+      - name: Aynı arşiv baytlarını doğrula ve yayımla
+        run: python tools/publish-domain-manager.py publish
+      - name: Başarısız sonucu kaydet
+        if: failure()
+        run: python tools/publish-domain-manager.py failed

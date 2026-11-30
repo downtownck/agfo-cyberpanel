@@ -3,7 +3,7 @@
 import contextlib,fcntl,hashlib,json,math,os,shutil,stat,subprocess,tempfile,time
 from pathlib import Path
 from urllib.parse import urlsplit
-import dns_timer,menu_integration,package_archive,token_auth
+import dns_timer,menu_integration,package_archive,token_auth,mail_config
 
 APP=Path('/opt/agfo-domain-manager')
 STATE=Path('/var/lib/agfo/domain-manager')
@@ -13,13 +13,22 @@ UNIT='agfo-domain-manager-panel.service'
 DNS='agfo-domain-manager-dns.service'
 TIMER='agfo-domain-manager-dns.timer'
 TIMER_PATH=Path('/etc/systemd/system')/TIMER
-VERSION='0.5.4'
+DNS_PATH=Path('/etc/systemd/system')/DNS
+VERSION='0.6.0'
 ROOT_UID=0
 UNSET=object()
 
 
 def run(*args,timeout=20):
-    return subprocess.run(args,check=True,capture_output=True,text=True,timeout=timeout).stdout.strip()
+    return subprocess.run(args,check=True,capture_output=True,text=True,timeout=timeout,shell=False).stdout.strip()
+
+
+def render_service():
+    return ('[Unit]\nDescription=AGFO Domain Manager DNS and mail checks\n'
+            'After=network-online.target pdns.service tailscaled.service\n'
+            'Wants=network-online.target\n[Service]\nType=oneshot\nUser=root\nUMask=0077\n'
+            'ExecStart=/usr/bin/python3 /opt/agfo-domain-manager/mail_maintenance.py\n'
+            'TimeoutStartSec=20min\nNice=10\nIOSchedulingClass=idle\n')
 
 
 def active(unit):
@@ -49,7 +58,7 @@ class Changes:
     def current(self,path):
         owners={ROOT_UID}
         if path==getattr(menu_integration,'MIRROR_PATH',None):owners.update(self.private_menu_owners)
-        if path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_uid not in owners or path.stat().st_mode&0o022)):
+        if path.resolve()!=path.absolute() or path.is_symlink() or (path.exists() and (not path.is_file() or path.stat().st_uid not in owners or path.stat().st_mode&0o022)):
             raise RuntimeError('Unexpected managed file: '+str(path))
         if path==getattr(menu_integration,'MIRROR_PATH',None) and path.exists() and path.stat().st_mode&0o077:raise RuntimeError('Menu credential file is not private')
         return digest(path)
@@ -65,9 +74,10 @@ class Changes:
         self.items[path]=old;self.before[path]=before
     def directory(self,path,mode=0o755):
         path=Path(path)
-        if path.is_symlink() or (path.exists() and (not path.is_dir() or path.stat().st_uid!=ROOT_UID or path.stat().st_mode&0o022)):
+        if path.resolve()!=path.absolute() or path.is_symlink() or (path.exists() and (not path.is_dir() or path.stat().st_uid!=ROOT_UID or path.stat().st_mode&0o022)):
             raise RuntimeError('Unexpected managed directory: '+str(path))
         if not path.exists():
+            if not path.parent.exists():self.directory(path.parent)
             path.mkdir(mode=mode);os.chmod(path,mode);self.directories.append(path)
     def write(self,path,data,mode=None,uid=None,gid=None,expected=UNSET):
         path=Path(path);self.remember(path)
@@ -152,19 +162,23 @@ def _upgrade_locked(progress,release_dns):
     for path in (APP,STATE,MANIFEST):
         if path.is_symlink() or not path.exists() or path.stat().st_uid!=ROOT_UID:raise RuntimeError('Unexpected managed path')
     manifest=json.loads(MANIFEST.read_text());cfg_path=STATE/'panel-config.json';old_cfg=json.loads(cfg_path.read_text())
-    role=json.loads((STATE/'config.json').read_text())['role']
-    if manifest.get('slug')!='agfo-domain-manager' or manifest.get('server')!='netcup' or role!='netcup' or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
-        raise RuntimeError('Managed Netcup 0.4.x or 0.5.x required')
+    role=mail_config.server_role(STATE)
+    if manifest.get('slug')!='agfo-domain-manager' or role not in ('netcup','hetzner') or manifest.get('server')!=role or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
+        raise RuntimeError('Managed Netcup or Hetzner 0.4.x, 0.5.x or 0.6.0 required')
     cfg=token_auth.ensure_auth(old_cfg);public=urlsplit(cfg['public_url'])
     if cfg.get('port')!=8825 or public.scheme!='https' or public.port!=8825:raise RuntimeError('Unexpected panel configuration')
-    for unit,command in ((UNIT,'/usr/bin/python3 /opt/agfo-domain-manager/panel.py'),(DNS,'/usr/bin/python3 /opt/agfo-domain-manager/dns_sync.py sync')):
-        if command not in run('systemctl','show','-p','ExecStart','--value',unit):raise RuntimeError('Unexpected unit: '+unit)
+    commands={UNIT:('/usr/bin/python3 /opt/agfo-domain-manager/panel.py',),
+              DNS:('/usr/bin/python3 /opt/agfo-domain-manager/dns_sync.py sync',
+                   '/usr/bin/python3 /opt/agfo-domain-manager/mail_maintenance.py')}
+    for unit,expected in commands.items():
+        actual=run('systemctl','show','-p','ExecStart','--value',unit)
+        if not any(command in actual for command in expected):raise RuntimeError('Unexpected unit: '+unit)
     run('systemctl','is-active','--quiet',UNIT)
     if job_running():raise RuntimeError('Web job running; retry when it finishes')
     menu_plan=menu_integration.prepare_live(MENU,cfg_path,cfg)
     for row in files:
         if row['path'].endswith('.py'):compile((source/row['path']).read_text(),row['path'],'exec')
-    backup=Path(tempfile.mkdtemp(prefix='revision-054-',dir=str(STATE)));os.chmod(backup,0o700)
+    backup=Path(tempfile.mkdtemp(prefix='revision-060-',dir=str(STATE)));os.chmod(backup,0o700)
     change=Changes(backup);timer_active=active(TIMER);timer_stopped=False;panel_stopped=False
     mirror=menu_plan['files'].get(str(getattr(menu_integration,'MIRROR_PATH','')))
     if mirror:
@@ -179,7 +193,7 @@ def _upgrade_locked(progress,release_dns):
         for name,expected in menu_plan.get('observed_hashes',{}).items():
             if digest(Path(name))!=expected:raise RuntimeError('Menu changed after preflight; retry')
         for row in files:change.remember(APP/row['path'])
-        for path in [APP/'release.json',cfg_path,MANIFEST,TIMER_PATH,MENU,menu_integration.TAG_PATH]+[Path(n) for n in menu_plan['files']]:change.remember(path)
+        for path in [APP/'release.json',cfg_path,MANIFEST,TIMER_PATH,DNS_PATH,MENU,menu_integration.TAG_PATH,STATE/'mail-settings.json',mail_config.SERVER]+[Path(n) for n in menu_plan['files']]:change.remember(path)
         try:
             run('systemctl','stop',UNIT);panel_stopped=True
             for row in files:
@@ -188,12 +202,17 @@ def _upgrade_locked(progress,release_dns):
                 change.write(APP/row['path'],(source/row['path']).read_bytes(),row['mode'])
             change.write(APP/'release.json',(source/'release.json').read_bytes())
             change.write(cfg_path,(json.dumps(cfg,indent=2)+'\n').encode(),0o600)
+            def mail_writer(path,data,mode,exclusive=False):
+                if exclusive:change.write(path,data,mode,expected=None)
+                else:change.write(path,data,mode)
+            mail_config.initialize(root=STATE,app=APP,writer=mail_writer)
+            change.write(DNS_PATH,render_service().encode(),0o644)
             change.write(TIMER_PATH,dns_timer.render_timer().encode(),0o644)
             for directory in menu_plan.get('created_directories',[]):change.directory(directory,menu_plan.get('directory_modes',{}).get(str(directory),0o755))
             for name,record in menu_plan['files'].items():
                 change.directory(Path(name).parent)
                 change.write(Path(name),record['text'].encode(),record['mode'],record['uid'],record['gid'],expected=record['before_sha256'])
-            run('systemd-analyze','verify',str(TIMER_PATH))
+            run('systemd-analyze','verify',str(DNS_PATH),str(TIMER_PATH))
             run('systemctl','daemon-reload');dns_timer.verify_schedule(run=run)
             run('systemctl','start',UNIT);panel_stopped=False
             if not health(cfg['bind']):raise RuntimeError('HTTPS health check failed')
@@ -203,6 +222,8 @@ def _upgrade_locked(progress,release_dns):
             if mirror:manifest['files_added']=list(dict.fromkeys(manifest['files_added']+[str(menu_integration.MIRROR_PATH)]))
             manifest['directories_added']=list(dict.fromkeys(manifest.get('directories_added',[])+[str(p) for p in change.directories]))
             manifest['dns_interval_minutes']=15
+            manifest['mail_interval_minutes']=15
+            manifest['units']=list(dict.fromkeys(manifest.get('units',[])+[UNIT,DNS,TIMER]))
             change.write(MANIFEST,(json.dumps(manifest,indent=2)+'\n').encode(),0o600)
             archive=package_archive.retain(source)
             menu_expected={path:change.written.get(path,change.before[path]) for path in (MENU,menu_integration.TAG_PATH)}
@@ -235,7 +256,7 @@ def _upgrade_locked(progress,release_dns):
             # The transaction is finished; keep only the dashboard gate held.
             release_dns()
             if timer_stopped:run('systemctl','start',TIMER)
-    print('AGFO Domain Manager '+VERSION+' installed; panel HTTPS health and effective 15-minute DNS schedule verified.')
+    print('AGFO Domain Manager '+VERSION+' installed on '+role+'; panel HTTPS health and effective 15-minute DNS/mail schedule verified.')
     print('Menu administrator/ACL preflight passed; CyberPanel reload queued for 20 seconds. Check menu-status.json for the result.')
     print('Password, existing token, sites, DNS records and transfer state preserved. No-mail DNS is applied only after its separate record-diff approval.')
     print('Package archive SHA256: '+archive['sha256'])

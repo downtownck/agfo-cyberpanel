@@ -19,9 +19,10 @@ from domain_manager import domain
 
 ROOT = Path('/var/lib/agfo/domain-manager')
 PROTECTED = {'agfo.app', 'agfocert.net', 'ns1.agfocert.net', 'ns2.agfocert.net'}
-TTL = 300
-SPF = 'v=spf1 -all'
-DMARC = 'v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s'
+_NO_MAIL = json.loads((Path(__file__).parent / 'templates' / 'mail' / 'none.source.json').read_text())
+TTL = _NO_MAIL['ttl']
+SPF = _NO_MAIL['spf']
+DMARC = _NO_MAIL['dmarc']
 Blocked = dns.Blocked
 RECORD_FIELDS = ('id', 'domain_id', 'name', 'type', 'content', 'ttl', 'prio',
                  'disabled', 'ordername', 'auth')

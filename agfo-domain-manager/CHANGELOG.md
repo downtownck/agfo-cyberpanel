@@ -1,3 +1,13 @@
+## 0.6.0 — 30 Kasım 2026
+
+- Kendi sunucusu ve Mail yok JSON şablonları; otomatik sunucu/IP/Postfix/imzalayıcı tespiti ve düzenlenebilir özel ayarlar.
+- Dokuz ayrı adımlı kalıcı mail kuyruğu, plan parmak izi, kilitler, kesinti sonrası devam, kontrollü geri alma ve tek seferlik hesap şifresi.
+- Yıllı DKIM seçicisi, aynı yıl güvenli yenileme, idempotent yeniden uygulama, hesap sonrası imzalayıcı onarımı ve gerçek yerel ileti üzerinde imza doğrulaması.
+- SPF dışındaki apex TXT koruması; uzun DKIM TXT parçalama; birincil bölge/ALSO-NOTIFY ve SOA artır → purge → notify sırası.
+- Harici ve ikincil DNS için sıfır DNS yazması, tam kopyalanabilir kayıtlar ve doğrulama; alt alan adında doğru üst bölge kapsamı.
+- 15 dakikalık mail sapma denetimi; eski DKIM kaydını en az yedi gün koruyan yenileme; kullanıcı kararı bekleyen alan adlarını kapsam dışında tutma.
+- İki sunucuda aynı ZIP, menü ve panel; önceki 0.5.4 DNS Sync, TXT normalizasyonu, kuyruk geri bildirimi ve mevcut web/taşıma işlevleri korundu.
+
 ## 0.5.4 — 2026-11-30
 
 - Track each manual DNS synchronization as a durable job with queued, running, completed, warning and failed outcomes. Repeated submissions reuse the active job; the worker waits for the existing maintenance and DNS locks.

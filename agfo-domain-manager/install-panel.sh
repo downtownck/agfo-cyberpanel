@@ -1,15 +1,14 @@
 #!/bin/bash
 set -euo pipefail
+exec 2>&1
 umask 077
 APP=/opt/agfo-domain-manager
 STATE=/var/lib/agfo/domain-manager
 UNIT=agfo-domain-manager-panel
 MANIFEST=/var/lib/agfo/installed/agfo-domain-manager.json
 [ "$(id -u)" = 0 ] || exit 1
-python3 - "$STATE/config.json" <<'PY'
-import json,sys
-assert json.load(open(sys.argv[1]))['role']=='netcup', 'Panel only on Netcup'
-PY
+ROLE=$(PYTHONPATH="$APP" python3 "$APP/mail_config.py" role)
+case "$ROLE" in netcup|hetzner) ;; *) echo 'Unknown server role'; exit 1 ;; esac
 # Do not take over an existing port or unrelated unit.
 if ss -H -ltn 'sport = :8825' | grep -q .; then echo 'TCP 8825 is already occupied; no panel change'; exit 1; fi
 if [ -e "/etc/systemd/system/$UNIT.service" ] && ! grep -qx 'ExecStart=/usr/bin/python3 /opt/agfo-domain-manager/panel.py' "/etc/systemd/system/$UNIT.service"; then echo 'Unmanaged unit; refusing to overwrite'; exit 1; fi
@@ -18,7 +17,7 @@ for F in "$STATE/panel-config.json" "$STATE/panel-initial-password" "/etc/system
 RUNTIME_ADDED=0; PERMANENT_ADDED=0; ZONE=''; SUCCESS=0; MENU_PREPARED=0
 rollback(){
  if [ "$SUCCESS" = 1 ]; then return; fi
- if [ "$MENU_PREPARED" = 1 ]; then python3 "$APP/panel_setup.py" rollback-menu || echo 'Menu rollback requires review; concurrent edits were preserved.' >&2; fi
+ if [ "$MENU_PREPARED" = 1 ]; then python3 "$APP/panel_setup.py" rollback-menu || echo 'Menu rollback requires review; concurrent edits were preserved.'; fi
  systemctl disable --now "$UNIT.service" >/dev/null 2>&1 || true
  if [ "$RUNTIME_ADDED" = 1 ]; then firewall-cmd --zone="$ZONE" --remove-port=8825/tcp >/dev/null 2>&1 || true; fi
  if [ "$PERMANENT_ADDED" = 1 ]; then firewall-cmd --permanent --zone="$ZONE" --remove-port=8825/tcp >/dev/null 2>&1 || true; fi
@@ -27,7 +26,7 @@ rollback(){
  done
  systemctl daemon-reload || true
  if [ -f "$BACKUP/$UNIT.service" ]; then systemctl enable --now "$UNIT.service" || true; fi
- echo 'Panel setup failed; previous panel configuration restored. DNS worker left intact.' >&2
+ echo 'Panel setup failed; previous panel configuration restored. DNS worker left intact.'
 }
 trap rollback EXIT
 PUBLIC=$(python3 "$APP/panel_setup.py" configure)
@@ -62,13 +61,13 @@ done
 python3 "$APP/panel_setup.py" menu
 MENU_PREPARED=1
 # Only add this application's port; do not reload all firewall rules.
-if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+if [ "$ROLE" = netcup ] && command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
  IFACE=$(ip -j -4 addr | python3 -c 'import json,sys; ip=sys.argv[1];print(next(i["ifname"] for i in json.load(sys.stdin) if any(a.get("local")==ip for a in i.get("addr_info",[]))))' "$IP")
  ZONE=$(firewall-cmd --get-zone-of-interface="$IFACE" 2>/dev/null || true)
  if [ -z "$ZONE" ] || [ "$ZONE" = 'no zone' ]; then ZONE=$(firewall-cmd --get-default-zone); fi
  if ! firewall-cmd --zone="$ZONE" --query-port=8825/tcp >/dev/null 2>&1; then firewall-cmd --zone="$ZONE" --add-port=8825/tcp; RUNTIME_ADDED=1; fi
  if ! firewall-cmd --permanent --zone="$ZONE" --query-port=8825/tcp >/dev/null 2>&1; then firewall-cmd --permanent --zone="$ZONE" --add-port=8825/tcp; PERMANENT_ADDED=1; fi
-elif command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
+elif [ "$ROLE" = netcup ] && command -v ufw >/dev/null && ufw status | grep -q '^Status: active'; then
  echo 'UFW is active. Panel is installed; allow TCP 8825 for your trusted IP if inaccessible.'
 fi
 python3 - "$MANIFEST" "$ZONE" "$RUNTIME_ADDED" "$PERMANENT_ADDED" <<'PY'
@@ -78,6 +77,10 @@ PY
 # Queue only after all immediate writes and manifest updates have succeeded.
 python3 "$APP/panel_setup.py" queue-menu
 SUCCESS=1
-printf '\nAGFO DOMAIN MANAGER 0.5.3\nPanel: %s\n' "$PUBLIC"
+printf '\nAGFO DOMAIN MANAGER %s\nPanel: %s\n' "$(cat "$APP/VERSION")" "$PUBLIC"
 echo 'Existing password is retained. Private recovery file: /var/lib/agfo/domain-manager/panel-initial-password (never included in Runner output).'
 echo 'HTTPS panel self-check passed. Menu reload is pending; its verified/rolled-back result will be in the panel access status.'
+
+if [ "$ROLE" = hetzner ]; then
+ echo 'Hetzner Console → Firewall → Inbound: TCP 8825 ekleyin. Yalnız Tailscale erişiminde dış port gerekmez.'
+fi

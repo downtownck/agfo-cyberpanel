@@ -1,0 +1,9 @@
+{
+  "id": "self-hosted",
+  "label": "Kendi sunucusu",
+  "mx": [{"host": "@", "prio": 10, "target": "{mail_host}."}],
+  "spf": "v=spf1 a mx ip4:{server_ipv4} ~all",
+  "dmarc": "v=DMARC1; p=none; adkim=r; aspf=r",
+  "dkim": {"bits": 2048, "selector": "s{yyyy}", "ttl": 3600},
+  "ttl": 3600
+}

@@ -1,0 +1,9 @@
+{
+  "id": "none",
+  "label": "Mail yok",
+  "mx": [{"host": "@", "prio": 0, "target": "."}],
+  "spf": "v=spf1 -all",
+  "dmarc": "v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s",
+  "dkim": null,
+  "ttl": 3600
+}

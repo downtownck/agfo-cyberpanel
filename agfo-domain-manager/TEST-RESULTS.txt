@@ -1,47 +1,31 @@
-AGFO Domain Manager 0.5.4 — verification record
-Date: 2026-11-30 (Europe/Istanbul)
-Interpreter: Python 3.8.20 (actual interpreter, not grammar-only verification)
+AGFO Domain Manager 0.6.0 — 30 Kasım 2026
+Dal: feat/dm-0.6.0-mail-sablonu; taban: 33d07d307bfed41b049c697d54f3aaedbd19145b
 
-Result: 298 tests; 296 passed, 2 skipped (existing checks requiring root).
-Command: python3.8 -m unittest discover -v
+Çalıştırıcı: gerçek CPython 3.8.20, Linux, root olmayan kullanıcı.
+Uygulama: 426 test; 424 geçti, 2 root gereksinimi nedeniyle atlandı.
+Yayın korumaları: 16 test geçti.
+Python derleme: uygulamada 57, yayımlama araçlarında 2 dosya; kabuk içi 9 Python bloğu temiz.
+Kabuk sözdizimi: 4 .sh dosyası + 1 kaldırma kabuk bloğu temiz.
 
-New release coverage:
-- Authenticated button API → durable worker → strictly newer report on success and failure.
-- Immediate button disable, duplicate suppression, queue/running/terminal feedback and report/table/history refresh.
-- Actual panel JavaScript executed with Node standard modules and controlled DOM/fetch responses (9 UI checks).
-- Lost requests, malformed responses, bounded retries, reload recovery and stale response ordering.
-- Durable queue, real filesystem lock waits, launch failure/uncertainty and abandoned-worker recovery.
-- Per-zone purge → notify → Hetzner retrieve → SOA/content comparison, with completed/failed/skipped history.
-- Manual synchronization of already matching zones, cache failure, notify fallback, retrieve failure and exclusions.
-- Engine replacement during an upgrade causes failure before any DNS action; no mixed-source execution.
-- Removal guards queued/running jobs and holds submission/maintenance locks until cleanup ends.
-- Real cross-process and inherited-descriptor lock checks; failed menu rollback still prevents removal.
-- Prior TXT normalization, menu authentication, primary-zone setup, no-mail, timer, upgrade and transfer coverage retained.
+Atlanan eski testler:
+- test_peer_payload_without_remote_install: eş yürütmesi root gerektirir.
+- test_ssh_transmits_payload_and_strict_host_check: SSH anahtarı root sahipliği gerektirir.
 
-Additional checks:
-- 53 Python files across Domain Manager and Firewall AI passed python3.8 -m py_compile.
-- 8 shell files, including tools/make-packages.sh, passed bash -n.
-- The embedded removal shell body passed bash -n.
-- 3 inline JavaScript scripts passed node --check.
-- No existing panel element identifier was removed; all eight Quick Actions remain.
-- All 57 members of the 0.5.3 archive remain in the 0.5.4 archive inventory.
-- No shell=True in repository Python/shell sources; changed application source/docs have no prohibited environment label.
-- Added changes contain no production-address candidate or credential; local API fixtures use loopback.
+Mail arayüzünün 15 JavaScript davranış testi bu toplama dahildir.
+İki sunucu için ilk kurulum ve yönetilen yükseltme yalıtılmış dış komutlarla doğrulandı.
+Tarayıcı görsel denetimi yapılmadı: çalıştırılabilir tarayıcı bu ortamda yok.
+Canlı Netcup/Hetzner kurulumu, gerçek DNS yazımı veya Gmail kabul testi yapılmadı.
+Gerçek anahtar, token, parola ve sunucu IP adresi pakette yoktur.
 
-Firewall AI sender preparation (separate from Domain Manager acceptance):
-- 7 focused checks passed on actual Python 3.8.20 for app/mail_sender.py.
-- Covers configured sender, legacy peers.from, owned default, header/envelope agreement, no hostname lookup and invalid headers.
-- Integration is NOT complete: current repository app/server.py has no mail calls and app/peers.py is absent.
-- Firewall AI VERSION remains 1.1.2. No 1.1.3 package or installed mail/DKIM result is claimed.
+Yeniden çalıştırma:
+  cd agfo-domain-manager
+  python3.8 -m unittest discover -v
+  python3.8 -m py_compile *.py
+  for script in *.sh; do bash -n "$script"; done
+Depo kökünde:
+  python3.8 -m unittest discover -s tools -p 'test_publish_domain_manager.py' -v
 
-Verification limits:
-- System commands, SQL and authoritative DNS responses are simulated in unit tests.
-- Real temporary files, subprocesses, filesystem locks, local HTTPS and isolated payload execution are used where applicable.
-- Two legacy cases deliberately require root and were skipped in this non-root workspace.
-- No production CyberPanel/systemd/MySQL/PowerDNS deployment, live DNS change or real email send was performed.
-- Installed-system button/timestamp behavior and real email DKIM acceptance remain for the deployment review.
-
-Actual Domain Manager test output follows:
+UYGULAMA TEST ÇIKTISI
 
 test_mixed (test_bulk.Bulk) ... ok
 test_compare (test_dns_cluster.DNS) ... ok
@@ -153,6 +137,16 @@ test_html_escape (test_domain_manager.Tests) ... ok
 test_inventory (test_domain_manager.Tests) ... ok
 test_modes (test_domain_manager.Tests) ... ok
 test_redirect (test_domain_manager.Tests) ... ok
+test_ambiguous_shared_identity_is_rejected (test_mail_config.MailConfigTests) ... ok
+test_detected_host_uses_postfix_and_private_route_is_not_public_ip (test_mail_config.MailConfigTests) ... ok
+test_discovery_without_shared_file_verifies_local_ns_role (test_mail_config.MailConfigTests) ... ok
+test_missing_signer_table_is_rejected_before_any_mail_plan (test_mail_config.MailConfigTests) ... ok
+test_none_template_preserves_no_mail_semantics (test_mail_config.MailConfigTests) ... ok
+test_plain_file_signer_is_discovered_but_remote_and_include_are_not_guessed (test_mail_config.MailConfigTests) ... ok
+test_settings_cannot_enable_pending_domain_or_inject_files_or_commands (test_mail_config.MailConfigTests) ... ok
+test_settings_edit_retains_private_decisions_and_current_template_values (test_mail_config.MailConfigTests) ... ok
+test_shared_identity_is_authoritative_and_role_conflict_fails (test_mail_config.MailConfigTests) ... ok
+test_symlink_private_settings_and_template_cannot_redirect_writes (test_mail_config.MailConfigTests) ... ok
 test_already_configured_requires_secondary_check_for_verified_claim (test_mail_dns.ApplyFlow) ... ok
 test_apply_backup_then_commit_verify_both_and_preserve_other_records (test_mail_dns.ApplyFlow) ... ok
 test_atomic_compare_swap_rejects_race_with_no_cache_or_peer_action (test_mail_dns.ApplyFlow) ... ok
@@ -191,6 +185,385 @@ test_cas_output_is_parsed_only_after_commit (test_mail_dns.TransactionSafety) ..
 test_guard_locks_and_covers_entire_zone_metadata_keys_and_binary_content (test_mail_dns.TransactionSafety) ... ok
 test_raw_content_cannot_inject_sql (test_mail_dns.TransactionSafety) ... ok
 test_transaction_not_retried_after_lost_commit_response (test_mail_dns.TransactionSafety) ... ok
+test_fresh_install_copies_nested_templates_and_installs_panel_on_both_roles (test_mail_install.FreshInstallerFlow) ... ok
+test_each_role_uses_its_own_address_and_certificate_name (test_mail_install.MailPanelIdentity) ... ok
+test_hetzner_fallback_looks_up_ns2_and_rejects_nonlocal_address (test_mail_install.MailPanelIdentity) ... ok
+test_real_engine_checkpoint_result_and_credentials_contract (test_mail_jobs.MailJobEngineIntegrationTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — Ön kontrol tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — DKIM anahtarı doğrulandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — İmzalayıcı tabloları doğrulandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — DNS kayıtları yazıldı; önbellek temizlendi ve bildirim gönderildi
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — Mail hesabı oluşturuldu
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — İmzalayıcı tabloları doğrulandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — Yayılım doğrulandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — Yerel iletinin DKIM imzası doğrulandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — Hazır. İlk günlerde Gmail spama atabilir; alan adının itibarı oturana kadar Postmaster Tools ile izleyin
+mail.example.test: Hazır. İlk günlerde Gmail spama atabilir; alan adının itibarı oturana kadar Postmaster Tools ile izleyin
+ok
+test_active_manual_worker_is_not_restarted_by_recovery (test_mail_jobs.MailJobsTest) ... ok
+test_bulk_parser_exact_two_columns_and_no_duplicate_domains (test_mail_jobs.MailJobsTest) ... ok
+test_crash_checkpoint_resumes_running_step_without_repeating_key (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+ok
+test_credentials_returned_once_only_after_account_step (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+ok
+test_duplicate_nonce_reuses_job_and_changed_plan_is_rejected (test_mail_jobs.MailJobsTest) ... ok
+test_failed_domain_pauses_only_remaining_same_batch (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — failed — DNS yazımı doğrulanamadı
+mail.example.test: DNS yazımı doğrulanamadı
+separate.example.test: Ön kontrol — running — Çalışıyor…
+separate.example.test: Ön kontrol — completed — preflight tamamlandı
+separate.example.test: DKIM anahtarı — running — Çalışıyor…
+separate.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+separate.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+separate.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+separate.example.test: DNS kayıtları — running — Çalışıyor…
+separate.example.test: DNS kayıtları — completed — dns_records tamamlandı
+separate.example.test: Mail hesabı — running — Çalışıyor…
+separate.example.test: Mail hesabı — completed — mail_account tamamlandı
+separate.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+separate.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+separate.example.test: Yayılım kontrolü — running — Çalışıyor…
+separate.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+separate.example.test: Yerel imza testi — running — Çalışıyor…
+separate.example.test: Yerel imza testi — completed — local_signature tamamlandı
+separate.example.test: Sonuç kartı — running — Çalışıyor…
+separate.example.test: Sonuç kartı — completed — result tamamlandı
+separate.example.test: result tamamlandı
+ok
+test_failed_health_check_warns_and_stops_remainder_without_replaying_mail (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: Sonuç kartı — warning — Mail adımları tamamlandı; sunucu sağlık denetimi başarısız, toplu iş durduruldu
+mail.example.test: Mail adımları tamamlandı; sunucu sağlık denetimi başarısız, toplu iş durduruldu
+ok
+test_failed_step_message_is_visible_and_completed_steps_not_repeated (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — failed — DNS yazımı doğrulanamadı
+mail.example.test: DNS yazımı doğrulanamadı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+ok
+test_fifo_queue_count_and_sequential_execution (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+other.example.test: Ön kontrol — running — Çalışıyor…
+other.example.test: Ön kontrol — completed — preflight tamamlandı
+other.example.test: DKIM anahtarı — running — Çalışıyor…
+other.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+other.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+other.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+other.example.test: DNS kayıtları — running — Çalışıyor…
+other.example.test: DNS kayıtları — completed — dns_records tamamlandı
+other.example.test: Mail hesabı — running — Çalışıyor…
+other.example.test: Mail hesabı — completed — mail_account tamamlandı
+other.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+other.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+other.example.test: Yayılım kontrolü — running — Çalışıyor…
+other.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+other.example.test: Yerel imza testi — running — Çalışıyor…
+other.example.test: Yerel imza testi — completed — local_signature tamamlandı
+other.example.test: Sonuç kartı — running — Çalışıyor…
+other.example.test: Sonuç kartı — completed — result tamamlandı
+other.example.test: result tamamlandı
+ok
+test_finished_job_cannot_execute_twice (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+ok
+test_health_annotation_owns_result_and_survives_crash_before_checkpoint (test_mail_jobs.MailJobsTest) ... ok
+test_invalid_paths_and_public_permissions_rejected (test_mail_jobs.MailJobsTest) ... ok
+test_launch_failure_and_lost_acknowledgement_are_truthful (test_mail_jobs.MailJobsTest) ... ok
+test_lost_launch_acknowledgement_cannot_overwrite_completed_result (test_mail_jobs.MailJobsTest) ... ok
+test_nine_ordered_durable_steps_and_locks (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+ok
+test_one_hundred_domains_start_only_one_worker_and_completion_dispatches_next (test_mail_jobs.MailJobsTest) ... mail0.example.test: Ön kontrol — running — Çalışıyor…
+mail0.example.test: Ön kontrol — completed — preflight tamamlandı
+mail0.example.test: DKIM anahtarı — running — Çalışıyor…
+mail0.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail0.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail0.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail0.example.test: DNS kayıtları — running — Çalışıyor…
+mail0.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail0.example.test: Mail hesabı — running — Çalışıyor…
+mail0.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail0.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail0.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail0.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail0.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail0.example.test: Yerel imza testi — running — Çalışıyor…
+mail0.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail0.example.test: Sonuç kartı — running — Çalışıyor…
+mail0.example.test: Sonuç kartı — completed — result tamamlandı
+mail0.example.test: result tamamlandı
+ok
+test_plaintext_secret_rejected_from_plan_and_checkpoint (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — failed — Gizli hesap bilgisi iş kaydına yazılamaz
+mail.example.test: Gizli hesap bilgisi iş kaydına yazılamaz
+ok
+test_recovery_bounded_and_upgrade_change_prevents_mixed_code (test_mail_jobs.MailJobsTest) ... mail.example.test: Mail yazılımı değişti; kayıtlı işi inceleyip yeni sürümle yeniden planlayın
+ok
+test_recovery_cannot_resurrect_job_finishing_during_unit_query (test_mail_jobs.MailJobsTest) ... ok
+test_rollback_and_abandon_only_after_worker_stops (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — failed — Uygulama durdu
+mail.example.test: Uygulama durdu
+mail.example.test: Geri alma — running — Sahipliği doğrulanan değişiklikler geri alınıyor
+mail.example.test: Geri alma — completed — Geri alma tamamlandı
+mail.example.test: Bu işe ait değişiklikler geri alındı
+other.example.test: Ön kontrol — running — Çalışıyor…
+other.example.test: Ön kontrol — failed — Uygulama durdu
+other.example.test: Uygulama durdu
+ok
+test_rollback_blocked_by_concurrent_changes_is_never_reported_success (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — failed — Uygulama durdu
+mail.example.test: Uygulama durdu
+mail.example.test: Geri alma — running — Sahipliği doğrulanan değişiklikler geri alınıyor
+mail.example.test: Geri alma — failed — Başka değişiklikler korundu
+mail.example.test: Başka değişiklikler korundu
+ok
+test_status_observation_reports_dead_worker_without_executing (test_mail_jobs.MailJobsTest) ... ok
+test_undispatched_queue_is_not_a_dead_worker_and_timer_recovers_head (test_mail_jobs.MailJobsTest) ... ok
+test_unexpected_error_does_not_leak_private_diagnostic (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — failed — Mail işlemi tamamlanamadı (RuntimeError)
+mail.example.test: Mail işlemi tamamlanamadı (RuntimeError)
+ok
+test_wait_timeout_never_stops_active_dns (test_mail_jobs.MailJobsTest) ... mail.example.test: Mail işi bekleme süresini aştı; çalışan işlem durdurulmadı
+ok
+test_warning_resume_reruns_validation_without_key_dns_account_mutations (test_mail_jobs.MailJobsTest) ... mail.example.test: Ön kontrol — running — Çalışıyor…
+mail.example.test: Ön kontrol — completed — preflight tamamlandı
+mail.example.test: DKIM anahtarı — running — Çalışıyor…
+mail.example.test: DKIM anahtarı — completed — dkim_key tamamlandı
+mail.example.test: İmzalayıcı tabloları — running — Çalışıyor…
+mail.example.test: İmzalayıcı tabloları — completed — signer_tables tamamlandı
+mail.example.test: DNS kayıtları — running — Çalışıyor…
+mail.example.test: DNS kayıtları — completed — dns_records tamamlandı
+mail.example.test: Mail hesabı — running — Çalışıyor…
+mail.example.test: Mail hesabı — completed — mail_account tamamlandı
+mail.example.test: Yeniden imza kontrolü — running — Çalışıyor…
+mail.example.test: Yeniden imza kontrolü — completed — signer_recheck tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+mail.example.test: Yayılım kontrolü — running — Çalışıyor…
+mail.example.test: Yayılım kontrolü — completed — propagation tamamlandı
+mail.example.test: Yerel imza testi — running — Çalışıyor…
+mail.example.test: Yerel imza testi — completed — local_signature tamamlandı
+mail.example.test: Sonuç kartı — running — Çalışıyor…
+mail.example.test: Sonuç kartı — completed — result tamamlandı
+mail.example.test: result tamamlandı
+ok
+test_authenticated_plan_session_review_apply_nonce_and_history (test_mail_jobs.MailPanelApiTest) ... ok
+test_expected_mail_error_is_returned_to_user (test_mail_jobs.MailPanelApiTest) ... ok
+test_expired_review_or_missing_confirm_cannot_launch (test_mail_jobs.MailPanelApiTest) ... ok
+test_hetzner_manual_dns_request_explains_primary_requirement (test_mail_jobs.MailPanelApiTest) ... ok
+test_hetzner_panel_routes_existing_web_apply_to_local_role (test_mail_jobs.MailPanelApiTest) ... ok
+test_recovery_and_credentials_require_explicit_action (test_mail_jobs.MailPanelApiTest) ... ok
+test_settings_wait_for_mail_and_dns_ownership (test_mail_jobs.MailPanelApiTest) ... ok
+test_both_roles_have_mail_audit_and_only_primary_has_dns_reconciliation (test_mail_monitor.MailMonitorTests) ... ok
+test_failed_server_health_never_shows_ready_card (test_mail_monitor.MailMonitorTests) ... ok
+test_fresh_red_drift_replaces_old_green_key_card_and_survives_status_read (test_mail_monitor.MailMonitorTests) ... ok
+test_hetzner_unknown_signer_does_not_guess_or_write (test_mail_monitor.MailMonitorTests) ... ok
+test_key_match_alone_cannot_replace_failed_actual_message_signature (test_mail_monitor.MailMonitorTests) ... ok
+test_mail_report_precedes_stalled_dns_and_releases_dns_lock (test_mail_monitor.MailMonitorTests) ... ok
+test_maintenance_skips_active_mail_operation_without_stopping_it (test_mail_monitor.MailMonitorTests) ... ok
+test_matching_dkim_does_not_hide_another_failed_check (test_mail_monitor.MailMonitorTests) ... ok
+test_pending_domains_never_adopt_or_inspect_and_legacy_default_is_preserved (test_mail_monitor.MailMonitorTests) ... ok
+test_status_does_not_trigger_live_probes_or_retirement (test_mail_monitor.MailMonitorTests) ... ok
+test_account_checkpoint_never_exposes_password (test_mail_template.MailTemplateTests) ... ok
+test_account_inventory_error_never_creates_mailbox (test_mail_template.MailTemplateTests) ... ok
+test_adopted_record_becomes_managed_after_full_verification (test_mail_template.MailTemplateTests) ... ok
+test_affected_dns_edit_after_preflight_blocks_before_any_dns_write (test_mail_template.MailTemplateTests) ... ok
+test_changed_fingerprint_blocks_all_effects (test_mail_template.MailTemplateTests) ... ok
+test_cli_success_one_with_error_message_fails (test_mail_template.MailTemplateTests) ... ok
+test_delegated_child_does_not_write_parent_zone (test_mail_template.MailTemplateTests) ... ok
+test_existing_default_adopted_without_rotating (test_mail_template.MailTemplateTests) ... ok
+test_external_missing_second_authority_is_explicit (test_mail_template.MailTemplateTests) ... ok
+test_external_provider_authorities_used_for_verification (test_mail_template.MailTemplateTests) ... ok
+test_external_zone_never_writes_dns (test_mail_template.MailTemplateTests) ... ok
+test_full_flow_preserves_verification_txt_and_command_order (test_mail_template.MailTemplateTests) ... ok
+test_full_public_key_compared_not_prefix (test_mail_template.MailTemplateTests) ... ok
+test_health_gate_checks_services_without_mutations (test_mail_template.MailTemplateTests) ... ok
+test_health_gate_does_not_guess_unknown_web_service (test_mail_template.MailTemplateTests) ... ok
+test_invalid_server_defaults_block_before_any_mutation (test_mail_template.MailTemplateTests) ... ok
+test_key_commit_crash_after_exclusive_link_recovers_same_key (test_mail_template.MailTemplateTests) ... ok
+test_key_step_resume_does_not_generate_again (test_mail_template.MailTemplateTests) ... ok
+test_local_signature_requires_actual_message_correct_selector (test_mail_template.MailTemplateTests) ... ok
+test_mail_none_keeps_accounts_keys_signer_and_other_txt (test_mail_template.MailTemplateTests) ... ok
+test_mailbox_address_cannot_escape_domain_or_be_shell_argument (test_mail_template.MailTemplateTests) ... ok
+test_native_first_mail_domain_cli_zero_requires_proven_absence (test_mail_template.MailTemplateTests) ... ok
+test_new_selector_race_does_not_overwrite_foreign_key (test_mail_template.MailTemplateTests) ... ok
+test_no_dns_write_when_alias_conflicts (test_mail_template.MailTemplateTests) ... ok
+test_no_mail_profile_refuses_server_identity (test_mail_template.MailTemplateTests) ... ok
+test_old_key_not_deleted_without_successful_actual_signature (test_mail_template.MailTemplateTests) ... ok
+test_parent_zone_used_for_child_mail_domain (test_mail_template.MailTemplateTests) ... ok
+test_pending_domain_blocks_before_system_reads (test_mail_template.MailTemplateTests) ... ok
+test_plan_reads_only_and_contains_nine_steps (test_mail_template.MailTemplateTests) ... ok
+test_ptr_warning_does_not_stop_provisioning (test_mail_template.MailTemplateTests) ... ok
+test_public_dns_new_selector_conflict_allocates_next (test_mail_template.MailTemplateTests) ... ok
+test_purge_failure_never_notifies_and_can_resume (test_mail_template.MailTemplateTests) ... ok
+test_reapply_twice_retains_key_no_duplicate_dns (test_mail_template.MailTemplateTests) ... ok
+test_retired_external_key_has_manual_instruction_no_dns_calls (test_mail_template.MailTemplateTests) ... ok
+test_retired_key_purge_failure_resumes_notification (test_mail_template.MailTemplateTests) ... ok
+test_retirement_rechecks_actual_authority_before_deletion (test_mail_template.MailTemplateTests) ... ok
+test_rollback_does_not_overwrite_later_dns_edit (test_mail_template.MailTemplateTests) ... ok
+test_rollback_restores_actual_dns_and_signer_preserves_mailbox (test_mail_template.MailTemplateTests) ... ok
+test_rollback_signer_restart_intent_survives_crash (test_mail_template.MailTemplateTests) ... ok
+test_rotation_retains_old_dns_seven_days (test_mail_template.MailTemplateTests) ... ok
+test_same_selector_changed_actual_key_path_marks_drift (test_mail_template.MailTemplateTests) ... ok
+test_same_year_rotation_starts_b_never_default (test_mail_template.MailTemplateTests) ... ok
+test_second_account_repair_resets_no_keys (test_mail_template.MailTemplateTests) ... ok
+test_secondary_treated_external_never_promoted (test_mail_template.MailTemplateTests) ... ok
+test_sibling_records_and_serial_do_not_stale_mail_plan (test_mail_template.MailTemplateTests) ... ok
+test_signature_proof_cannot_be_satisfied_by_another_domain_signature (test_mail_template.MailTemplateTests) ... ok
+test_signer_edit_after_preflight_blocks_before_any_table_write (test_mail_template.MailTemplateTests) ... ok
+test_signer_restart_failure_resumes_before_next_step (test_mail_template.MailTemplateTests) ... ok
+test_signer_restart_intent_survives_crash_after_table_replace (test_mail_template.MailTemplateTests) ... ok
+test_txt_chunks_255_octets_max_and_exact_reassembly (test_mail_template.MailTemplateTests) ... ok
+test_world_writable_signer_file_refused (test_mail_template.MailTemplateTests) ... ok
+test_apply_disables_immediately_deduplicates_and_reports_queue_position (test_mail_ui.MailUIBehavior) ... ok
+test_bulk_uses_selected_profile_and_no_mail_disables_account (test_mail_ui.MailUIBehavior) ... ok
+test_credential_is_requested_once_and_cleared_on_tab_change (test_mail_ui.MailUIBehavior) ... ok
+test_drift_actions_plan_and_pending_decision_has_no_apply_buttons (test_mail_ui.MailUIBehavior) ... ok
+test_empty_external_record_list_does_not_hide_local_plan_records (test_mail_ui.MailUIBehavior) ... ok
+test_external_records_copy_full_key_and_ready_requires_all_six_checks (test_mail_ui.MailUIBehavior) ... ok
+test_lost_apply_response_observes_request_id_without_resubmitting (test_mail_ui.MailUIBehavior) ... ok
+test_mail_history_preserves_web_and_dns_history (test_mail_ui.MailUIBehavior) ... ok
+test_only_three_add_fields_and_review_invalidates_on_edit (test_mail_ui.MailUIBehavior) ... ok
+test_recovery_buttons_call_their_approved_endpoints (test_mail_ui.MailUIBehavior) ... ok
+test_rejected_apply_displays_server_message (test_mail_ui.MailUIBehavior) ... ok
+test_settings_keep_unsaved_edits_and_invalidate_prior_plan (test_mail_ui.MailUIBehavior) ... ok
+test_stale_plan_response_cannot_approve_changed_domain (test_mail_ui.MailUIBehavior) ... ok
+test_unsupported_signer_and_unmanaged_cards_have_no_mutation_actions (test_mail_ui.MailUIBehavior) ... ok
+test_warning_jobs_offer_recovery_and_render_failed_health_evidence (test_mail_ui.MailUIBehavior) ... ok
 test_disabled_token_is_password_fallback_for_admin_only (test_menu_integration.DynamicTagTest) ... ok
 test_nonroot_tag_uses_only_private_mirror_and_root_ignores_mirror (test_menu_integration.DynamicTagTest) ... ok
 test_only_real_acl_admin_gets_url_even_when_ambient_admin_is_true (test_menu_integration.DynamicTagTest) ... ok
@@ -268,17 +641,17 @@ test_new_zone_becomes_primary_and_notification_follows_purge (test_primary_dns.F
 test_notify_command_failure_retains_valid_primary_with_pending_result (test_primary_dns.FreshZoneTests) ... ok
 test_preflight_is_read_only (test_primary_dns.FreshZoneTests) ... ok
 test_publication_purge_failure_retains_primary_and_never_sends_notify (test_primary_dns.FreshZoneTests) ... ok
-test_real_existing_web_update_does_not_touch_dns (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmpfauehh1d/backups/park.example.test-cmi0uxv2
+test_real_existing_web_update_does_not_touch_dns (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmpuf53zo1x/backups/park.example.test-5uam5tox
 ok
-test_real_fresh_web_flow_configures_primary_before_publishing_site (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmpi916ejh3/backups/park.example.test-6ikqlu4s
+test_real_fresh_web_flow_configures_primary_before_publishing_site (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmp5j821byc/backups/park.example.test-3nh65n7a
 park.example.test: CyberPanel site created; DNS setup: primary-notified
 ok
-test_real_hetzner_web_flow_preserves_hosting_only_behavior (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmpkrggq590/backups/park.example.test-9176bva2
+test_real_hetzner_web_flow_preserves_hosting_only_behavior (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmpswv46wxf/backups/park.example.test-ybjp1zj8
 park.example.test: CyberPanel site created; DNS setup: hosting-only
 ok
 test_real_restore_flow_stops_before_creation_on_dns_preflight_failure (test_primary_dns.FreshZoneTests) ... ok
 test_real_restore_flow_uses_same_fresh_primary_setup (test_primary_dns.FreshZoneTests) ... ok
-test_real_web_flow_primary_disabled_never_calls_cyberpanel (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmpxog0dgy3/backups/park.example.test-ab9tdazj
+test_real_web_flow_primary_disabled_never_calls_cyberpanel (test_primary_dns.FreshZoneTests) ... park.example.test: backup /tmp/tmpcmap9lkh/backups/park.example.test-ryjbjjuz
 ok
 test_running_primary_disabled_blocks_before_website_creation (test_primary_dns.FreshZoneTests) ... ok
 test_secondary_zone_created_unexpectedly_is_not_promoted (test_primary_dns.FreshZoneTests) ... ok
@@ -326,20 +699,25 @@ test_transfer_api (test_ui.UI) ... ok
 test_absent_manifest_is_idempotent_without_creating_state (test_uninstall_guard.RemovalGuardTests) ... ok
 test_current_job_read_is_inside_submission_lock (test_uninstall_guard.RemovalGuardTests) ... ok
 test_locks_are_held_in_removal_child_and_released_after_exit (test_uninstall_guard.RemovalGuardTests) ... ok
+test_mail_submission_and_active_jobs_block_both_server_removals (test_uninstall_guard.RemovalGuardTests) ... ok
 test_menu_rollback_failure_still_stops_before_service_or_file_removal (test_uninstall_guard.RemovalGuardTests) ... ok
 test_queued_and_running_jobs_refuse_removal_without_changing_job (test_uninstall_guard.RemovalGuardTests) ... ok
 test_role_root_and_argument_checks_cannot_skip_guard (test_uninstall_guard.RemovalGuardTests) ... ok
 test_shared_web_and_exclusive_upgrade_locks_both_block_removal (test_uninstall_guard.RemovalGuardTests) ... ok
 test_submission_contention_refuses_before_removal (test_uninstall_guard.RemovalGuardTests) ... ok
 test_terminal_jobs_allow_removal_and_preserve_exit_failure (test_uninstall_guard.RemovalGuardTests) ... ok
+test_terminal_mail_records_are_retained_and_allow_hetzner_removal (test_uninstall_guard.RemovalGuardTests) ... ok
 test_unreadable_or_unknown_job_refuses_without_raw_data (test_uninstall_guard.RemovalGuardTests) ... ok
 test_unsafe_locks_and_private_state_refuse_removal (test_uninstall_guard.RemovalGuardTests) ... ok
 test_active_dns_process_finishes_then_upgrade_runs_without_interruption (test_upgrade.ManagedUpgrade) ... ok
 test_archive_failure_rolls_back_timer_config_menu_and_all_files (test_upgrade.ManagedUpgrade) ... ok
 test_both_locks_share_one_monotonic_deadline (test_upgrade.ManagedUpgrade) ... ok
 test_dns_wait_timeout_does_not_read_preflight_or_change_timer (test_upgrade.ManagedUpgrade) ... ok
+test_existing_new_wrapper_is_accepted_and_candidate_templates_stay_immutable (test_upgrade.ManagedUpgrade) ... ok
 test_full_payload_copied_credentials_preserved_and_reload_pending (test_upgrade.ManagedUpgrade) ... ok
+test_hetzner_upgrade_installs_local_mail_checks_and_retains_auth (test_upgrade.ManagedUpgrade) ... ok
 test_inactive_timer_stays_inactive (test_upgrade.ManagedUpgrade) ... ok
+test_mail_private_settings_and_new_identity_roll_back_with_templates (test_upgrade.ManagedUpgrade) ... ok
 test_new_directory_modes_survive_private_umask (test_upgrade.ManagedUpgrade) ... ok
 test_progress_exception_releases_both_acquired_locks (test_upgrade.ManagedUpgrade) ... ok
 test_real_calendar_trigger_still_rolls_back_upgrade (test_upgrade.ManagedUpgrade) ... ok
@@ -381,6 +759,34 @@ test_forward_wrong_status (test_web_executor.WebTests) ... ok
 test_static (test_web_executor.WebTests) ... ok
 
 ----------------------------------------------------------------------
-Ran 298 tests in 9.926s
+Ran 426 tests in 16.119s
 
 OK (skipped=2)
+
+YAYIN KORUMASI TEST ÇIKTISI
+
+test_changed_archive_refuses_before_rebuilding_or_remote_calls (test_publish_domain_manager.LocalPackageVerificationTest) ... ok
+test_exact_index_size_hash_and_reproducible_archive_pass (test_publish_domain_manager.LocalPackageVerificationTest) ... ok
+test_gh_wrapper_never_uses_shell_and_propagates_failed_commands (test_publish_domain_manager.LocalPackageVerificationTest) ... ok
+test_mismatched_source_or_installer_version_is_rejected (test_publish_domain_manager.LocalPackageVerificationTest) ... ok
+test_source_that_cannot_reproduce_frozen_archive_is_rejected (test_publish_domain_manager.LocalPackageVerificationTest) ... ok
+test_changed_existing_version_archive_is_never_replaced_or_published (test_publish_domain_manager.PublicationTest) ... ok
+test_correct_published_archive_is_reused_without_release_mutation (test_publish_domain_manager.PublicationTest) ... {"tag": "v2026.11.30", "release_url": "https://github.com/downtownck/agfo-cyberpanel/releases/tag/v2026.11.30", "download_url": "https://github.com/downtownck/agfo-cyberpanel/releases/download/v2026.11.30/agfo-domain-manager-0.6.0.zip", "sha256": "cc805b4166b1da2c54039b0ba6c483327bd1dbac25f5ece5089d113d682a8149"}
+ok
+test_draft_from_another_commit_title_or_extra_assets_is_not_published (test_publish_domain_manager.PublicationTest) ... ok
+test_every_existing_archive_checked_before_reusing_first_match (test_publish_domain_manager.PublicationTest) ... ok
+test_existing_date_tag_is_not_moved (test_publish_domain_manager.PublicationTest) ... {"tag": "v2026.11.30.3", "release_url": "https://github.com/downtownck/agfo-cyberpanel/releases/tag/v2026.11.30.3", "download_url": "https://github.com/downtownck/agfo-cyberpanel/releases/download/v2026.11.30.3/agfo-domain-manager-0.6.0.zip", "sha256": "cc805b4166b1da2c54039b0ba6c483327bd1dbac25f5ece5089d113d682a8149"}
+ok
+test_invalid_commit_refuses_before_release_creation (test_publish_domain_manager.PublicationTest) ... ok
+test_new_release_targets_exact_branch_commit_and_upload_proof_precedes_publish (test_publish_domain_manager.PublicationTest) ... {"tag": "v2026.11.30", "release_url": "https://github.com/downtownck/agfo-cyberpanel/releases/tag/v2026.11.30", "download_url": "https://github.com/downtownck/agfo-cyberpanel/releases/download/v2026.11.30/agfo-domain-manager-0.6.0.zip", "sha256": "cc805b4166b1da2c54039b0ba6c483327bd1dbac25f5ece5089d113d682a8149"}
+ok
+test_owned_draft_download_is_verified_before_publication (test_publish_domain_manager.PublicationTest) ... {"tag": "v2026.11.30", "release_url": "https://github.com/downtownck/agfo-cyberpanel/releases/tag/v2026.11.30", "download_url": "https://github.com/downtownck/agfo-cyberpanel/releases/download/v2026.11.30/agfo-domain-manager-0.6.0.zip", "sha256": "cc805b4166b1da2c54039b0ba6c483327bd1dbac25f5ece5089d113d682a8149"}
+ok
+test_upload_wrong_hash_with_same_size_leaves_draft_unpublished (test_publish_domain_manager.PublicationTest) ... ok
+test_upload_wrong_size_leaves_draft_unpublished (test_publish_domain_manager.PublicationTest) ... ok
+test_wrong_branch_repository_or_non_actions_refuses_before_any_github_call (test_publish_domain_manager.PublicationTest) ... ok
+
+----------------------------------------------------------------------
+Ran 16 tests in 0.020s
+
+OK
