@@ -68,5 +68,22 @@ class AdoptTests(unittest.TestCase):
             a.create_primary('agfocert.com', [], '100.64.0.2')
 
 
+class HetznerNewZoneTests(unittest.TestCase):
+    def test_new_hetzner_site_gets_netcup_primary_and_secondary(self):
+        import panel_ops
+        with mock.patch.object(panel_ops.dns, 'call', return_value='198.51.100.7'), \
+                mock.patch.object(panel_ops, 'config', return_value={'peer': '100.64.0.2', 'key': '/k'}), \
+                mock.patch.object(panel_ops.dns, 'ssh', return_value={'role': 'hetzner', 'tail': '100.64.0.2'}), \
+                mock.patch.object(panel_ops.dns, 'tail_ip', return_value='100.64.0.1'), \
+                mock.patch.object(a, 'create_primary', return_value={'serial': 7}) as create, \
+                mock.patch.object(panel_ops, 'remote', return_value={'backup': '/b'}) as remote:
+            r = panel_ops.hetzner_new_zone('ornek-alan.com.tr', no_mail=True)
+        self.assertEqual(r['status'], 'netcup-primary-hetzner-secondary')
+        rows = create.call_args[0][1]
+        self.assertIn({'owner': '@', 'type': 'A', 'content': '198.51.100.7'}, rows)
+        self.assertIn({'owner': '@', 'type': 'MX', 'content': '0 .'}, rows)
+        remote.assert_called_once_with('adopt-secondary', {'domain': 'ornek-alan.com.tr', 'primary': '100.64.0.1'})
+
+
 if __name__ == '__main__':
     unittest.main()

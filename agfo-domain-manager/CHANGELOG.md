@@ -1,3 +1,9 @@
+## 0.7.1 — 2026-11-30
+
+- **Hetzner'da yeni alan adı** artık yalnız hosting açmaz: Netcup'ta MASTER bölge (A → Hetzner, www CNAME, seçildiyse Mail yok kayıtları, ns1/ns2.agfocert.net), Hetzner'da CyberPanel'in açtığı yerel bölge yedeklenip Netcup'un ikincili yapılır, ardından DNS eşitleme işi başlar.
+- **Pasifleştir / sil**: varsayılan pasifleştirme dosyaları silmeden kenara alır ve bakım sayfası gösterir; "Geri aç" eski hale döndürür. Kalıcı silme alan adını ve "SİL"i yazmayı ister; önce site arşivi ve veritabanı dökümleri alınır (30 gün), sonra CyberPanel silmesi yapılır ve geriye kalan veritabanı, mail kutusu ve DNS bölgesi ölçülüp raporlanır. İsteğe bağlı ns1 + ns2 bölge silme (yedekli). Korumalı alan adları silinemez; ek liste `config.json` → `protected`.
+- 0.7.0'ın tüm işlevleri korunur.
+
 ## 0.7.0 — 2026-11-30
 
 - **WordPress kur** artık gerçek kurulum yapar (Netcup yerel, Hetzner doğrulanmış SSH ile): plan (PHP, site kullanıcısı, mevcut dosyalar), mevcut dosyaları silmeden arşive taşıma, CyberPanel veritabanı + yeni bilgilerle bağlantı doğrulaması, wp-cli site kullanıcısı ve sitenin lsphp'siyle, `admin` olmayan rastgele yönetici, şifre yalnız stdin ve bir kez ekranda, kalıcı bağlantılar, saat dilimi, arama motoru kapalı başlangıç, CyberPanel izin düzeni, HTTPS doğrulaması. Hata olursa veritabanı silinir ve eski dosyalar geri konur.

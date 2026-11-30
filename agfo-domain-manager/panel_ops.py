@@ -92,10 +92,20 @@ def dispatch(action,role,data):
     if action=='inventory': return inventory()
     if action=='apply': return apply(validated(data,role),role)
     if action=='apply-web-only': return apply(validated(data,role,web_only=True),role)
-    if action in ('adopt-secondary','adopt-restore'):
+    if action in ('adopt-secondary','adopt-restore','zone-remove-secondary'):
         import dns_adopt
         if action=='adopt-secondary': return dns_adopt.to_secondary(data['domain'],data['primary'])
+        if action=='zone-remove-secondary': return dns_adopt.remove_secondary(data['domain'],data['primary'])
         return dns_adopt.restore_secondary(data['domain'],data['backup'])
+    if action in ('del-preview','del-deactivate','del-reactivate','del-delete'):
+        import site_delete
+        extra=[str(x) for x in (data.get('protected') or [])][:200]
+        if action=='del-preview': return site_delete.preview(data['domain'],extra)
+        with open(web.STATE/'lock','a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            if action=='del-deactivate': return site_delete.deactivate(data['domain'],extra)
+            if action=='del-reactivate': return site_delete.reactivate(data['domain'],extra)
+            return site_delete.delete(data['domain'],data.get('confirm'),extra)
     if action in ('wp-preview','wp-install'):
         import wordpress
         name=domain(data['domain'])
@@ -110,11 +120,11 @@ def remote(action,data=None):
     import ssh_transport
     if local_role()!='netcup':raise web.Blocked('Merkez yalnız Netcup sunucusunda çalışır')
     role='hetzner'
-    if action not in ('inventory','apply','apply-web-only','wp-preview','wp-install','adopt-secondary','adopt-restore'):raise web.Blocked('Uzak işlem geçersiz')
-    sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','wordpress','dns_adopt','panel_ops')]
+    if action not in ('inventory','apply','apply-web-only','wp-preview','wp-install','adopt-secondary','adopt-restore','zone-remove-secondary','del-preview','del-deactivate','del-reactivate','del-delete'):raise web.Blocked('Uzak işlem geçersiz')
+    sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','wordpress','dns_adopt','site_delete','panel_ops')]
     code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\ntry:\n print(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\nexcept Exception as e:\n print(json.dumps({"__error__":(str(e) if isinstance(e,(RuntimeError,ValueError)) else type(e).__name__)[:300]}))\n'
     try:
-        output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only','wp-install') else 120 if action.startswith('adopt') else 40,root=ROOT)
+        output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only','wp-install','del-delete') else 120 if action.startswith('adopt') else 40,root=ROOT)
     except ssh_transport.TransportError as exc:
         raise web.Blocked(str(exc)[:300]) from exc
     except (ValueError,OSError) as exc:
@@ -157,3 +167,30 @@ def restore_local(work,names):
                     b.set(row,'restore_review',{'error':type(e).__name__}); results.append({'domain':name,'ok':False,'error':type(e).__name__});break
     finally: b.db.close()
     return results
+
+
+def protected_extra():
+    try: return [str(x) for x in config().get('protected',[])]
+    except (OSError,ValueError,TypeError): return []
+
+
+NO_MAIL_ROWS=[{'owner':'@','type':'MX','content':'0 .'},{'owner':'@','type':'TXT','content':'"v=spf1 -all"'},
+              {'owner':'_dmarc','type':'TXT','content':'"v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"'}]
+
+
+def hetzner_new_zone(name,no_mail=False):
+    """Central: AGFO DNS for a site just created on Hetzner (Netcup primary, Hetzner secondary)."""
+    import dns_adopt
+    name=domain(name)
+    ips=[x for x in dns.call(['dig','+short','+time=3','+tries=2','ns2.agfocert.net','A']).splitlines() if re.fullmatch(r'\d+\.\d+\.\d+\.\d+',x)]
+    if len(ips)!=1: raise web.Blocked('Hetzner genel IP adresi tekil bulunamadı')
+    rows=[{'owner':'@','type':'A','content':ips[0]},{'owner':'www','type':'CNAME','content':name+'.'}]
+    if no_mail: rows+=NO_MAIL_ROWS
+    cfg=config();peer=dns.ssh(cfg['peer'],cfg['key'],'identity')
+    if peer.get('role')!='hetzner': raise web.Blocked('ns2 kimliği doğrulanamadı')
+    created=dns_adopt.create_primary(name,rows,peer['tail'])
+    try: sec=remote('adopt-secondary',{'domain':name,'primary':dns.tail_ip()})
+    except Exception:
+        dns.call(['pdnsutil','delete-zone',name],timeout=30);raise
+    return {'status':'netcup-primary-hetzner-secondary','serial':created['serial'],'hetzner_backup':sec.get('backup',''),
+            'ns':['ns1.agfocert.net','ns2.agfocert.net'],'mail':'Mail yok' if no_mail else 'yok'}

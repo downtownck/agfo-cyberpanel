@@ -256,7 +256,16 @@ class Handler(BaseHTTPRequestHandler):
                 action='apply-web-only' if web_only else 'apply'
                 def execute():
                     local=ops.local_role()
-                    return {r:(ops.dispatch(action,r,v) if r==local else ops.remote(action,v)) for r,v in groups.items() if v}
+                    out={r:(ops.dispatch(action,r,v) if r==local else ops.remote(action,v)) for r,v in groups.items() if v}
+                    nomail={i['domain'] for i in groups.get('hetzner',[]) if i.get('mail_profile')=='no-mail'}
+                    for row in out.get('hetzner',[]):
+                        if isinstance(row,dict) and row.get('ok') and (row.get('dns_setup') or {}).get('status')=='hosting-only':
+                            try:row['dns_setup']=ops.hetzner_new_zone(row['domain'],row['domain'] in nomail)
+                            except Exception as e:row['dns_setup']={'status':'dns-failed','error':str(e)[:300] if isinstance(e,(web_executor.Blocked,dns_sync.Blocked)) else type(e).__name__}
+                    if any((r.get('dns_setup') or {}).get('status')=='netcup-primary-hetzner-secondary' for r in out.get('hetzner',[]) if isinstance(r,dict)):
+                        try:dns_jobs.submit(ROOT)
+                        except dns_jobs.JobError:pass
+                    return out
                 self.server.submit('Web operations',execute);return self.send(202,{'accepted':True})
             if path=='/adopt/plan':
                 if ops.local_role()!='netcup':raise ValueError('Netcup panelinden çalışır')
@@ -283,6 +292,33 @@ class Handler(BaseHTTPRequestHandler):
                 rows=data.get('rows');old=str(data.get('old_ns',''))
                 if not isinstance(rows,list) or not re.fullmatch(r'[a-z0-9.-]{3,253}',old):raise ValueError('Geçersiz istek')
                 return self.send(200,dns_adopt.compare(str(data.get('domain','')),rows,old,{'ns1':'ns1.agfocert.net','ns2':'ns2.agfocert.net'}))
+            if path=='/delete/plan':
+                host=data.get('host')
+                if host not in ('netcup','hetzner'):raise ValueError('Sunucu seçin')
+                payload={'domain':str(data.get('domain','')),'protected':ops.protected_extra()}
+                local=ops.local_role()
+                r=ops.dispatch('del-preview',host,payload) if host==local else ops.remote('del-preview',payload)
+                try:z=dns_sync.zones().get(r['domain'])
+                except Exception:z=None
+                r['netcup_zone']=z['kind'] if z else None
+                return self.send(200,r)
+            if path=='/delete/apply':
+                host=data.get('host');kind=data.get('action')
+                if host not in ('netcup','hetzner') or kind not in ('deactivate','reactivate','delete'):raise ValueError('Geçersiz istek')
+                if kind=='delete' and data.get('confirm_word')!='SİL':raise ValueError('Kalıcı silme için SİL yazın')
+                payload={'domain':str(data.get('domain','')),'confirm':str(data.get('confirm','')),'protected':ops.protected_extra()}
+                zones=bool(data.get('zones')) and kind=='delete'
+                def execute():
+                    local=ops.local_role();action='del-'+kind
+                    try:r=ops.dispatch(action,host,payload) if host==local else ops.remote(action,payload)
+                    except web_executor.Blocked as e:return {'rows':[{'domain':payload['domain'],'ok':False,'error':str(e)[:300]}]}
+                    if zones and r.get('ok'):
+                        try:
+                            if host=='hetzner':r['ns2']=ops.remote('zone-remove-secondary',{'domain':r['domain'],'primary':dns_sync.tail_ip()})
+                            r['ns1']=dns_adopt.remove_primary(r['domain'])
+                        except Exception as e:r['zone_error']=str(e)[:300] if isinstance(e,(dns_sync.Blocked,web_executor.Blocked)) else type(e).__name__
+                    return {'rows':[r]}
+                self.server.submit('Site '+{'deactivate':'pasifleştirme','reactivate':'geri açma','delete':'silme'}[kind],execute);return self.send(202,{'accepted':True})
             if path=='/wp/plan':
                 host=data.get('host')
                 if host not in ('netcup','hetzner'):raise ValueError('Sunucu seçin')

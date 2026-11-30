@@ -330,3 +330,37 @@ def compare(name, rows, old_server, servers):
             ok = ok and row[label]
         result.append(row)
     return {'domain': zone, 'ok': ok, 'rows': result}
+
+
+def remove_secondary(name, primary_tail):
+    """Hetzner side: remove only a secondary that follows Netcup."""
+    zone = domain(name)
+    primary_tail = dns.source_check(primary_tail)
+    z = dns.zones().get(zone)
+    if z is None:
+        return {'domain': zone, 'removed': False}
+    if z['kind'] not in ('SLAVE', 'SECONDARY') or primary_tail not in re.split(r'[,;\s]+', z['master']):
+        raise Blocked('ns2 bölgesi Netcup ikincili değil; silinmedi')
+    dns.call(['pdnsutil', 'delete-zone', zone], timeout=30)
+    return {'domain': zone, 'removed': True}
+
+
+def remove_primary(name):
+    """Netcup side: remove a MASTER/NATIVE zone that uses the AGFO NS pair."""
+    zone = domain(name)
+    if zone in PROTECTED or zone in dns.EXTERNAL_DNS:
+        raise Blocked('Korumalı alan adı')
+    z = dns.zones().get(zone)
+    if z is None:
+        return {'domain': zone, 'removed': False}
+    snap = dns.snapshot(zone)
+    if set(snap['ns']) != dns.NS:
+        raise Blocked('Bölge AGFO NS çiftini kullanmıyor; silinmedi')
+    BACKUPS.mkdir(parents=True, exist_ok=True, mode=0o700)
+    folder = BACKUPS / zone
+    folder.mkdir(exist_ok=True, mode=0o700)
+    path = folder / (time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-deleted.zone')
+    path.write_text(dns.call(['pdnsutil', 'list-zone', zone], timeout=30) + '\n')
+    path.chmod(0o600)
+    dns.call(['pdnsutil', 'delete-zone', zone], timeout=30)
+    return {'domain': zone, 'removed': True, 'backup': str(path)}
