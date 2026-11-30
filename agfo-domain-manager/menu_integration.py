@@ -452,7 +452,7 @@ def verify_candidate_mirror(config_path, cfg, uid):
     parent = MIRROR_PATH.parent.parent
     st = parent.lstat()
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
-        raise ValueError('Credential staging parent must be a trusted root directory')
+        raise ValueError('Credential working-copy parent must be a trusted root directory')
     folder = Path(tempfile.mkdtemp(prefix='.agfo-menu-check-', dir=str(parent)))
     candidate = folder / 'access.json'
     try:

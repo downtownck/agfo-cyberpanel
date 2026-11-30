@@ -26,7 +26,7 @@ class NotificationPending(Blocked): pass
 
 def call(args, timeout=15, env=None, payload=None):
     try:
-        p=subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout, env=env, input=payload)
+        p=subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=timeout, env=env, input=payload, shell=False)
     except (OSError,subprocess.TimeoutExpired): raise Blocked('command unavailable or timeout: '+Path(args[0]).name)
     if p.returncode:
         if Path(args[0]).name=='ssh':
@@ -54,7 +54,23 @@ def db(sql):
 def atom(s): return s.strip().rstrip('.').lower()
 def unhex(s): return bytes.fromhex(s).decode('utf-8')
 
-def publish_zone(name, primary=None, expected_serial=None):
+def sync_event(progress, name, step, state, message):
+    """Send bounded operation details; never include command/configuration values."""
+    if progress is not None:
+        progress({'domain':name,'step':step,'state':state,'message':message[:300]})
+
+def sync_step(progress, name, step, started, completed, operation):
+    sync_event(progress,name,step,'running',started)
+    try:
+        result=operation()
+    except (Blocked,OSError,ValueError,KeyError,IndexError) as exc:
+        detail=str(exc) if isinstance(exc,Blocked) else type(exc).__name__
+        sync_event(progress,name,step,'failed',detail)
+        raise
+    sync_event(progress,name,step,'completed',completed)
+    return result
+
+def publish_zone(name, primary=None, expected_serial=None, progress=None):
     """Clear this zone's cached answers before queueing a primary NOTIFY.
 
     A successful NOTIFY only acknowledges the queue. Callers must still
@@ -66,11 +82,14 @@ def publish_zone(name, primary=None, expected_serial=None):
         if primary is None or type(expected_serial) is not int or not 0<=expected_serial<=4294967295:
             raise Blocked('Primary notification verification arguments are incomplete')
         primary=str(ipaddress.IPv4Address(primary))
-    call(['pdns_control','purge',name+'$'])
+    sync_step(progress,name,'purge','Birincil önbelleği temizleniyor.',
+              'Birincil önbelleği temizlendi.',lambda:call(['pdns_control','purge',name+'$']))
     if primary is not None and soa(primary,name)!=expected_serial:
+        sync_event(progress,name,'notify','skipped','Birincil SOA doğrulanamadığı için bildirim gönderilmedi.')
         raise Blocked('Primary authoritative SOA differs after cache purge; notification not sent')
     try:
-        call(['pdns_control','notify',name])
+        sync_step(progress,name,'notify','Hetzner için bildirim gönderiliyor.',
+                  'Bildirim PowerDNS kuyruğuna alındı.',lambda:call(['pdns_control','notify',name]))
     except Blocked as exc:
         raise NotificationPending('NOTIFY could not be queued after cache purge') from exc
 
@@ -390,7 +409,9 @@ def decision(a,b):
     if b.get('digest')==a['digest'] and b.get('served')==a['serial']: return 'in-sync'
     return 'create' if b['kind']=='missing' else 'retrieve'
 
-def run_sync(cfg,apply=False):
+def run_sync(cfg,apply=False,progress=None,force=False):
+    if force and not apply:
+        raise Blocked('Forced reconciliation requires the explicit apply operation')
     primary=tail_ip(); peer=cfg['peer']; key=cfg['key']; local=zones(); remote=ssh(peer,key,'identity')
     if remote.get('role')!='hetzner' or remote.get('tail')==primary: raise Blocked('wrong peer role')
     peer_tail=source_check(remote['tail']); results=[]
@@ -402,6 +423,12 @@ def run_sync(cfg,apply=False):
     for name,z in local.items():
         if z['kind'] not in ('NATIVE','MASTER','PRIMARY'): continue
         row={'domain':name}; results.append(row)
+        step_results=set();running_steps=set()
+        def zone_progress(event):
+            if event['state']=='running':running_steps.add(event['step'])
+            if event['state'] in ('completed','failed','skipped'):
+                step_results.add(event['step']);running_steps.discard(event['step'])
+            if progress is not None:progress(event)
         try:
             if name in external:
                 row.update(status='excluded',reason='External authority: '+str(external[name]),local_zone_type=z['kind']); continue
@@ -409,19 +436,22 @@ def run_sync(cfg,apply=False):
             if not eligible(a):
                 row['status']='excluded'; row['reason']='missing SOA' if a['serial'] is None else 'DNSSEC zone' if a['signed'] else 'apex NS pair differs'; row['apex_ns']=a['ns']; continue
             b=ssh(peer,key,'peer-status',name,primary); row['secondary_serial']=b.get('serial'); action=decision(a,b); row['status']=action
-            if action=='in-sync':
+            if action=='in-sync' and not force:
                 row['public_secondary_ok']=soa(peer,name)==a['serial']
                 if not row['public_secondary_ok']: row['status']='public-ns2-check-failed'
                 continue
-            if action=='retrieve': row['comparison']=comparison(a,b)
+            previously_equal=action=='in-sync'
+            if previously_equal and force:action='retrieve';row['status']=action
+            if action=='retrieve' and not previously_equal: row['comparison']=comparison(a,b)
             if action not in ('create','retrieve') or not apply: continue
-            if action=='retrieve':
+            if action=='retrieve' and not force:
                 fingerprint=mismatch_fingerprint(a,b); old=previous.get(name,{})
                 if old.get('mismatch_fingerprint')==fingerprint and time.time()-old.get('last_attempt',0)<RETRY_SECONDS:
                     row.update(status='pending-verification',reason='Stored records differ; retry cooldown (15 min)',mismatch_fingerprint=fingerprint,last_attempt=old['last_attempt'])
                     continue
             if soa(primary,name)!=a['serial']:
-                call(['pdns_control','purge',name+'$'])
+                sync_step(zone_progress,name,'purge','Birincil önbelleği temizleniyor.',
+                          'Birincil önbelleği temizlendi.',lambda:call(['pdns_control','purge',name+'$']))
                 if soa(primary,name)!=a['serial']: raise Blocked('primary not authoritative or cache stale')
             meta=a['meta']; allowed=meta.get('ALLOW-AXFR-FROM',[])
             if meta.get('TSIG-ALLOW-AXFR'): raise Blocked('TSIG zone requires manual review')
@@ -440,7 +470,7 @@ def run_sync(cfg,apply=False):
             # silently converted or reported as notification-capable.
             if z['kind'] in ('PRIMARY','MASTER'):
                 try:
-                    publish_zone(name,primary=primary,expected_serial=a['serial'])
+                    publish_zone(name,primary=primary,expected_serial=a['serial'],progress=zone_progress)
                     row['notification_queued']=True
                 except NotificationPending:
                     # Publication is an acceleration, not a dependency of the
@@ -450,8 +480,14 @@ def run_sync(cfg,apply=False):
                                notification_warning='NOTIFY could not be queued; explicit transfer reconciliation used',
                                reason='Notification unavailable; explicit transfer verification follows')
             else:
-                call(['pdns_control','purge',name+'$'])
-            b=ssh(peer,key,'peer-apply',name,primary,a['serial'],a['digest']); row['secondary_serial']=b.get('serial')
+                sync_step(zone_progress,name,'purge','Birincil önbelleği temizleniyor.',
+                          'Birincil önbelleği temizlendi.',lambda:call(['pdns_control','purge',name+'$']))
+                sync_event(zone_progress,name,'notify','skipped','Mevcut NATIVE bölge doğrudan aktarım ile eşitlenecek.')
+            b=sync_step(zone_progress,name,'retrieve','Hetzner üzerinde bölge aktarımı çalışıyor.',
+                        'Hetzner aktarım isteği tamamlandı.',
+                        lambda:ssh(peer,key,'peer-apply',name,primary,a['serial'],a['digest']))
+            row['secondary_serial']=b.get('serial')
+            sync_event(zone_progress,name,'soa_compare','running','NS1 ve NS2 seri numaraları ve kayıtları karşılaştırılıyor.')
             final=snapshot(name)
             if final['digest']==a['digest'] and b.get('digest')==a['digest'] and b.get('served')==a['serial']:
                 row.pop('comparison',None); row['status']='in-sync' if soa(peer,name)==a['serial'] else 'public-ns2-check-failed'
@@ -461,7 +497,17 @@ def run_sync(cfg,apply=False):
                 row['status']='pending-verification'; row['comparison']=comparison(final,b)
                 row['reason']='primary changed during transfer' if final['digest']!=a['digest'] else 'stored records differ' if b.get('digest')!=a['digest'] else 'secondary authoritative SOA differs'
                 row.update(mismatch_fingerprint=mismatch_fingerprint(final,b),last_attempt=time.time())
-        except (Blocked,ValueError,IndexError,KeyError) as e: row['status']='blocked'; row['reason']=str(e) if isinstance(e,Blocked) else 'invalid data or unsupported record'
+            sync_event(zone_progress,name,'soa_compare','completed' if row['status']=='in-sync' else 'failed',
+                       'NS1 ve NS2 eşleşiyor.' if row['status']=='in-sync' else row.get('reason','Yetkili NS2 SOA doğrulaması başarısız.'))
+        except (Blocked,ValueError,IndexError,KeyError) as e:
+            row['status']='blocked'; row['reason']=str(e) if isinstance(e,Blocked) else 'invalid data or unsupported record'
+            sync_event(zone_progress,name,'zone','failed',row['reason'])
+        finally:
+            if apply and progress is not None:
+                for step in ('purge','notify','retrieve','soa_compare'):
+                    if step not in step_results:
+                        sync_event(zone_progress,name,step,'failed' if step in running_steps else 'skipped',
+                                   row.get('reason','Bu işlem için adım çalıştırılmadı.'))
     for row in results:
         if row.get('comparison'):
             c=probe_comparison(row['comparison'],primary,peer)

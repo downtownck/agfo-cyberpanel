@@ -1,5 +1,13 @@
 # AGFO Firewall AI 1.1.2
 
+## 1.1.3 gönderen düzeltmesinin kaynak durumu
+
+`app/mail_sender.py`, genel `from` ayarını, yoksa mevcut `peers.from` değerini ve son olarak `AGFO Firewall AI <agfo@agfocert.net>` varsayılanını seçen ortak yardımcıyı içerir. Başlık ile `sendmail -f` için kullanılacak tek zarf adresini birlikte döndürür; ayarları değiştirmez ve makine adından adres üretmez. `test_mail_sender.py` bu davranışı doğrular.
+
+Bu yardımcı henüz gönderim yollarına bağlanmamıştır. Bu depodaki 721 satırlık `app/server.py` e-posta gönderimi içermiyor; iş emrinde belirtilen `app/peers.py` de depoda bulunmuyor. Canlı kurulumdaki bu iki kaynak dosya alınmadan mevcut işlevleri koruyarak çağrıları değiştirmek mümkün değildir. Bu nedenle `VERSION` hâlâ 1.1.2'dir; 1.1.3 paketi ve canlı e-posta doğrulaması tamamlanmış değildir. Özel yapılandırma dosyaları veya erişim bilgileri depoya eklenmemelidir.
+
+## Ürün
+
 Açık kaynak **CrowdSec** motorunun üzerine kurulan, yapay zekâ destekli güvenlik
 duvarı yönetim paneli. Sunucudaki saldırı olaylarını okur, seçtiğiniz AI
 sağlayıcısına yorumlatır ve **yalnızca öneri üretir** — hiçbir kural sizin
@@ -36,7 +44,7 @@ bash install.sh
 Alan adı ve sertifikayla (tarayıcı uyarısı çıkmaz):
 
 ```
-AGFO_FW_DOMAIN=alanadiniz.com AGFO_FW_ALLOW_IPS="78.1.2.3" bash install.sh
+AGFO_FW_DOMAIN=alanadiniz.com AGFO_FW_ALLOW_IPS="YONETICI_ADRESINIZ" bash install.sh
 ```
 
 | Değişken | Varsayılan | Açıklama |

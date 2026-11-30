@@ -1,11 +1,12 @@
-# AGFO Domain Manager 0.5.3
+# AGFO Domain Manager 0.5.4
 
-Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. Managed 0.4.0, 0.4.1, 0.4.2, 0.5.0, 0.5.1 and 0.5.2 installations are upgraded in place by a background worker. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
+Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and run `bash install.sh`. Managed 0.4.0, 0.4.1, 0.4.2, 0.5.0, 0.5.1, 0.5.2 and 0.5.3 installations are upgraded in place by a background worker. No separate installation is needed on Hetzner. Both servers are production hosts; Netcup is the DNS primary and Hetzner is the secondary.
 
 ## This release
 
 | Component | Behavior |
 |---|---|
+| Manual DNS synchronization | A durable job records queue, progress and final outcome. The button disables immediately, then refreshes the report, timestamp and history automatically; errors remain visible. |
 | New Netcup DNS zones | Website creation and fresh Site Pull restore verify primary mode and the Hetzner peer, then provision only their new zone as primary with additive Tailscale notification/AXFR targets. Existing zones and external authorities are preserved. |
 | DNS notifications | Clear this zone's cache before queueing a notification. NS2 transfer and authoritative verification remain separate; the 15-minute worker still reconciles missed or equal-serial changes. |
 | Upgrade waiting | A verified private copy survives Runner cleanup. A systemd worker waits up to 25 minutes for the maintenance and DNS locks, then validates the current installation and upgrades automatically. The existing DNS operation is never stopped or killed. |
@@ -16,7 +17,7 @@ Install this full ZIP through **Netcup CyberPanel → AGFO Package Runner** and 
 
 ## Install and upgrade
 
-Upload `agfo-domain-manager-0.5.3.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
+Upload `agfo-domain-manager-0.5.4.zip` to Package Runner on Netcup and run its root `install.sh`. The package is self-contained and needs Python 3.8+ and the existing CyberPanel, PowerDNS, MySQL client, `dig`, systemd, Tailscale and verified root SSH configuration.
 
 Version 0.5.3 applies the reported primary-notification corrections to future zone creation and DNS publication. Installation does not rewrite `pdns.conf`, restart PowerDNS, or convert existing zones. The running primary setting must already be enabled for new Netcup zone creation. The operator-reported repairs to existing zones are preserved.
 
@@ -42,9 +43,21 @@ python3 /opt/agfo-domain-manager/dns_timer.py verify
 systemctl list-timers agfo-domain-manager-dns.timer --no-pager
 ```
 
-The installed version must be `0.5.3` and `menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
+The installed version must be `0.5.4` and `menu-status.json` must report `verified`. Refresh CyberPanel, then click **AGFO Domain Manager**. A plain manually typed panel URL still uses password login unless that browser already has a valid session. The menu token is separate from the password. Set `auth.token_login` to `false` in the private panel configuration to retain password-only login; the installer preserves that choice.
 
 The reviewed ZIP is reproduced under `/var/lib/agfo/packages/agfo-domain-manager/` and indexed with its SHA-256. A different archive for an existing version is refused. Release bytes are deterministic across Python/zlib versions.
+
+## Manual DNS synchronization
+
+Choose **Şimdi senkronize et** in **DNS Sync**. The button immediately changes to **Çalışıyor…**. A worker waiting for an upgrade or existing DNS operation reports **Kuyrukta, sırada 1 iş**. Repeated requests reuse the same active job. The shared maintenance gate and exclusive DNS lock keep this worker compatible with upgrades, no-mail writes and the periodic reconciler; a 25-minute wait timeout records a failure without stopping another operation.
+
+For each eligible zone the manual worker performs cache purge, notification, explicit retrieval on Hetzner and SOA/content comparison, even if the previous report showed matching records. **İş geçmişi** records each phase as completed, failed or skipped. A failed notification can still fall back to the verified explicit transfer and is reported as a warning. Excluded external zones are not modified. The periodic worker retains its 15-minute schedule and skips unnecessary transfers for matching zones.
+
+A successful or failed job writes a new report timestamp before its terminal state. The panel polls the active job across tab changes and reloads, then redraws the table and displays a result such as **3 bölge eşleşik**. A lost connection, malformed response or worker that stops without a result produces visible feedback. After bounded connection retries, **Durumu yenile** resumes status retrieval without starting a second operation.
+
+Authenticated `POST /dns/sync` returns the job; `GET /dns/status` includes the current job and report; `GET /jobs` adds `dns_jobs` while preserving existing web/transfer fields. Private history is stored under `/var/lib/agfo/domain-manager/dns-jobs/`. Systemd uses a transient unit for each job and sends diagnostics to its journal. No new Python dependency is required.
+
+If an upgrade replaces the DNS engine while a job waits, the job records a clear failure before any DNS action and asks for a new request with the installed version. It does not combine an older loaded primary engine with newly installed secondary code.
 
 ## Apply Mail yok
 
@@ -77,7 +90,7 @@ The DNS worker still uses the verified existing SSH connection and Tailscale for
 
 The HTTPS service can also bind a verified local Tailscale IPv4 address, sharing authentication and job locks. The existing certificate must cover the browser hostname. No firewall/Tailscale ACL expansion is made by the upgrade.
 
-Development CLI and loopback planning/transfer UI instructions are retained in [the 0.4.2 reference](docs/README-0.4.2.md); historical release-status statements there describe that version. Production entry is the authenticated HTTPS panel, not the loopback development UI.
+Local CLI and loopback planning/transfer UI instructions are retained in [the 0.4.2 reference](docs/README-0.4.2.md); historical release-status statements there describe that version. Production entry is the authenticated HTTPS panel, not the loopback planning UI.
 
 ## New zones and DNS notifications
 
@@ -93,11 +106,13 @@ The no-mail executor keeps its existing commit, purge, authoritative record veri
 
 See `TEST-RESULTS.txt` for the actual release test run. Tests include local HTTPS token login, CSRF and session-bound DNS reviews, TXT single/split representation, genuine mismatch detection, transaction/rollback outcome handling, menu structure and ACL isolation, effective timer parsing and package integrity.
 
-The development workspace has no production CyberPanel, systemd PID 1, MySQL/PowerDNS server or server session. SQL/system commands are simulated in unit tests; real database writes, production menu rendering and live DNS replication have not been executed here. Python 3.8 compatibility is syntax checked; the test interpreter version is recorded separately. On-server installer checks are required and must not be described as already passed.
+The local verification workspace has no production CyberPanel, systemd PID 1, MySQL/PowerDNS server or server session. SQL/system commands are simulated in unit tests; real database writes, production menu rendering and live DNS replication have not been executed here. The release suite and byte-compilation checks run on Python 3.8.20; exact results are recorded separately. On-server installer checks are required and must not be described as already passed.
 
 The project is still below 1.0: full external DNS adapters, general RRset editing, registrar transfer, destructive domain deletion and shared all-tools menu lifecycle are outside this release. This package owns only its own registry/tag/menu entry. A CyberPanel update that replaces templates may require rerunning this installer.
 
 ## Removal
+
+Removal holds the DNS submission and maintenance locks until cleanup finishes. A queued/running manual DNS job, active upgrade or web operation blocks removal before menu or service changes. The existing menu-removal rollback behavior and retained DNS/private history remain unchanged.
 
 ```bash
 bash /opt/agfo-domain-manager/uninstall.sh

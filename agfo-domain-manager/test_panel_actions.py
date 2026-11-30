@@ -1,7 +1,7 @@
-import fcntl,http.client,json,ssl,subprocess,tempfile,threading,time,unittest
+import fcntl,http.client,json,os,ssl,subprocess,tempfile,threading,time,unittest
 from pathlib import Path
 from unittest.mock import patch
-import panel,token_auth
+import dns_jobs,dns_sync,panel,token_auth
 
 
 class PanelActions(unittest.TestCase):
@@ -43,6 +43,10 @@ class PanelActions(unittest.TestCase):
             if not job['busy']:return job
             time.sleep(.01)
         self.fail('job did not finish')
+    def dns_fixture(self):
+        for filename,value in (('config.json',{'role':'netcup'}),('dns-status.json',{'at':'2000-01-01T00:00:00+00:00','rows':[]})):
+            path=self.root/filename;path.write_text(json.dumps(value));path.chmod(0o600)
+        uid=patch.object(dns_jobs,'ROOT_UID',os.geteuid());uid.start();self.addCleanup(uid.stop)
     def test_token_login_cleans_url_and_preserves_password(self):
         before=self.cfg['password_hash'];code,headers,body=self.login()
         self.assertEqual(headers['Location'],'/');self.assertEqual(headers['Referrer-Policy'],'no-referrer')
@@ -82,37 +86,69 @@ class PanelActions(unittest.TestCase):
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
             with self.assertRaisesRegex(ValueError,'upgrade'):self.server.submit('test',lambda:None)
         self.assertFalse(self.server.busy.locked())
-    def test_manual_dns_sync_rejects_exclusive_maintenance_lock(self):
-        self.login()
+    def test_manual_dns_sync_queues_while_exclusive_maintenance_lock_is_held(self):
+        self.login();self.dns_fixture()
         with (self.root/'dashboard-upgrade.lock').open('a') as lock:
             fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            with patch.object(panel.subprocess,'run') as start:
+            with patch.object(dns_jobs.subprocess,'run',return_value=subprocess.CompletedProcess([],0)) as start:
                 code,_,body=self.req('/dns/sync',{'confirm':'SYNC'})
-                self.assertEqual(code,409)
-                self.assertIn('upgrade is waiting or running',json.loads(body)['error'])
-                start.assert_not_called()
+                self.assertEqual(code,202)
+                result=json.loads(body);self.assertTrue(result['accepted'])
+                self.assertEqual(result['job']['state'],'queued')
+                self.assertEqual(result['job']['queue_count'],1)
+                self.assertEqual(result['job']['message'],'Kuyrukta, sırada 1 iş')
+                self.assertEqual(start.call_args.args[0][0],'systemd-run')
         self.assertFalse(self.server.busy.locked())
-    def test_manual_dns_sync_holds_gate_through_service_start_then_releases(self):
-        self.login()
-        def start(*args,**kwargs):
-            with (self.root/'dashboard-upgrade.lock').open('a') as lock:
-                with self.assertRaises(BlockingIOError):fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            return subprocess.CompletedProcess(args[0],0)
-        with patch.object(panel.subprocess,'run',side_effect=start) as service:
+    def test_authenticated_manual_dns_api_runs_worker_and_advances_report(self):
+        self.dns_fixture()
+        with patch.object(dns_jobs.subprocess,'run',return_value=subprocess.CompletedProcess([],0)) as service:
+            self.assertEqual(self.req('/dns/sync',{'confirm':'SYNC'})[0],403)
+            self.login()
             self.assertEqual(self.req('/dns/sync',{'confirm':'wrong'})[0],400)
             self.assertEqual(self.req('/dns/sync',{'confirm':'SYNC'},headers={'X-CSRF-Token':'wrong'})[0],403)
             service.assert_not_called()
             code,_,body=self.req('/dns/sync',{'confirm':'SYNC'})
-            self.assertEqual(code,202);self.assertEqual(json.loads(body),{'accepted':True})
-            service.assert_called_once_with(['systemctl','start','--no-block','agfo-domain-manager-dns.service'],check=True,timeout=5)
-        with (self.root/'dashboard-upgrade.lock').open('a') as lock:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    def test_failed_manual_dns_sync_releases_maintenance_gate(self):
-        self.login()
-        with patch.object(panel.subprocess,'run',side_effect=subprocess.CalledProcessError(1,'systemctl')):
-            self.assertEqual(self.req('/dns/sync',{'confirm':'SYNC'})[0],500)
-        with (self.root/'dashboard-upgrade.lock').open('a') as lock:
-            fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            self.assertEqual(code,202);request=json.loads(body);self.assertTrue(request['accepted'])
+            self.assertEqual(service.call_count,1)
+        previous=json.loads((self.root/'dns-status.json').read_text())['at']
+        def sync(cfg,apply=False,progress=None,force=False):
+            self.assertTrue(apply);self.assertTrue(force)
+            for step in ('purge','notify','retrieve','soa_compare'):
+                progress({'domain':'park.example.invalid','step':step,'state':'completed','message':step+' tamamlandı'})
+            return {'rows':[{'domain':'park.example.invalid','status':'in-sync'}],'errors':0,'warnings':0,'health':'ok'}
+        with patch.object(dns_sync,'run_sync',side_effect=sync):
+            dns_jobs.run_job(request['job']['job_id'],self.root,wait_seconds=0)
+        code,_,body=self.req('/dns/status');status=json.loads(body)
+        self.assertEqual(code,200);self.assertEqual(status['job']['state'],'completed')
+        self.assertEqual(status['job']['message'],'1 bölge eşleşik')
+        self.assertEqual(status['at'],status['job']['report_at'])
+        self.assertGreater(dns_jobs._instant(status['at']),dns_jobs._instant(previous))
+        self.assertEqual(status['rows'][0]['status'],'in-sync')
+        self.server.job.write_text(json.dumps({'state':'completed','name':'Existing web task','rows':[{'ok':True}]}))
+        code,_,body=self.req('/jobs');history=json.loads(body)
+        self.assertEqual(code,200);self.assertEqual(history['name'],'Existing web task')
+        self.assertEqual(history['rows'],[{'ok':True}]);self.assertFalse(history['busy'])
+        self.assertEqual([event['step'] for event in history['dns_jobs'][0]['events']],['purge','notify','retrieve','soa_compare'])
+    def test_authenticated_manual_dns_api_exposes_engine_error_and_fresh_timestamp(self):
+        self.login();self.dns_fixture()
+        with patch.object(dns_jobs.subprocess,'run',return_value=subprocess.CompletedProcess([],0)):
+            code,_,body=self.req('/dns/sync',{'confirm':'SYNC'});self.assertEqual(code,202)
+        job=json.loads(body)['job']
+        with patch.object(dns_sync,'run_sync',side_effect=dns_sync.Blocked('DNS kaydı doğrulanamadı')):
+            dns_jobs.run_job(job['job_id'],self.root,wait_seconds=0)
+        code,_,body=self.req('/dns/status');status=json.loads(body)
+        self.assertEqual(code,200);self.assertEqual(status['job']['state'],'failed')
+        self.assertEqual(status['job']['message'],'DNS kaydı doğrulanamadı')
+        self.assertEqual(status['error'],'DNS kaydı doğrulanamadı')
+        self.assertGreater(dns_jobs._instant(status['at']),dns_jobs._instant(job['requested_at']))
+    def test_failed_manual_dns_launch_returns_message_and_durable_failed_report(self):
+        self.login();self.dns_fixture()
+        with patch.object(dns_jobs.subprocess,'run',side_effect=FileNotFoundError('systemd-run')):
+            code,_,body=self.req('/dns/sync',{'confirm':'SYNC'})
+        self.assertEqual(code,500);self.assertIn('başlatılamadı',json.loads(body)['error'])
+        code,_,body=self.req('/dns/status');status=json.loads(body)
+        self.assertEqual(code,200);self.assertEqual(status['job']['state'],'failed')
+        self.assertIn('başlatılamadı',status['message'])
     def test_web_only_confirmation_does_not_silently_apply_dns(self):
         self.login()
         item=panel.batch({'domains':'park.example.test','host':'netcup','mode':'park','mail_profile':'no-mail','ssl':False})

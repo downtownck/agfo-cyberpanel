@@ -1,3 +1,12 @@
+## 0.5.4 — 2026-11-30
+
+- Track each manual DNS synchronization as a durable job with queued, running, completed, warning and failed outcomes. Repeated submissions reuse the active job; the worker waits for the existing maintenance and DNS locks.
+- Disable the synchronization button immediately, show queue/progress feedback, refresh the report timestamp and table on completion, and surface API, worker and connection errors. Restore active-job tracking after a page reload.
+- Force the explicit per-zone purge → notify → Hetzner retrieve → SOA/content verification path for manual synchronization, including already matching zones. Record completed, failed and skipped steps in the job history; preserve periodic reconciliation and external-authority exclusions.
+- Publish a fresh report before the terminal job state, including failures. Detect workers that stop without recording their outcome, and expose their failure instead of leaving the button running indefinitely.
+- Refuse a queued job before DNS changes if an intervening upgrade replaced its loaded engine. Guard removal with the submission and maintenance locks; an active manual job blocks removal without being stopped.
+- Retain the full 0.5.3 feature inventory, menu login and settings, TXT normalization, primary-zone provisioning, reviewed no-mail application and 15-minute scheduler. Verify the suite using Python 3.8.
+
 ## 0.5.3 — 2026-11-30
 
 - Provision only zones newly created by Netcup website creation or Site Pull restore as PowerDNS primary zones, with the verified Hetzner Tailscale peer in additive notification and AXFR metadata. Preserve existing zones, external authority exclusions and Hetzner hosting behavior.
@@ -16,7 +25,7 @@
 
 - Fix the reported upgrade failure when a normal DNS reconciliation holds `dns.lock` for more than 7.5 seconds. Queue managed upgrades from a complete, verified private copy outside Runner's temporary directory.
 - Wait up to 25 minutes for the maintenance and DNS locks without stopping DNS or changing the timer. Hold both descriptors through the transaction; perform live preflight only after acquiring them.
-- Record queued, waiting, failed and installed/menu-pending outcomes. Prevent duplicate active submissions and preserve staged files if the service launch acknowledgement is uncertain.
+- Record queued, waiting, failed and installed/menu-pending outcomes. Prevent duplicate active submissions and preserve prepared files if the service launch acknowledgement is uncertain.
 - Gate manual DNS sync with the same maintenance lock as web jobs. Keep all 0.5.0 features and upgrade rollback behavior.
 
 ## 0.5.0 — 2026-11-30
@@ -64,13 +73,13 @@ Eight quick actions and a live, searchable, combined Netcup/Hetzner domain list,
 - Reject genuinely malformed inventory rows with a controlled error.
 - Regression tests cover the real subprocess output path. No DNS policy or Bulk Transfer changes.
 
-## 0.3.0 - DNS worker pilot
+## 0.3.0 - Initial DNS worker
 
 - Primary-driven reconciliation, strict SSH peer check, Tailscale AXFR, full stored-record fingerprint, safe NS2 creation and forced refresh, systemd timer, status and tests. Existing bulk transfer retained. No production web release.
 
 # Changelog
 
-## 0.2.0 - development milestone
+## 0.2.0 - initial implementation
 - Added bulk per-domain CSV validation and mixed-profile planning.
 - Added Bulk Transfer using Site Pull 1.0.1 API, private persistent status and verified bundle exports.
 - Added controlled fresh-site restore CLI (live acceptance pending).

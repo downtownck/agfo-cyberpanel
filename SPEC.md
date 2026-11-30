@@ -55,7 +55,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | agfo-ssh-terminal | 1.3.2 | 8822 | koyu |
 | agfo-firewall-ai | 1.1.2 | 8823 | koyu |
 | agfo-app-store | 1.2.0 | 8824 | koyu |
-| agfo-domain-manager | 0.5.3 | 8825 | açık |
+| agfo-domain-manager | 0.5.4 | 8825 | açık |
 | agfo-file-manager | 1.0.1 | 8826 (+ iç 18096) | açık (TFM) |
 | agfo-ssh-menu | 1.5.1 | — | — |
 

@@ -7,6 +7,7 @@ from http.cookies import SimpleCookie
 from urllib.parse import urlsplit,parse_qs
 import panel_ops as ops
 import dns_sync
+import dns_jobs
 import token_auth
 import mail_dns
 import menu_integration
@@ -121,14 +122,17 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/inventory':return self.send(200,ops.both())
             if path=='/access':return self.send(200,{'public_url':self.server.cfg.get('public_url'),'tailscale_url':self.server.cfg.get('tailscale_url'),'version':(APP/'VERSION').read_text().strip(),'dns_interval_minutes':15,'token_login':self.server.cfg.get('auth',{}).get('token_login',False)})
             if path=='/dns/status':
-                p=ROOT/'dns-status.json';return self.send(200,json.loads(p.read_text()) if p.exists() else {'rows':[],'message':'No report yet'})
+                job=dns_jobs.current(ROOT)
+                p=ROOT/'dns-status.json';report=json.loads(p.read_text()) if p.exists() else {'rows':[],'message':'No report yet'}
+                return self.send(200,dict(report,job=job))
             if path=='/jobs':
-                p=self.server.job;d=json.loads(p.read_text()) if p.exists() else {};d['busy']=self.server.busy.locked();return self.send(200,d)
+                p=self.server.job;d=json.loads(p.read_text()) if p.exists() else {};d['busy']=self.server.busy.locked();d['dns_jobs']=dns_jobs.history(ROOT);return self.send(200,d)
             if path=='/transfer/status':
                 b=Batch(self.server.work)
                 try:return self.send(200,{'rows':b.status(),'busy':self.server.busy.locked()})
                 finally:b.db.close()
             return self.send(404,{'error':'Not found'})
+        except dns_jobs.JobError as e:return self.send(500,{'error':str(e)[:300]})
         except Exception as e:return self.send(500,{'error':type(e).__name__})
     def do_POST(self):
         if not self.permitted() or not self.origin_ok() or self.headers.get('Content-Type')!='application/json':return self.send(403,{'error':'Request rejected'})
@@ -182,9 +186,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.submit('Web operations',execute);return self.send(202,{'accepted':True})
             if path=='/dns/sync':
                 if data.get('confirm')!='SYNC':raise ValueError('Explicit approval required')
-                with maintenance_gate():
-                    subprocess.run(['systemctl','start','--no-block','agfo-domain-manager-dns.service'],check=True,timeout=5)
-                return self.send(202,{'accepted':True})
+                return self.send(202,{'accepted':True,'job':dns_jobs.submit(ROOT)})
             if path=='/transfer/plan':return self.send(200,[{k:v for k,v in r.items() if k!='token'} for r in parse_csv(data['csv'])])
             if path=='/transfer/export':
                 if data.get('confirm')!='EXPORT':raise ValueError('Explicit approval required')
@@ -201,6 +203,7 @@ class Handler(BaseHTTPRequestHandler):
         except UpgradeBusy as e:return self.send(409,{'error':str(e)})
         except (ValueError,KeyError,TypeError) as e:return self.send(400,{'error':str(e)[:250] if isinstance(e,ValueError) else type(e).__name__})
         except dns_sync.Blocked as e:return self.send(409,{'error':str(e)[:300]})
+        except dns_jobs.JobError as e:return self.send(500,{'error':str(e)[:300]})
         except Exception as e:return self.send(500,{'error':type(e).__name__})
 
 def serve(cfg):

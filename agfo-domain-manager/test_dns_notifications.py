@@ -72,6 +72,8 @@ class ReconcileNotifications(unittest.TestCase):
                 return secondary if already_equal else {'kind': 'missing'}
             self.assertEqual(action, 'peer-apply')
             events.append('transfer')
+            if failure == 'retrieve':
+                raise dns.Blocked('secondary retrieval failed')
             return secondary
 
         def command(args, **kwargs):
@@ -90,8 +92,8 @@ class ReconcileNotifications(unittest.TestCase):
             stack.enter_context(patch.object(dns, 'call', side_effect=command))
             yield events
 
-    def run_sync(self, apply=True):
-        return dns.run_sync({'peer': '192.0.2.2', 'key': '/unused', 'auto_acl': False}, apply=apply)
+    def run_sync(self, apply=True, **kwargs):
+        return dns.run_sync({'peer': '192.0.2.2', 'key': '/unused', 'auto_acl': False}, apply=apply, **kwargs)
 
     def test_primary_purges_then_notifies_and_still_verifies_transfer(self):
         for kind in ('PRIMARY', 'MASTER'):
@@ -139,6 +141,62 @@ class ReconcileNotifications(unittest.TestCase):
             result = self.run_sync()
         self.assertEqual(events, [])
         self.assertEqual(result['rows'][0]['status'], 'excluded')
+
+    def test_manual_refresh_runs_all_phases_even_when_already_equal(self):
+        history = []
+        with self.environment(already_equal=True) as events:
+            result = self.run_sync(force=True, progress=history.append)
+        self.assertEqual(events, ['purge', 'notify', 'transfer'])
+        self.assertEqual(result['rows'][0]['status'], 'in-sync')
+        self.assertEqual([(e['step'], e['state']) for e in history], [
+            (step, state) for step in ('purge', 'notify', 'retrieve', 'soa_compare')
+            for state in ('running', 'completed')])
+        self.assertTrue(all(e['domain'] == NAME and e['message'] for e in history))
+
+    def test_manual_purge_failure_records_error_and_skipped_downstream_steps(self):
+        history = []
+        with self.environment(already_equal=True, failure='purge') as events:
+            result = self.run_sync(force=True, progress=history.append)
+        self.assertEqual(events, ['purge'])
+        self.assertEqual(result['health'], 'error')
+        self.assertIn(('purge', 'failed'), [(e['step'], e['state']) for e in history])
+        self.assertEqual([e['step'] for e in history if e['state'] == 'skipped'],
+                         ['notify', 'retrieve', 'soa_compare'])
+
+    def test_manual_notification_failure_records_warning_and_successful_retrieval(self):
+        history = []
+        with self.environment(already_equal=True, failure='notify') as events:
+            result = self.run_sync(force=True, progress=history.append)
+        self.assertEqual(events, ['purge', 'notify', 'transfer'])
+        self.assertEqual(result['health'], 'warning')
+        outcomes = {e['step']: e['state'] for e in history}
+        self.assertEqual(outcomes['notify'], 'failed')
+        self.assertEqual(outcomes['retrieve'], 'completed')
+        self.assertEqual(outcomes['soa_compare'], 'completed')
+
+    def test_manual_retrieval_failure_is_visible_and_never_claims_comparison_success(self):
+        history = []
+        with self.environment(already_equal=True, failure='retrieve') as events:
+            result = self.run_sync(force=True, progress=history.append)
+        self.assertEqual(result['health'], 'error')
+        self.assertEqual(result['rows'][0]['reason'], 'secondary retrieval failed')
+        outcomes = {e['step']: e['state'] for e in history}
+        self.assertEqual(outcomes['retrieve'], 'failed')
+        self.assertEqual(outcomes['soa_compare'], 'skipped')
+
+    def test_manual_external_zone_is_excluded_without_command_execution(self):
+        history = []
+        with self.environment(name='agfocert.com') as events:
+            result = self.run_sync(force=True, progress=history.append)
+        self.assertEqual(events, [])
+        self.assertEqual(result['rows'][0]['status'], 'excluded')
+        self.assertEqual([e['state'] for e in history], ['skipped'] * 4)
+
+    def test_force_without_apply_is_rejected_before_any_dns_lookup(self):
+        with patch.object(dns, 'tail_ip') as query:
+            with self.assertRaises(dns.Blocked):
+                self.run_sync(apply=False, force=True)
+        query.assert_not_called()
 
 
 if __name__ == '__main__':
