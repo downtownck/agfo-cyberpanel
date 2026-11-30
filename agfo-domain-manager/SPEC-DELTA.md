@@ -1,4 +1,8 @@
-# 0.6.1 sürüm notu
+# 0.6.2 sürüm notu
+
+0.6.1'in tek merkez mimarisi korunur. Bu düzeltme yalnız mevcut SSH güven kaydının geçişini, anlaşılır bağlantı hatalarını ve panel durmadan yapılan yükseltme ön kontrolünü kapsar. Güncel teslim kapsamı `docs/0.6.2-delivery.md` içindedir; önceki teslim kaydı korunur.
+
+## 0.6.1 sürüm notu
 
 Bağlayıcı kaynak `SPEC.md` v3.0'dır. Tek kurulum Netcup, geçici SSH işçisi Hetzner; mail ve DNS yetkisi ayrı doğrulanır. Güncel teslim kapsamı `docs/0.6.1-delivery.md` içindedir. Aşağıdaki eski sürüm notları tarihsel kayıttır; v3 ile çelişen iki ayrı panel/kurulum veya doğrudan dal yayını uygulanmaz.
 

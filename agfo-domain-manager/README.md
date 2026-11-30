@@ -2,7 +2,7 @@
 
 **Tek kurulum Netcup'ta.** `agfo-domain-manager-0.7.0.zip` paketi yalnız Netcup üzerindeki **CyberPanel → AGFO Package Runner** ile yüklenir; kökteki `install.sh` çalışır. Panel, menü, kalıcı kuyruk, sürüm arşivi ve 15 dakikalık zamanlayıcı Netcup'ta kalır. Hetzner işlemleri, mevcut özel SSH anahtarı ve sıkı sunucu anahtarı denetimiyle **Tailscale üzerinden** yürütülür. Hetzner'a ayrı ZIP, Domain Manager paneli, zamanlayıcısı veya portu kurulmaz.
 
-0.5.4 DNS Sync düzeltmeleri ve 0.6.0 mail şablonu bu sürümün tabanındadır. Yönetilen Netcup 0.4.x, 0.5.x ve 0.6.0 kurulumları ayarları korunarak kuyrukta yükseltilir. `/var/lib/agfo/server.json` kimliği Hetzner ise kurulum, yükseltme kuyruğu ve bağımsız panel başlatma yazma işleminden önce durur. Önceden kurulmuş Hetzner kopyası uzaktan otomatik kaldırılmaz; mevcut yerel güvenli kaldırma yolu korunur.
+0.5.4 DNS Sync düzeltmeleri ve 0.6.0 mail şablonu bu sürümün tabanındadır. Yönetilen Netcup 0.4.x, 0.5.x ve 0.6.x kurulumları ayarları korunarak kuyrukta yükseltilir. `/var/lib/agfo/server.json` kimliği Hetzner ise kurulum, yükseltme kuyruğu ve bağımsız panel başlatma yazma işleminden önce durur. Önceden kurulmuş Hetzner kopyası uzaktan otomatik kaldırılmaz; mevcut yerel güvenli kaldırma yolu korunur.
 
 ## 0.7.0
 
@@ -24,6 +24,8 @@
 Uzak devam dizini bir servis veya ikinci iş kuyruğu değildir. Kesilen SSH yanıtından sonra aynı işi yeniden tanımak için işlem makbuzu, kayıt, ayar ve gerekli kurtarma verisini tutar. DKIM özel anahtarı Hetzner'dan taşınmaz. Hesap şifresi ayrı yanıtla Netcup'taki özel dosyaya yazılıp dosya ve dizin diske eşitlenir, tekrar okunur ve teslim özeti doğrulanır; ancak ardından uzak teslim alındısı gönderilir. Plan ve geçmiş şifre içermez.
 
 SSH hedefi paylaşımlı Tailscale IPv4 aralığında olmalıdır. Kurucu gerçek eş envanterini, mevcut SSH sunucu anahtarını ve hedefin ns2 kimliğini doğrular. Eski yapılandırma genel adresi kullanıyorsa o adres yalnız mevcut **HostKeyAlias** kaydını doğrulamak için korunabilir; bağlantı Tailscale adresine yapılır. Doğrulanamayan bağlantıda otomatik anahtar kabulü ve genel ağa dönüş yoktur. Kaynak kodu gönderen mevcut SSH modeli SPEC v3'e uygundur; `authorized_keys command=` ile kalıcı uzak giriş noktası 0.8.0 kapsamıdır.
+
+0.6.2, açıkça belirtilmiş bir sunucu anahtarı adını korur. Böyle bir ayar yoksa yalnız tanınmayan anahtar kaydı için mevcut eski hedef, Tailscale adresi ve `ns2.agfocert.net` adı üzerinden sıkı doğrulama yapılır. Değişmiş anahtar veya makine kimliği, reddedilen oturum ve ağ hatası başka ad denenerek aşılmaz. `known_hosts` dosyası ve uzak SSH ayarları değiştirilmez. [OpenSSH HostKeyAlias](https://man.openbsd.org/ssh_config#HostKeyAlias) bağlantı adresi ile güvenilir anahtarın kayıt adını ayırır.
 
 ## Mail şablonu
 
@@ -79,8 +81,18 @@ Netcup'ta Python 3.8+, CyberPanel, PowerDNS/MySQL istemcisi, `dig`, systemd, Tai
 
 Yönetilen yükseltme çalışan işi durdurmadan en fazla 25 dakika kilit bekler. Runner'ın **kuyrukta** demesi **kuruldu** anlamına gelmez. Gerçek sonuç `/var/lib/agfo/domain-manager/upgrade-status.json` içindedir. Dosyalar, menü, yerel HTTPS ve yüklenmiş zamanlayıcı doğrulanır; işlem hatasında sahipliği doğrulanan önceki dosyalar geri alınır. Bilerek durdurulmuş zamanlayıcı durumu korunur.
 
+SSH kontrolü, çalışan panel ve zamanlayıcı durdurulmadan önce yapılır. Kontrol başarısızsa kurulu sürüm ve ayarlar değiştirilmez; durum dosyası kısa hata nedenini gösterir. Kontrolden sonra yapılandırma veya SSH özel anahtarı değişirse eski doğrulamaya dayanarak yazılmaz.
+
+Paketin açıldığı dizinden salt okunur bağlantı kontrolü:
+
+```bash
+sudo python3 ./ssh_transport.py check
+```
+
+Bu komut yapılandırmayı veya güvenilir anahtarları yazmaz ve uzak tarafta yalnız kimlik bilgisi okur. Kurulumdan sonra aynı komut `/opt/agfo-domain-manager/ssh_transport.py` yoluyla kullanılabilir. Anahtar gerçekten değişmişse önce yönetici bağımsız olarak sunucu anahtarını doğrulamalıdır; kurucu bu güven kararını kendiliğinden vermez.
+
 Backrest kapsamına Netcup'taki `/opt/agfo-domain-manager` ve `/var/lib/agfo/domain-manager` eklenmelidir. Uzak devam verisi için Hetzner'daki `/var/lib/agfo/domain-manager/ssh-mail`, mevcut anahtar ve imzalayıcı yapılandırması da yedek kapsamında doğrulanmalıdır. Ayrıntı [yedek belgesindedir](docs/backup.md). Kurucu Backrest planını kendiliğinden değiştirmez.
 
 SPEC v3 yayın akışı uygulanır: **inceleme dalı → Claude kontrolü → main → tarih etiketi → GitHub Release**. Dal iş akışı yalnız doğrular; durum yazmaz ve yayın yapmaz. Release iş akışı tarih etiketi ile kaynağın main üzerinde birleşmiş olmasını denetler. Eski doğrudan dal yayını kapatılmıştır. Tam ZIP ve kaynak aynı inceleme dalında bulunur; eski 0.6.0 arşivi ve yayımlanmış sürüm değiştirilmez.
 
-Yerel doğrulama canlı kabulün yerine geçmez. Canlı A8 incelemesi, Netcup/Hetzner deneme alanları, ikinci hesap, apex TXT, ns2 ve Gmail SPF/DKIM/DMARC başlıkları kontrol sonrası gerçek sunucularda doğrulanır. [0.6.1 teslim notu](docs/0.6.1-delivery.md) kapsamı ve doğrulama sınırlarını belirtir.
+Yerel doğrulama canlı kabulün yerine geçmez. Canlı A8 incelemesi, Netcup/Hetzner deneme alanları, ikinci hesap, apex TXT, ns2 ve Gmail SPF/DKIM/DMARC başlıkları kontrol sonrası gerçek sunucularda doğrulanır. [0.6.2 teslim notu](docs/0.6.2-delivery.md) kapsamı ve doğrulama sınırlarını belirtir.

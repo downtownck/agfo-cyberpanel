@@ -115,7 +115,9 @@ def remote(action,data=None):
     code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\ntry:\n print(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\nexcept Exception as e:\n print(json.dumps({"__error__":(str(e) if isinstance(e,(RuntimeError,ValueError)) else type(e).__name__)[:300]}))\n'
     try:
         output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only','wp-install') else 120 if action.startswith('adopt') else 40,root=ROOT)
-    except (ssh_transport.TransportError,ValueError,OSError) as exc:
+    except ssh_transport.TransportError as exc:
+        raise web.Blocked(str(exc)[:300]) from exc
+    except (ValueError,OSError) as exc:
         raise web.Blocked('Hetzner SSH işlemi tamamlanamadı') from exc
     value=json.loads(output)
     if isinstance(value,dict) and '__error__' in value:raise web.Blocked('Hetzner: '+str(value['__error__']))
