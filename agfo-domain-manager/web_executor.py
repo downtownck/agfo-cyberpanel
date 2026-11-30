@@ -54,9 +54,28 @@ def cp_result(output):
     raise Blocked('CyberPanel did not return its expected success JSON')
 
 
+LSWS = Path('/usr/local/lsws')
+
+
+def php_binary(php):
+    """CyberPanel writes the vhost even when lsphpXY has no lsphp binary; PHP then
+    fails with 403. Refuse before anything is created."""
+    if not re.fullmatch(r'8\.[0-9]', str(php)):
+        raise Blocked('Invalid PHP version')
+    if not LSWS.is_dir():
+        return ''  # not a LiteSpeed host (test environments)
+    binary = LSWS / ('lsphp' + str(php).replace('.', '')) / 'bin' / 'lsphp'
+    if not binary.is_file() or not os.access(str(binary), os.X_OK):
+        found = sorted(p.parent.parent.name[5:] for p in LSWS.glob('lsphp*/bin/lsphp') if os.access(str(p), os.X_OK))
+        raise Blocked('PHP ' + str(php) + ' bu sunucuda çalışır durumda değil' +
+                      ('; kurulu: ' + ', '.join(x[0] + '.' + x[1:] for x in found) if found else ''))
+    return str(binary)
+
+
 def create_website(name, server, php):
     """Use the same fresh-zone contract for static sites and Site Pull restores."""
     name = domain(name)
+    php_binary(php)
     args = ['cyberpanel', 'createWebsite', '--package', 'Default', '--owner', 'admin',
             '--domainName', name, '--email', 'admin@' + name, '--php', php]
 
@@ -211,6 +230,8 @@ def apply_web(item, server, allow_local_zone=False):
         old_state = json.loads(sp.read_text())
         if old_state.get('domain') != name or old_state.get('host') != server:
             raise Blocked('Management record mismatch')
+        if old_state.get('dns_pending') and server == 'hetzner':
+            dns_setup = {'status': 'hosting-only', 'records_changed': False, 'resumed': True}
     root, vhost = owned_paths(name)
     uid, gid = vhost_owner(vhost)
     before = regular_files(root)
@@ -243,7 +264,14 @@ def apply_web(item, server, allow_local_zone=False):
         for filename in before:
             atomic_write(root/filename,(backup/filename).read_bytes(),uid,gid,
                          (backup/filename).stat().st_mode & 0o777)
-        print(name+': web file changes rolled back; newly created site, if any, retained', file=sys.stderr)
+        if fresh and not sp.exists():
+            # Site was created by this run: record it so the same plan can be applied again.
+            pending = {'domain':name,'host':server,'mode':'created','files':before,
+                       'updated_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                       'backup':str(backup),'forward':'','status':0,
+                       'dns_pending':bool(dns_setup and dns_setup.get('status')=='hosting-only')}
+            atomic_write(sp, json.dumps(pending,indent=2).encode(), 0, 0, 0o600)
+        print(name+': web file changes rolled back; newly created site retained and recorded for retry', file=sys.stderr)
         raise
     result = {'domain':name,'mode':item['mode'],'ok':True,'backup':str(backup),
               'dns':'DNS records and delegation unchanged by Domain Manager'}

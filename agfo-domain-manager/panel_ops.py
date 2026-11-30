@@ -122,7 +122,7 @@ def remote(action,data=None):
     role='hetzner'
     if action not in ('inventory','apply','apply-web-only','wp-preview','wp-install','adopt-secondary','adopt-restore','zone-remove-secondary','del-preview','del-deactivate','del-reactivate','del-delete'):raise web.Blocked('Uzak işlem geçersiz')
     sources=[(n,(Path(__file__).parent/(n+'.py')).read_text()) for n in ('domain_manager','dns_sync','primary_dns','web_executor','wordpress','dns_adopt','site_delete','panel_ops')]
-    code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\ntry:\n print(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\nexcept Exception as e:\n print(json.dumps({"__error__":(str(e) if isinstance(e,(RuntimeError,ValueError)) else type(e).__name__)[:300]}))\n'
+    code='import sys,types,json,os\nos.umask(0o077)\nfor name,source in '+repr(sources)+':\n m=types.ModuleType(name);sys.modules[name]=m;exec(compile(source,name,"exec"),m.__dict__)\ntry:\n print(json.dumps(m.dispatch('+repr(action)+','+repr(role)+','+repr(data)+')))\nexcept Exception as e:\n print(json.dumps({"__error__":(str(e) if isinstance(e,(RuntimeError,ValueError)) or type(e).__name__=="Blocked" else type(e).__name__)[:300]}))\n'
     try:
         output=ssh_transport.run_python(code,7200 if action in ('apply','apply-web-only','wp-install','del-delete') else 120 if action.startswith('adopt') else 40,root=ROOT)
     except ssh_transport.TransportError as exc:

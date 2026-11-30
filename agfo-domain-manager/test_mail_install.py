@@ -110,7 +110,7 @@ class FreshInstallerFlow(unittest.TestCase):
             'install-panel.sh': panel,
             'uninstall.sh': '#!/bin/bash\nexit 0\n',
             'preflight.sh': '#!/bin/bash\nexit 0\n',
-            'VERSION': '0.7.1\n',
+            'VERSION': '0.7.2\n',
             'panel.py': '# isolated panel service fixture\n',
             'dns_sync.py': 'def zones():return {}\ndef tail_ip():return "verified"\n',
             'mail_config.py': config,
@@ -134,7 +134,7 @@ class FreshInstallerFlow(unittest.TestCase):
             rows.append({'path': name, 'mode': 0o755 if name.endswith('.sh') else 0o644,
                          'sha256': hashlib.sha256(data).hexdigest()})
         (source / 'release.json').write_text(json.dumps({'slug': 'agfo-domain-manager',
-            'version': '0.7.1', 'date': '2026-11-30', 'files': rows}))
+            'version': '0.7.2', 'date': '2026-11-30', 'files': rows}))
         (commands / 'python3').symlink_to(sys.executable)
         scripts = {
             'id': '#!/bin/sh\nprintf "0\\n"\n',
@@ -161,7 +161,7 @@ class FreshInstallerFlow(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 installed = json.loads(manifest.read_text())
                 self.assertEqual(installed['server'], role)
-                self.assertEqual(installed['version'], '0.7.1')
+                self.assertEqual(installed['version'], '0.7.2')
                 self.assertIn('agfo-domain-manager-dns.timer', installed['units'])
                 self.assertEqual(installed['mail_interval_minutes'], 15)
                 self.assertTrue((app / 'templates/mail/self-hosted.source.json').is_file())
@@ -173,7 +173,7 @@ class FreshInstallerFlow(unittest.TestCase):
                 self.assertLess(log.index('mail-initialize'), log.index('panel-install'))
                 self.assertIn('systemctl enable --now agfo-domain-manager-dns.timer', log)
                 self.assertNotIn('unexpected-adapter', log)
-                self.assertTrue((packages / 'agfo-domain-manager/agfo-domain-manager-0.7.1.zip').is_file())
+                self.assertTrue((packages / 'agfo-domain-manager/agfo-domain-manager-0.7.2.zip').is_file())
 
 
     def test_unverified_peer_stops_netcup_before_application_and_service_changes(self):

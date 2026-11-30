@@ -58,7 +58,7 @@ class Server(ThreadingHTTPServer):
                 failed=any(isinstance(x,dict) and (x.get('ok') is False or x.get('state') in ('failed','restore_review')) for x in rows)
                 pending=any(isinstance(x,dict) and 'pending' in str(x.get('state',x.get('status',''))) for x in rows)
                 atomic(self.job,{'name':name,'state':'completed-with-errors' if failed else 'completed-with-warnings' if pending else 'completed','result':result,'at':time.time()})
-            except Exception as e: atomic(self.job,{'name':name,'state':'failed','error':type(e).__name__,'at':time.time()})
+            except Exception as e: atomic(self.job,{'name':name,'state':'failed','error':(type(e).__name__+': '+str(e))[:400] if type(e).__name__ in ('Blocked','JobError','ValueError') else type(e).__name__,'at':time.time()})
             finally:self.busy.release();upgrade_lock.close()
         threading.Thread(target=run,daemon=True).start()
 

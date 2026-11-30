@@ -1,3 +1,12 @@
+## 0.7.2 — 2026-11-30
+
+- Site açılmadan önce seçilen PHP'nin `lsphp` ikilisi denetlenir. Hetzner'da `lsphp84` klasörü var ama ikilisi yok; CyberPanel vhost'u yine de yazıyor ve PHP 403 veriyordu. Artık işlem başlamadan durur ve kurulu sürümleri söyler.
+- Yeni açılan sitede web adımı başarısız olursa site yönetim kaydına alınır. Aynı plan yeniden uygulanınca "yönetilmeyen site" engeline takılmaz; Hetzner'da bekleyen AGFO DNS kurulumu (Netcup MASTER + Hetzner ikincil) da tamamlanır.
+- **AGFO DNS'e al / Hetzner yeni bölge**: Hetzner'daki PowerDNS 4.5'te `set-master` komutu yok; bölge ikincile çevrilirken birincil adresi yazılamıyor ve işlem duruyordu. Artık `change-secondary-zone-primary` kullanılır; adım başarısız olursa bölge eski türüne döndürülür.
+- Hetzner'dan ve iş kuyruğundan gelen engel nedenleri artık yalnız "Blocked" diye değil, gerçek kısa açıklamasıyla görünür.
+- İşlem ekranındaki eski "WordPress ve silme: yalnız plan" notu kaldırıldı.
+- 0.7.1'in tüm işlevleri korunur.
+
 ## 0.7.1 — 2026-11-30
 
 - **Hetzner'da yeni alan adı** artık yalnız hosting açmaz: Netcup'ta MASTER bölge (A → Hetzner, www CNAME, seçildiyse Mail yok kayıtları, ns1/ns2.agfocert.net), Hetzner'da CyberPanel'in açtığı yerel bölge yedeklenip Netcup'un ikincili yapılır, ardından DNS eşitleme işi başlar.

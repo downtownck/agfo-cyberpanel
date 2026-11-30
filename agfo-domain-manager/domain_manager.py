@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-VERSION = '0.7.1'
+VERSION = '0.7.2'
 MODES = ('park', 'site', 'forward', 'default', 'wordpress', 'mail', 'ssl', 'delete')
 LABEL = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$')
 PROTECTED = {'localhost', 'local', 'example.com', 'example.org', 'example.net'}

@@ -281,8 +281,14 @@ def to_secondary(name, primary_tail):
         backup = str(folder / (time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-' + z['kind'].lower() + '.zone'))
         Path(backup).write_text(dns.call(['pdnsutil', 'list-zone', zone], timeout=30) + '\n')
         Path(backup).chmod(0o600)
-        dns.call(['pdnsutil', 'set-kind', zone, 'SLAVE'], timeout=30)
-        dns.call(['pdnsutil', 'set-master', zone, primary_tail], timeout=30)
+        before = z['kind']
+        try:
+            dns.call(['pdnsutil', 'set-kind', zone, 'secondary'], timeout=30)
+            # pdnsutil 4.5 (Hetzner): change-secondary-zone-primary; there is no set-master.
+            dns.call(['pdnsutil', 'change-secondary-zone-primary', zone, primary_tail], timeout=30)
+        except Exception:
+            dns.call(['pdnsutil', 'set-kind', zone, 'primary' if before == 'MASTER' else 'native'], timeout=30)
+            raise
     z = dns.zones().get(zone)
     if not z or z['kind'] not in ('SLAVE', 'SECONDARY') or primary_tail not in re.split(r'[,;\s]+', z['master']):
         raise Blocked('ns2 ikincil bölgesi doğrulanamadı')

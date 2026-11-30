@@ -87,3 +87,34 @@ class HetznerNewZoneTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ToSecondaryTests(unittest.TestCase):
+    def run_with(self, kind, fail_on=None):
+        import tempfile
+        from pathlib import Path
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        state = {'kind': kind, 'master': ''}; calls = []
+        def call(args, timeout=15, **k):
+            calls.append(args)
+            if fail_on and args[:2] == ['pdnsutil', fail_on]: raise a.Blocked('command failed: pdnsutil')
+            if args[1:2] == ['set-kind']: state['kind'] = {'secondary': 'SLAVE', 'primary': 'MASTER', 'native': 'NATIVE'}[args[3]]
+            if args[1:2] == ['change-secondary-zone-primary']: state['master'] = args[3]
+            return 'zone'
+        with mock.patch.object(a, 'BACKUPS', Path(tmp.name)), mock.patch.object(a.dns, 'call', call), \
+             mock.patch.object(a.dns, 'zones', lambda: {'ckara.net': dict(state)}), \
+             mock.patch.object(a.dns, 'source_check', lambda ip: ip):
+            try: return a.to_secondary('ckara.net', '100.78.30.37'), calls, state
+            except a.Blocked: return None, calls, state
+
+    def test_native_zone_becomes_secondary_with_pdns45_command(self):
+        r, calls, state = self.run_with('NATIVE')
+        self.assertTrue(r['backup'])
+        self.assertIn(['pdnsutil', 'change-secondary-zone-primary', 'ckara.net', '100.78.30.37'], calls)
+        self.assertNotIn('set-master', [c[1] for c in calls if c[0] == 'pdnsutil'])
+        self.assertEqual(state, {'kind': 'SLAVE', 'master': '100.78.30.37'})
+
+    def test_failed_primary_change_restores_kind(self):
+        r, calls, state = self.run_with('NATIVE', fail_on='change-secondary-zone-primary')
+        self.assertIsNone(r)
+        self.assertEqual(state['kind'], 'NATIVE')
