@@ -139,7 +139,7 @@ select,input[type=text],input[type=password]{font:inherit;padding:8px 10px;borde
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];let O=null,V='plugin',F='all',JT=null;
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m,e){const d=document.createElement('div');d.textContent=m;if(e)d.className='e';$('#toast').appendChild(d);setTimeout(()=>d.remove(),4200)}
-async function api(p,o={}){o.headers=Object.assign({'X-DC':'1'},o.headers||{});const r=await fetch(p,o);if(r.status==401){show(false);throw new Error('auth')}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j}
+async function api(p,o={}){o.headers=Object.assign({'X-DC':'1'},o.headers||{});const r=await fetch(p,o);if(r.status==401){const d=document.querySelector('#dlg');if(d.open)d.close();show(false);$('#lgerr').textContent='Oturum sona erdi, tekrar giriş yapın';throw new Error('Oturum sona erdi')}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j}
 function show(on){$('#login').hidden=on;$('#app').hidden=!on}
 function view(v){V=v;$$('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v==v));$('#v-list').hidden=!(v=='plugin'||v=='theme');$('#v-upload').hidden=v!='upload';$('#v-jobs').hidden=v!='jobs';$('#title').textContent={plugin:'Eklentiler',theme:'Temalar',upload:'Yükle',jobs:'İşler'}[v];if(v=='jobs')jobs();else if(v!='upload')render()}
 $$('.nav').forEach(b=>b.onclick=()=>view(b.dataset.v));
@@ -167,7 +167,7 @@ $('#scan').onclick=async()=>{$('#scan').disabled=true;try{const j=await api('/ap
 async function upload(f){const o=$('#upout');o.innerHTML='<div class="card dim">Yükleniyor…</div>';try{const j=await api('/api/upload',{method:'POST',headers:{'X-Filename':encodeURIComponent(f.name)},body:f});o.innerHTML=`<div class="card"><b>${esc(j.name)}</b> <span class="tag">${esc(j.version)}</span> <span class="tag">${j.kind=='theme'?'Tema':'Eklenti'}</span> ${j.new?'':'<span class="tag pend">Arşivde vardı</span>'}<div style="margin-top:12px"><button class="btn" id="go">Dağıt</button></div></div>`;await load();$('#go').onclick=()=>{view(j.kind);deployDlg(j.slug,j.version)}}catch(e){o.innerHTML=`<div class="card" style="color:var(--err)">${esc(e.message)}</div>`}}
 $('#zip').onchange=e=>{if(e.target.files[0])upload(e.target.files[0])};const dr=$('#drop');['dragover','dragenter'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.add('over')}));['dragleave','drop'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.remove('over')}));dr.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)upload(f)});
 $('#lg').onclick=async()=>{try{await api('/api/login',{method:'POST',body:JSON.stringify({password:$('#pw').value})});show(true);load()}catch(e){$('#lgerr').textContent='Giriş başarısız'}};$('#pw').onkeydown=e=>{if(e.key=='Enter')$('#lg').click()};
-api('/api/overview').then(o=>{O=o;show(true);load()}).catch(()=>show(false));
+api('/api/overview').then(o=>{O=o;show(true);load()}).catch(()=>{show(false);$('#lgerr').textContent=''});
 </script></body></html>"""
 
 

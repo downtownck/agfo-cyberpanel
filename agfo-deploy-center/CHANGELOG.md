@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.3
+- Panel: oturum sona erince açık pencere kapanır ve giriş ekranı "Oturum sona erdi" ile gelir (önceden "auth" bildirimi pencerenin altında kalıyordu).
+
 ## 1.1.2
 - Panel: oturum düşünce giriş kutusu ile panel üst üste görünüyordu (`hidden` CSS ile eziliyordu); düzeltildi.
 - Oturumlar servis yeniden başlatılınca korunur (sessions.json, 0600).
