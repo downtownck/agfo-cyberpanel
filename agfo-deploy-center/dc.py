@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "1.2.2"
+APP_VERSION = "1.3.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -467,14 +467,17 @@ def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None,
                     jsave(INVENTORY, inv)
             say("%s: TAMAM" % t["site"])
         else:
-            say("%s: BAŞARISIZ — %s. Dağıtım durduruldu." % (t["site"], r.get("error") or "; ".join((r.get("health") or {}).get("problems", []))))
-            job["state"] = "failed"
-            jsave(os.path.join(JOBS, job["id"] + ".json"), job)
+            job["errors"] = job.get("errors", 0) + 1
             audit("deploy_failed", kind=kind, slug=slug, version=p["version"], site=t["site"], actor=actor)
-            return job
+            reason = r.get("error") or "; ".join((r.get("health") or {}).get("problems", []))
+            if t["site"] == config()["canary"]:
+                say("%s: BAŞARISIZ — %s. Önce denenen sitede hata: bu öğenin diğer siteleri atlandı." % (t["site"], reason))
+                break
+            say("%s: BAŞARISIZ — %s. Atlandı, sonraki siteye geçiliyor." % (t["site"], reason))
+            jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     if not finish:
         return job
-    job["state"] = "done"
+    job["state"] = "done" if not job.get("errors") else "partial"
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     audit("deploy", kind=kind, slug=slug, version=p["version"], sites=[t["site"] for t in p["targets"]], actor=actor)
@@ -492,7 +495,7 @@ def rollback(slug, site, backup=None, actor="cli", kind="plugin", activate=False
 
 
 def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=True, finish=True):
-    """Remove an installed plugin/theme from the given sites, one by one; stops at the first failure."""
+    """Remove an installed plugin/theme from the given sites, one by one; a failing site is skipped (1.3.0)."""
     inv = jload(INVENTORY, {"sites": {}})
     b = bucket(kind)
     targets = [d for d in sites if slug in inv["sites"].get(d, {}).get(b, {})]
@@ -515,11 +518,11 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=
             say("  " + line)
         job["results"].append({"site": d, "ok": bool(r.get("ok")), "error": r.get("error", "")})
         if not r.get("ok"):
-            say("%s: BAŞARISIZ — %s. Durduruldu." % (d, r.get("error") or "; ".join((r.get("health") or {}).get("problems", []))))
-            job["state"] = "failed"
+            say("%s: BAŞARISIZ — %s. Atlandı, sonrakine geçiliyor." % (d, r.get("error") or "; ".join((r.get("health") or {}).get("problems", []))))
+            job["errors"] = job.get("errors", 0) + 1
             jsave(os.path.join(JOBS, job["id"] + ".json"), job)
             audit("remove_failed", kind=kind, slug=slug, site=d, actor=actor)
-            return job
+            continue
         with LOCK:
             inv2 = jload(INVENTORY, {"sites": {}})
             inv2["sites"].get(d, {}).get(b, {}).pop(slug, None)
@@ -529,7 +532,7 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=
         say("%s: kaldırıldı%s" % (d, " (yedekten geri alınabilir)" if backup else ""))
     if not finish:
         return job
-    job["state"] = "done"
+    job["state"] = "done" if not job.get("errors") else "partial"
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     audit("remove", kind=kind, slug=slug, sites=targets, actor=actor)
@@ -538,7 +541,7 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=
 
 def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=print, job=None):
     """Run deploy (latest approved, installed sites) or remove (given sites) for several items in one job.
-    Stops at the first failing site so a broken item does not spread."""
+    A failing site or item is skipped and the job goes on (1.3.0); the job ends "partial" when anything failed."""
     if op not in ("deploy", "remove"):
         raise ValueError("işlem geçersiz")
     job = job or new_job("bulk-" + op, slug="%d öğe" % len(slugs), actor=actor, item_kind=kind)
@@ -550,17 +553,37 @@ def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=pri
                 deploy(slug, None, sites, actor=actor, log=lambda m: None, job=job, kind=kind, backup=backup, finish=False)
             else:
                 remove(slug, sites or [], kind, actor=actor, log=lambda m: None, job=job, backup=backup, finish=False)
-        except ValueError as exc:
-            say("  atlandı: %s" % exc)
+        except Exception as exc:
+            job["errors"] = job.get("errors", 0) + 1
+            say("  atlandı: %s" % str(exc)[:300])
             continue
-        if job.get("state") == "failed":
-            say("Toplu işlem durduruldu.")
-            return job
-    job["state"] = "done"
+    job["state"] = "done" if not job.get("errors") else "partial"
+    if job.get("errors"):
+        say("Bitti: %d hata atlandı." % job["errors"])
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     audit("bulk_" + op, kind=kind, slugs=slugs, sites=sites, backup=backup, actor=actor)
     return job
+
+
+def set_archived(slugs, kind="plugin", archived=True):
+    """Archive (hide from the working lists) or restore items. Files and history stay."""
+    with LOCK:
+        idx = index()
+        b = bucket(kind)
+        done = []
+        for slug in slugs:
+            p = idx[b].get(slug)
+            if p is None:
+                continue
+            if archived:
+                p["archived"] = True
+            else:
+                p.pop("archived", None)
+            done.append(slug)
+        jsave(INDEX, idx)
+    audit("archive_flag" if archived else "unarchive", kind=kind, slugs=done)
+    return done
 
 
 def set_status(slug, key, status, kind="plugin"):
@@ -613,7 +636,8 @@ def overview_rows(kind):
             author = author or pl.get("author", "")
             sites.append(row)
         pending = [k for k, e in p["versions"].items() if e["status"] in ("unreviewed", "conflict")]
-        rows.append({"kind": kind, "slug": slug, "name": p.get("name", slug), "author": author, "own": is_own(slug, author), "latest": lk, "latest_version": le["version"] if le else None,
+        rows.append({"kind": kind, "slug": slug, "name": p.get("name", slug), "author": author, "own": is_own(slug, author),
+                     "archived": bool(p.get("archived")) or not sites, "archived_manual": bool(p.get("archived")), "latest": lk, "latest_version": le["version"] if le else None,
                      "versions": sorted(p["versions"], key=lambda k: vkey(p["versions"][k]["version"]), reverse=True),
                      "pending": pending, "sites": sites})
     return rows

@@ -60,7 +60,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | agfo-ssh-menu | 1.5.1 | — | — |
 | agfo-mail-gate | 1.0.0 | — (iç 18127) | arayüz yok |
 | (Netcup'ta başka uygulama) | — | 8827, 8828 | — |
-| agfo-deploy-center | 1.2.2 | 8829 (Netcup) | açık |
+| agfo-deploy-center | 1.3.0 | 8829 (Netcup) | açık |
 
 **Port kuralı:** yeni araç, bu tablodaki ilk boş portu alır (8825, sonra
 8827…). İç (yalnızca 127.0.0.1) portlar 18000–18999 aralığından seçilir.
