@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.2.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -430,13 +430,15 @@ def job_log(job, msg):
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
 
 
-def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None, kind="plugin"):
+def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None, kind="plugin", backup=True, finish=True):
     p = plan(slug, version_key, sites, kind)
     e = p["entry"]
     job = job or new_job("deploy", slug=slug, version=p["version"], actor=actor, item_kind=kind)
     say = (lambda m: (job_log(job, m), log(m)))
     if not p["targets"]:
         say("hedef yok (%d site atlandı)" % len(p["skipped"]))
+        if not finish:
+            return job
         job["state"] = "done"
         jsave(os.path.join(JOBS, job["id"] + ".json"), job)
         return job
@@ -449,7 +451,7 @@ def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None,
         say("%s: %s -> %s başlıyor" % (t["site"], t["from"], e["version"]))
         try:
             r = agent(t["server"], {"action": "deploy", "site": t["site"], "slug": slug, "version": e["version"],
-                                    "expect_hash": e["hash"], "kind": kind}, data=data)
+                                    "expect_hash": e["hash"], "kind": kind, "backup": bool(backup)}, data=data)
         except Exception as exc:
             r = {"ok": False, "error": str(exc)[:300]}
         for line in r.get("log", []):
@@ -470,6 +472,8 @@ def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None,
             jsave(os.path.join(JOBS, job["id"] + ".json"), job)
             audit("deploy_failed", kind=kind, slug=slug, version=p["version"], site=t["site"], actor=actor)
             return job
+    if not finish:
+        return job
     job["state"] = "done"
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
@@ -487,7 +491,7 @@ def rollback(slug, site, backup=None, actor="cli", kind="plugin", activate=False
     return r
 
 
-def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None):
+def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=True, finish=True):
     """Remove an installed plugin/theme from the given sites, one by one; stops at the first failure."""
     inv = jload(INVENTORY, {"sites": {}})
     b = bucket(kind)
@@ -504,7 +508,7 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None):
             pushed.add(server)
         say("%s: %s kaldırılıyor" % (d, slug))
         try:
-            r = agent(server, {"action": "remove", "site": d, "slug": slug, "kind": kind})
+            r = agent(server, {"action": "remove", "site": d, "slug": slug, "kind": kind, "backup": bool(backup)})
         except Exception as exc:
             r = {"ok": False, "error": str(exc)[:300]}
         for line in r.get("log", []):
@@ -522,11 +526,40 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None):
             if slug in inv2["sites"].get(d, {}).get("active_plugins", []):
                 inv2["sites"][d]["active_plugins"].remove(slug)
             jsave(INVENTORY, inv2)
-        say("%s: kaldırıldı (yedekten geri alınabilir)" % d)
+        say("%s: kaldırıldı%s" % (d, " (yedekten geri alınabilir)" if backup else ""))
+    if not finish:
+        return job
     job["state"] = "done"
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     audit("remove", kind=kind, slug=slug, sites=targets, actor=actor)
+    return job
+
+
+def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=print, job=None):
+    """Run deploy (latest approved, installed sites) or remove (given sites) for several items in one job.
+    Stops at the first failing site so a broken item does not spread."""
+    if op not in ("deploy", "remove"):
+        raise ValueError("işlem geçersiz")
+    job = job or new_job("bulk-" + op, slug="%d öğe" % len(slugs), actor=actor, item_kind=kind)
+    say = (lambda m: (job_log(job, m), log(m)))
+    for i, slug in enumerate(slugs, 1):
+        say("[%d/%d] %s" % (i, len(slugs), slug))
+        try:
+            if op == "deploy":
+                deploy(slug, None, sites, actor=actor, log=lambda m: None, job=job, kind=kind, backup=backup, finish=False)
+            else:
+                remove(slug, sites or [], kind, actor=actor, log=lambda m: None, job=job, backup=backup, finish=False)
+        except ValueError as exc:
+            say("  atlandı: %s" % exc)
+            continue
+        if job.get("state") == "failed":
+            say("Toplu işlem durduruldu.")
+            return job
+    job["state"] = "done"
+    job["finished"] = now()
+    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
+    audit("bulk_" + op, kind=kind, slugs=slugs, sites=sites, backup=backup, actor=actor)
     return job
 
 

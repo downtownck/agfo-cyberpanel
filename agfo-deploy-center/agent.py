@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
-AGENT_VERSION = "1.1.1"
+AGENT_VERSION = "1.2.0"
 STATE = "/var/lib/agfo/deploy-center-agent"
 BACKUPS = os.path.join(STATE, "backups")
 SG_SOCK = "/run/agfo-safeguard-console.sock"
@@ -448,11 +448,14 @@ def act_deploy(req):
         if os.path.isdir(target):
             _, oh = item_main(kind, target)
             old_version = oh.get("version", "")
-            backup = os.path.join(backup_dir(domain, slug, kind), "%s-%s.tar.gz" % (time.strftime("%Y%m%d%H%M%S"), re.sub(r"[^0-9A-Za-z._-]", "_", old_version or "x")))
-            with tarfile.open(backup, "w:gz") as tf:
-                tf.add(target, arcname=slug, filter=lambda ti: None if ti.issym() or ti.islnk() else ti)
-            os.chmod(backup, 0o600)
-            log.append("yedek: %s" % os.path.basename(backup))
+            if req.get("backup", True):
+                backup = os.path.join(backup_dir(domain, slug, kind), "%s-%s.tar.gz" % (time.strftime("%Y%m%d%H%M%S"), re.sub(r"[^0-9A-Za-z._-]", "_", old_version or "x")))
+                with tarfile.open(backup, "w:gz") as tf:
+                    tf.add(target, arcname=slug, filter=lambda ti: None if ti.issym() or ti.islnk() else ti)
+                os.chmod(backup, 0o600)
+                log.append("yedek: %s" % os.path.basename(backup))
+            else:
+                log.append("yedek alınmadı (seçilmedi)")
         before_logs = log_sizes(domain)
         # 3) swap
         old_moved = ""
@@ -553,11 +556,15 @@ def act_remove(req):
             raise ValueError("aktif tema (ya da onun ana teması) kaldırılamaz")
     log = []
     _, oh = item_main(kind, target)
-    backup = os.path.join(backup_dir(domain, slug, kind), "%s-%s-removed.tar.gz" % (time.strftime("%Y%m%d%H%M%S"), re.sub(r"[^0-9A-Za-z._-]", "_", oh.get("version", "") or "x")))
-    with tarfile.open(backup, "w:gz") as tf:
-        tf.add(target, arcname=slug, filter=lambda ti: None if ti.issym() or ti.islnk() else ti)
-    os.chmod(backup, 0o600)
-    log.append("yedek: %s" % os.path.basename(backup))
+    backup = ""
+    if req.get("backup", True):
+        backup = os.path.join(backup_dir(domain, slug, kind), "%s-%s-removed.tar.gz" % (time.strftime("%Y%m%d%H%M%S"), re.sub(r"[^0-9A-Za-z._-]", "_", oh.get("version", "") or "x")))
+        with tarfile.open(backup, "w:gz") as tf:
+            tf.add(target, arcname=slug, filter=lambda ti: None if ti.issym() or ti.islnk() else ti)
+        os.chmod(backup, 0o600)
+        log.append("yedek: %s" % os.path.basename(backup))
+    else:
+        log.append("yedek alınmadı (seçilmedi)")
     was_active = False
     if kind == "plugin":
         was_active = slug in active_plugins(domain, s)

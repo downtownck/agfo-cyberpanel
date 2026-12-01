@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0
+- Toplu işlem: satır kutucukları, "Tümü" seçimi, alt çubukta Dağıt / Kaldır / Temizle. Toplu dağıtım her öğenin son onaylı sürümünü kurulu sitelere götürür; toplu kaldırma seçilen sitelerde, öğenin kurulu olduğu yerlerde çalışır. İlk hatada durur.
+- Dağıtım ve kaldırma pencerelerinde "Yedek al" seçeneği (varsayılan açık, kapatılabilir).
+
 ## 1.1.3
 - Panel: oturum sona erince açık pencere kapanır ve giriş ekranı "Oturum sona erdi" ile gelir (önceden "auth" bildirimi pencerenin altında kalıyordu).
 
