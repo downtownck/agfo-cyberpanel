@@ -64,7 +64,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | AGFO Backup (Backrest, depo dışı) | — | 8828 | — |
 | agfo-package-runner | 3.1.1 | CyberPanel içi /package-runner/ | açık |
 | agfo-wp-backup | 1.1.1 | CyberPanel içi /wp-backup/ | açık |
-| agfo-deploy-center | 1.3.0 | 8829 (Netcup) | açık |
+| agfo-deploy-center (AGFO Site Center) | 2.0.0 | 8829 (Netcup) | açık |
 
 **Port kuralı:** yeni araç, bu tablodaki ilk boş portu alır (8825, sonra
 8827…). İç (yalnızca 127.0.0.1) portlar 18000–18999 aralığından seçilir.

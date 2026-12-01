@@ -11,6 +11,8 @@ Actions:
   deploy  {site, slug, version, expect_hash?}  stdin = tar.gz with top folder <slug>
   rollback {site, slug, backup?}
   backups {site, slug}
+  tools                        AGFO tools on this server (name, url with login token)
+  health  {sites?}             per site: HTTP, response time, SSL days, WP/PHP version, disk, recent fatals
 """
 import base64
 import hashlib
@@ -31,7 +33,7 @@ import time
 import urllib.error
 import urllib.request
 
-AGENT_VERSION = "1.2.0"
+AGENT_VERSION = "2.0.0"
 STATE = "/var/lib/agfo/deploy-center-agent"
 BACKUPS = os.path.join(STATE, "backups")
 SG_SOCK = "/run/agfo-safeguard-console.sock"
@@ -596,7 +598,159 @@ def act_remove(req):
         shutil.rmtree(stage, ignore_errors=True)
 
 
-ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove}
+# ------------------------------------------------------------------ 2.0.0: tools + health
+TOOL_DEFS = [
+    # slug, label, group, config path, token keys, url suffix, unit
+    ("agfo-file-manager", "File Manager", "Dosya ve terminal", "/opt/agfo-file-manager/config/config.json", "t", "", "agfo-file-manager"),
+    ("agfo-ssh-terminal", "SSH Terminal", "Dosya ve terminal", "/opt/agfo-ssh-terminal/config/config.json", "t", "&open=root", "agfo-ssh-terminal"),
+    ("agfo-backrest", "AGFO Backup", "Yedek", "/etc/agfo-backrest/proxy.json", "t", "", "agfo-backrest-proxy"),
+    ("agfo-firewall-ai", "Firewall AI", "Güvenlik", "/opt/agfo-firewall-ai/config/config.json", "t", "", "agfo-firewall-ai"),
+    ("agfo-dns", "DNS", "Alan adı", "/opt/agfo-dns/config/config.json", "t", "", "agfo-dns"),
+    ("agfo-domains", "Domains", "Alan adı", "/opt/agfo-domains/config/config.json", "t", "", "agfo-domains"),
+    ("agfo-domain-manager", "Domain Manager", "Alan adı", "/var/lib/agfo/domain-manager/panel-config.json", "token", "", "agfo-domain-manager-panel"),
+    ("agfo-app-store", "App Store", "Kurulum", "/opt/agfo-app-store/config/config.json", "t", "", "agfo-app-store"),
+]
+CP_PAGES = [
+    ("package-runner", "Package Runner", "Kurulum", "/package-runner/", "agfoPackageRunner"),
+    ("wp-backup", "WordPress Backup", "Yedek", "/wp-backup/", "agfoWPBackup"),
+    ("safeguard", "SafeGuard", "Güvenlik", "/agfoSafeGuardServer/", "agfoSafeGuardServer"),
+    ("egitim-studyosu", "Eğitim Stüdyosu", "Eğitim", "/egitim-studyosu/", "agfoEgitimStudyosuProxy"),
+    ("nas-link", "NAS Link", "Yedek", "/nas-link/", "agfoNASLink"),
+]
+
+
+def unit_active(unit):
+    try:
+        return subprocess.run(["systemctl", "is-active", "--quiet", unit], timeout=10).returncode == 0
+    except Exception:
+        return False
+
+
+def cp_host():
+    for d in ("/etc/letsencrypt/live/agfocert.net", "/etc/letsencrypt/live/agfo.app"):
+        if os.path.isdir(d):
+            return os.path.basename(d)
+    return socket.getfqdn()
+
+
+def act_tools(req):
+    host = cp_host()
+    tools = []
+    for slug, label, group, path, tparam, suffix, unit in TOOL_DEFS:
+        if not os.path.isfile(path) or not unit_active(unit):
+            continue
+        try:
+            c = json.load(open(path, encoding="utf-8"))
+        except Exception:
+            continue
+        auth = c.get("auth") or {}
+        tok = auth.get("login_token") or c.get("login_token") or ""
+        base = c.get("public_url") or ("https://%s:%s/" % (host, c.get("port") or ""))
+        if not base.endswith("/"):
+            base += "/"
+        url = base + ("?%s=%s%s" % (tparam, tok, suffix) if tok else "")
+        tools.append({"slug": slug, "label": label, "group": group, "url": url, "kind": "panel"})
+    for slug, label, group, path, app in CP_PAGES:
+        if os.path.isdir("/usr/local/CyberCP/" + app):
+            tools.append({"slug": slug, "label": label, "group": group, "url": "https://%s:8090%s" % (host, path), "kind": "cyberpanel"})
+    return {"ok": True, "host": host, "tools": tools}
+
+
+def ssl_days(domain):
+    try:
+        ctx = ssl.create_default_context()
+        with socket.create_connection((domain, 443), timeout=8) as sock:
+            with ctx.wrap_socket(sock, server_hostname=domain) as ss:
+                cert = ss.getpeercert()
+        exp = ssl.cert_time_to_seconds(cert["notAfter"])
+        return int((exp - time.time()) // 86400), ""
+    except ssl.SSLCertVerificationError as exc:
+        return None, "geçersiz: " + str(exc.verify_message or exc)[:80]
+    except Exception as exc:
+        return None, type(exc).__name__
+
+
+def wp_version(root):
+    try:
+        txt = open(os.path.join(root, "wp-includes", "version.php"), encoding="utf-8", errors="replace").read()
+        m = re.search(r"\$wp_version\s*=\s*'([^']+)'", txt)
+        return m.group(1) if m else ""
+    except OSError:
+        return ""
+
+
+def php_version(domain):
+    for p in ("/usr/local/lsws/conf/vhosts/%s/vhost.conf" % domain,):
+        try:
+            m = re.search(r"lsphp(\d)(\d+)", open(p, encoding="utf-8", errors="replace").read())
+            if m:
+                return "%s.%s" % (m.group(1), m.group(2))
+        except OSError:
+            pass
+    return ""
+
+
+def disk_bytes(root):
+    try:
+        r = subprocess.run(["du", "-sb", root], capture_output=True, timeout=25)
+        return int(r.stdout.split()[0])
+    except Exception:
+        return None
+
+
+def recent_fatals(domain, hours=24):
+    since = time.time() - hours * 3600
+    count, last = 0, ""
+    for p in error_log_paths(domain):
+        try:
+            if os.path.getmtime(p) < since:
+                continue
+            with open(p, "rb") as fh:
+                size = os.path.getsize(p)
+                fh.seek(max(0, size - 512 * 1024))
+                chunk = fh.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        for line in chunk.splitlines():
+            if "PHP Fatal" in line or "Fatal error" in line:
+                count += 1
+                last = line[-300:]
+    return count, last
+
+
+def http_probe(domain):
+    t0 = time.time()
+    st, body = http_status("https://%s/" % domain)
+    ms = int((time.time() - t0) * 1000)
+    fatal = any(m in body for m in FATAL_MARKERS) if st == 200 else False
+    return st, ms, fatal
+
+
+def act_health(req):
+    want = set(req.get("sites") or [])
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(item):
+        d, s = item
+        st, ms, fatal_page = http_probe(d)
+        days, ssl_err = ssl_days(d)
+        nfat, last = recent_fatals(d)
+        return {"site": d, "http": st, "ms": ms, "fatal_page": fatal_page, "ssl_days": days, "ssl_error": ssl_err,
+                "wp": wp_version(s["root"]), "php": php_version(d), "disk": disk_bytes(s["root"]),
+                "fatals_24h": nfat, "last_fatal": last}
+    items = [(d, s) for d, s in sorted(discover_sites().items()) if not want or d in want]
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        rows = list(ex.map(one, items))
+    try:
+        st = os.statvfs("/home")
+        free = {"free": st.f_bavail * st.f_frsize, "total": st.f_blocks * st.f_frsize}
+    except OSError:
+        free = {}
+    return {"ok": True, "sites": rows, "disk": free, "at": time.strftime("%Y-%m-%d %H:%M")}
+
+
+ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove,
+           "tools": act_tools, "health": act_health}
 
 
 def main():

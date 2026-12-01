@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "2.0.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -647,6 +647,74 @@ def overview():
     inv = jload(INVENTORY, {"sites": {}, "scanned_at": None, "errors": {}})
     return {"scanned_at": inv.get("scanned_at"), "errors": inv.get("errors", {}), "plugins": overview_rows("plugin"),
             "themes": overview_rows("theme"), "sites": sorted(inv["sites"]), "canary": config()["canary"]}
+
+# ------------------------------------------------------------------ 2.0.0: Site Center
+HEALTH = os.path.join(STATE, "health.json")
+TOOLS = os.path.join(STATE, "tools.json")
+SERVER_LABELS = {"netcup": "Netcup", "hetzner": "Hetzner"}
+
+
+def _each_server(req, timeout=180):
+    from concurrent.futures import ThreadPoolExecutor
+    servers = list(config()["servers"].keys())
+
+    def one(name):
+        try:
+            push_agent(name)
+            return name, agent(name, req, timeout=timeout)
+        except Exception as exc:
+            return name, {"ok": False, "error": str(exc)[:300]}
+    with ThreadPoolExecutor(max_workers=len(servers) or 1) as ex:
+        return dict(ex.map(one, servers))
+
+
+def tools(refresh=False):
+    data = jload(TOOLS, {})
+    if refresh or not data.get("servers"):
+        res = _each_server({"action": "tools"}, timeout=60)
+        data = {"at": now(), "servers": res}
+        jsave(TOOLS, data)
+    groups = {}
+    for server, r in (data.get("servers") or {}).items():
+        for t in r.get("tools") or []:
+            g = groups.setdefault(t["group"], {})
+            item = g.setdefault(t["label"], {"label": t["label"], "slug": t["slug"], "kind": t["kind"], "links": []})
+            item["links"].append({"server": server, "label": SERVER_LABELS.get(server, server), "url": t["url"]})
+    order = ["Dosya ve terminal", "Yedek", "Güvenlik", "Alan adı", "Kurulum", "Eğitim"]
+    out = []
+    for name in sorted(groups, key=lambda x: (order.index(x) if x in order else 99, x)):
+        out.append({"group": name, "tools": sorted(groups[name].values(), key=lambda t: t["label"])})
+    errors = {k: v.get("error") for k, v in (data.get("servers") or {}).items() if not v.get("ok")}
+    return {"at": data.get("at"), "groups": out, "errors": errors}
+
+
+def site_level(r):
+    if not r.get("http") or r["http"] >= 500 or r.get("fatal_page") or r.get("ssl_error") or (r.get("ssl_days") is not None and r["ssl_days"] < 7):
+        return "err"
+    if r["http"] >= 400 or r.get("fatals_24h") or (r.get("ssl_days") is not None and r["ssl_days"] < 21) or (r.get("ms") or 0) > 3000:
+        return "warn"
+    return "ok"
+
+
+def health(refresh=False):
+    data = jload(HEALTH, {})
+    if refresh or not data.get("servers"):
+        res = _each_server({"action": "health"}, timeout=240)
+        data = {"at": now(), "servers": res}
+        jsave(HEALTH, data)
+        bad = [r["site"] for v in res.values() for r in (v.get("sites") or []) if site_level(r) == "err"]
+        audit("health", sites=sum(len(v.get("sites") or []) for v in res.values()), bad=bad)
+    sites, disks, errors = [], {}, {}
+    for server, r in (data.get("servers") or {}).items():
+        if not r.get("ok"):
+            errors[server] = r.get("error")
+            continue
+        disks[server] = dict(r.get("disk") or {}, label=SERVER_LABELS.get(server, server))
+        for row in r.get("sites") or []:
+            sites.append(dict(row, server=server, server_label=SERVER_LABELS.get(server, server), level=site_level(row)))
+    sites.sort(key=lambda x: ({"err": 0, "warn": 1, "ok": 2}[x["level"]], x["site"]))
+    return {"at": data.get("at"), "sites": sites, "disks": disks, "errors": errors}
+
 
 
 # ---------------------------------------------------------------------- CLI
