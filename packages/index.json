@@ -288,6 +288,18 @@
      "date": "2026-12-01"
     }
    }
+  },
+  "agfo-domains": {
+   "latest": "1.0.0",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-domains/agfo-domains-1.0.0.zip",
+     "version": "1.0.0",
+     "sha256": "eccfcb12ffd977d3346b4c0931f0916ed4b6484efeabdf28ec2aa71627d1694c",
+     "size": 15090,
+     "date": "2026-12-01"
+    }
+   }
   }
  }
 }

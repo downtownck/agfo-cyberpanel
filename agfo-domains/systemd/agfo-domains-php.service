@@ -1,0 +1,20 @@
+[Unit]
+Description=AGFO Domains - DomainMOD PHP backend (127.0.0.1:18098)
+After=network-online.target mariadb.service mysql.service
+
+[Service]
+Type=simple
+User=agfo-domains
+Group=agfo-domains
+WorkingDirectory=/opt/agfo-domains/domainmod
+ExecStart=@PHP@ -d variables_order=EGPCS -d upload_max_filesize=8M -d allow_url_fopen=1 -S 127.0.0.1:18098 -t /opt/agfo-domains/domainmod /opt/agfo-domains/app/router.php
+Environment=PHP_CLI_SERVER_WORKERS=4
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/opt/agfo-domains/domainmod/temp
+
+[Install]
+WantedBy=multi-user.target

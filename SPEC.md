@@ -60,6 +60,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | agfo-ssh-menu | 1.5.1 | — | — |
 | agfo-mail-gate | 1.0.0 | — (iç 18127) | arayüz yok |
 | agfo-dns | 1.1.0 | 8827 (+ iç 18097) | Poweradmin |
+| agfo-domains | 1.0.0 | 8830 (+ iç 18098) | DomainMOD |
 | AGFO Backup (Backrest, depo dışı) | — | 8828 | — |
 | agfo-package-runner | 3.1.1 | CyberPanel içi /package-runner/ | açık |
 | agfo-wp-backup | 1.1.1 | CyberPanel içi /wp-backup/ | açık |
