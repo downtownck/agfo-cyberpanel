@@ -58,6 +58,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | agfo-domain-manager | 0.5.4 | 8825 | açık |
 | agfo-file-manager | 1.0.1 | 8826 (+ iç 18096) | açık (TFM) |
 | agfo-ssh-menu | 1.5.1 | — | — |
+| agfo-mail-gate | 1.0.0 | — (iç 18127) | arayüz yok |
 
 **Port kuralı:** yeni araç, bu tablodaki ilk boş portu alır (8825, sonra
 8827…). İç (yalnızca 127.0.0.1) portlar 18000–18999 aralığından seçilir.

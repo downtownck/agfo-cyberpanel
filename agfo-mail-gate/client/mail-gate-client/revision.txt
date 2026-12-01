@@ -1,0 +1,10 @@
+Tarih: 2026-12-01
+Yeni Versiyon: 1.0.0
+Değişiklik Tipi: MAJOR (ilk sürüm)
+Değişen Dosyalar:
+- mail-gate-client.php (yeni)
+Notlar:
+- Yönetim menüsü: E-posta Hesapları (Hesaplar, Webmail).
+- Mail Gate servisine (127.0.0.1:18127) istemci anahtarıyla bağlanır; Purelymail anahtarı bu sitede tutulmaz.
+- İşlemler: hesap oluştur, şifre değiştir, kapat (adres aynen yazılarak onaylanır). Korumalı adresler kapatılamaz.
+- Yetki: manage_mail_accounts (etkinleştirmede yöneticilere verilir). Anahtar alanını yalnız manage_options görür.

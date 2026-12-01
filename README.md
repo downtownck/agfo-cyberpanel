@@ -23,6 +23,7 @@ Ortak tasarım kuralları:
 | [agfo-firewall-ai](agfo-firewall-ai/) | 1.1.2 | CrowdSec üzerine AI destekli güvenlik duvarı paneli; öneri üretir, siz onaylarsınız |
 | [agfo-app-store](agfo-app-store/) | 1.2.0 | Uygulama kurma ve kaldırma (63 uygulama, sunucuda sağlık testi), AI destekli hata analizi ve katalog onarımı, Runner araçlarını yönetme, **CyberPanel menü editörü** |
 | [agfo-file-manager](agfo-file-manager/) | 1.0.1 | Root yetkili web dosya yöneticisi (Tiny File Manager uyarlaması): tüm diskte gezinme, kod düzenleyici, sürükle-bırak yükleme, zip, izinler |
+| [agfo-mail-gate](agfo-mail-gate/) | 1.0.0 | Purelymail anahtarını sunucuda saklar; WordPress sitelerine yalnız kendi alan adlarında hesap ekleme/kapatma/şifre izni verir (yalnız 127.0.0.1:18127) |
 | [agfo-domain-manager](agfo-domain-manager/) | 0.6.2 | Netcup üzerinden iki sunucu yönetimi, doğrulanmış Tailscale SSH geçişi, mail şablonu, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
 
 ## Hızlı kurulum
