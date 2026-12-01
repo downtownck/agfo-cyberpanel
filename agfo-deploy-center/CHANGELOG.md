@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0
+- Hata olunca durmaz: başarısız site/öğe atlanır, işlem sonrakilerle sürer; iş "Hatalı bitti" olarak kapanır. Tek istisna: önce denenen sitede (agfo.dev) hata alan öğenin diğer sitelerine gidilmez.
+- Arşiv: hiçbir sitede kurulu olmayanlar otomatik Arşiv'e düşer; satırdan ya da toplu "Arşivle" ve Arşiv görünümünde "Arşivden çıkar". Dosyalar ve geçmiş korunur.
+
 ## 1.2.2
 - Toplu kaldırmada hiçbir sitede kurulu olmayan öğeler atlanır ve pencerede belirtilir; hepsi kurulu değilse pencere açılmaz.
 - "Kurulu değil" filtresi: yalnız arşivde duran öğeler.
