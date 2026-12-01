@@ -10,7 +10,7 @@
 #   AGFO_DNS_PHP=8.4            lsphp surumu (verilmezse 8.2+ en yenisi)
 #   AGFO_DNS_NS1/NS2/HOSTMASTER yeni bolgeler icin varsayilanlar
 set -euo pipefail
-APP_VERSION="1.0.1"
+APP_VERSION="1.1.0"
 SLUG="agfo-dns"
 PA_VER="4.4.3"
 PA_SHA="7ac0bf019dc183ba1790ec9dafa54bce124e251dda1a5e96f24fc965896262a9"
@@ -105,6 +105,7 @@ fi
 
 # --- yonetici kullanicisi ve panel sifresi (yalnizca ilk kurulumda) ---
 NEWCRED=""
+APW=""
 if [ "$(mysql -Ne "select count(*) from ${PA_DB}.users")" = "0" ]; then
   APW="$(python3 -c "import secrets;print(secrets.token_urlsafe(14))")"
   HASH="$("$PHPBIN" -r 'echo password_hash($argv[1], PASSWORD_BCRYPT);' "$APW")"
@@ -163,7 +164,8 @@ PANELPW=""
 if [ ! -f "$CFG/config.json" ]; then
   PANELPW="$(python3 -c "import secrets;print(secrets.token_urlsafe(14))")"
 fi
-python3 - "$CFG/config.json" "$PORT" "$CERT" "$KEY" "$HOSTNAME_PUB" "$PANELPW" "${AGFO_DNS_ALLOW_IPS:-}" <<'PY'
+[ -z "$APW" ] && [ -f /root/agfo-dns-credentials.txt ] && APW="$(grep -oP 'Poweradmin admin: \K\S+' /root/agfo-dns-credentials.txt | tail -1 || true)"
+PA_AUTOPW="$APW" python3 - "$CFG/config.json" "$PORT" "$CERT" "$KEY" "$HOSTNAME_PUB" "$PANELPW" "${AGFO_DNS_ALLOW_IPS:-}" <<'PY'
 import json, os, sys, secrets
 sys.path.insert(0, "/opt/agfo-dns/app")
 path, port, cert, key, host, pw, allow = sys.argv[1:8]
@@ -189,6 +191,9 @@ cfg.setdefault("allow_ips", [])
 b = cfg.setdefault("backend", {})
 b.update({"host": "127.0.0.1", "port": 18097})
 b.setdefault("key", secrets.token_urlsafe(24))
+apw = os.environ.get("PA_AUTOPW") or ""
+if apw:
+    cfg["poweradmin"] = {"user": "admin", "password": apw}
 json.dump(cfg, open(path, "w"), indent=2)
 os.chmod(path, 0o600)
 PY

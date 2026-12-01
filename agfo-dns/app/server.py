@@ -34,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 APP_NAME = "AGFO DNS"
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.1.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -164,6 +164,52 @@ class Guard(object):
     def clear(self, ip):
         with self.lock:
             self.fails.pop(ip, None)
+
+
+# ---------------------------------------------------------------------------
+# Poweradmin'e otomatik giris (menu tiklamasi -> dogrudan icerde)
+# ---------------------------------------------------------------------------
+
+def pa_autologin():
+    """Arka uca kayitli yonetici ile giris yapar, PHPSESSID degerini dondurur."""
+    pa = CFG.get("poweradmin") or {}
+    user, pw = pa.get("user"), pa.get("password")
+    if not user or not pw:
+        return None
+    import re
+    be = CFG["backend"]
+    host, port = be.get("host", "127.0.0.1"), int(be.get("port", 18097))
+    try:
+        c = http.client.HTTPConnection(host, port, timeout=20)
+        c.request("GET", "/login", headers={"Host": "%s:%d" % (host, port)})
+        r = c.getresponse()
+        body = r.read().decode("utf-8", "replace")
+        sid = None
+        for k, v in r.getheaders():
+            if k.lower() == "set-cookie" and v.startswith("PHPSESSID="):
+                sid = v.split(";", 1)[0].split("=", 1)[1]
+        m = re.search(r'name="_token" value="([^"]+)"', body)
+        c.close()
+        if not sid or not m:
+            return None
+        form = urlencode({"_token": m.group(1), "query_string": "", "username": user,
+                          "password": pw, "userlang": "tr_TR", "authenticate": ""})
+        c = http.client.HTTPConnection(host, port, timeout=20)
+        c.request("POST", "/login", body=form, headers={
+            "Host": "%s:%d" % (host, port), "Cookie": "PHPSESSID=" + sid,
+            "Content-Type": "application/x-www-form-urlencoded"})
+        r = c.getresponse()
+        r.read()
+        loc = r.getheader("Location", "") or ""
+        for k, v in r.getheaders():
+            if k.lower() == "set-cookie" and v.startswith("PHPSESSID="):
+                sid = v.split(";", 1)[0].split("=", 1)[1]
+        c.close()
+        if r.status in (301, 302, 303) and not loc.rstrip("/").endswith("/login"):
+            return sid
+    except (OSError, http.client.HTTPException) as exc:
+        log.warning("poweradmin otomatik giris hatasi: %s", exc)
+    return None
 
 
 SESSIONS = Sessions()
@@ -312,6 +358,11 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 return self.redirect("/agfo/login")
             return self.simple(401, "auth_required")
+        if path == "/login" and self.command == "GET" and "logout" not in (parsed.query or ""):
+            cookies = self.pa_cookie()
+            if cookies:
+                self.drain()
+                return self.redirect_cookies("/", cookies)
         if self.command not in ("GET", "HEAD") and not self.same_origin():
             self.drain()
             return self.simple(403, "bad_origin")
@@ -335,8 +386,25 @@ class Handler(BaseHTTPRequestHandler):
         audit("token_login", {"ip": ip})
         rest = {k: v for k, v in query.items() if k != "t"}
         target = "/" + ("?" + urlencode(rest, doseq=True) if rest else "")
-        self.redirect(target, {"Set-Cookie": self.cookie_header(token, SESSIONS.ttl())})
+        self.redirect_cookies(target, [self.cookie_header(token, SESSIONS.ttl())] + self.pa_cookie())
         return True
+
+    def pa_cookie(self):
+        sid = pa_autologin()
+        if not sid:
+            return []
+        audit("pa_autologin", {"ip": self.ip()})
+        return ["PHPSESSID=%s; Path=/; HttpOnly; SameSite=Lax%s" % (sid, "; Secure" if self.secure() else "")]
+
+    def redirect_cookies(self, location, cookies):
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.security_headers()
+        for c in cookies:
+            self.send_header("Set-Cookie", c)
+        self.end_headers()
 
     def login(self):
         if self.command == "GET":

@@ -59,7 +59,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | agfo-file-manager | 1.0.1 | 8826 (+ iç 18096) | açık (TFM) |
 | agfo-ssh-menu | 1.5.1 | — | — |
 | agfo-mail-gate | 1.0.0 | — (iç 18127) | arayüz yok |
-| agfo-dns | 1.0.1 | 8827 (+ iç 18097) | Poweradmin |
+| agfo-dns | 1.1.0 | 8827 (+ iç 18097) | Poweradmin |
 | AGFO Backup (Backrest, depo dışı) | — | 8828 | — |
 | agfo-package-runner | 3.1.1 | CyberPanel içi /package-runner/ | açık |
 | agfo-wp-backup | 1.1.1 | CyberPanel içi /wp-backup/ | açık |
