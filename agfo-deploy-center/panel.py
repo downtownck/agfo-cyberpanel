@@ -55,7 +55,7 @@ nav button.on{background:var(--surface-2);color:var(--fg);font-weight:600}
 main{padding:26px;max-width:1400px;margin:auto}.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
 table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--fg-dim);font-weight:600;font-size:12px}
 .b{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;margin:1px 2px;background:var(--surface-2)}
-.current{color:var(--ok)}.older{color:var(--warn);font-weight:600}.newer{color:var(--accent)}.unknown{color:var(--fg-dim)}
+.current{color:var(--ok)}.older{color:var(--warn);font-weight:600}.newer{color:var(--accent)}.differs{color:var(--err)}.unknown{color:var(--fg-dim)}
 .btn{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}.btn:hover{background:#1e40af}.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .btn.sec{background:var(--surface-2);color:var(--fg)}.btn.sec:hover{background:var(--line)}.btn:disabled{opacity:.5;cursor:default}
 input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}

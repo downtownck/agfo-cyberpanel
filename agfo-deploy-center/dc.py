@@ -379,8 +379,12 @@ def plan(slug, version_key=None, sites=None):
         if pl["hash"] == e["hash"]:
             skipped.append({"site": d, "reason": "aynı sürüm"})
             continue
-        if vcmp(pl["version"], e["version"]) > 0:
+        c = vcmp(pl["version"], e["version"])
+        if c > 0:
             skipped.append({"site": d, "reason": "sitede daha yeni (%s)" % pl["version"]})
+            continue
+        if c == 0 and not (sites and d in sites):
+            skipped.append({"site": d, "reason": "aynı sürüm numarası, farklı içerik"})
             continue
         targets.append({"site": d, "server": s["server"], "from": pl["version"]})
     canary = config()["canary"]
@@ -483,6 +487,8 @@ def overview():
                 st = "current"
             elif le and vcmp(pl["version"], le["version"]) > 0:
                 st = "newer"
+            elif le and vcmp(pl["version"], le["version"]) == 0:
+                st = "differs"
             elif le:
                 st = "older"
             else:
@@ -538,7 +544,7 @@ def cli(argv=None):
         o = overview()
         print("son tarama:", o["scanned_at"])
         for r in o["plugins"]:
-            marks = " ".join("%s=%s%s" % (s["site"], s["version"], {"current": "", "older": "↓", "newer": "↑", "unknown": "?"}[s["state"]]) for s in r["sites"])
+            marks = " ".join("%s=%s%s" % (s["site"], s["version"], {"current": "", "older": "↓", "newer": "↑", "differs": "≠", "unknown": "?"}[s["state"]]) for s in r["sites"])
             print("%-40s %-10s %s%s" % (r["slug"], r["latest_version"] or "-", marks, ("  [bekleyen: %s]" % ",".join(r["pending"])) if r["pending"] else ""))
     elif args.cmd == "show":
         print(json.dumps(index()["plugins"].get(args.slug), indent=2, ensure_ascii=False))
