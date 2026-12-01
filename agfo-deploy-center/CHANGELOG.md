@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2
+- Panel: oturum düşünce giriş kutusu ile panel üst üste görünüyordu (`hidden` CSS ile eziliyordu); düzeltildi.
+- Oturumlar servis yeniden başlatılınca korunur (sessions.json, 0600).
+
 ## 1.1.1
 - Aktif tema ve aktif eklenti bilgisi wp-cli olmayan sunucuda da okunur (WordPress SHORTINIT); kaldırmada pasifleştirme/geri etkinleştirme wp-cli yoksa doğrudan seçenek üzerinden yapılır.
 

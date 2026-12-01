@@ -15,10 +15,26 @@ from urllib.parse import parse_qs, urlsplit
 import dc
 
 PANEL_CFG = os.path.join(dc.STATE, "panel-config.json")
+SESSION_FILE = os.path.join(dc.STATE, "sessions.json")  # 1.1.2: sessions survive service restarts
 SESSIONS = {}
 FAILS = {}
 SESSION_TTL = 8 * 3600
 BUSY = threading.Lock()
+
+
+def load_sessions():
+    now = time.time()
+    SESSIONS.update({k: v for k, v in dc.jload(SESSION_FILE, {}).items() if isinstance(v, (int, float)) and v > now})
+
+
+def save_sessions():
+    now = time.time()
+    for k in [k for k, v in SESSIONS.items() if v <= now]:
+        SESSIONS.pop(k, None)
+    try:
+        dc.jsave(SESSION_FILE, dict(SESSIONS))
+    except OSError:
+        pass
 
 
 def cfg():
@@ -47,7 +63,7 @@ def run_bg(name, fn):
 PAGE = r"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AGFO Deploy Center</title><style>
 :root{color-scheme:light;--bg:#f4f6f9;--surface:#fff;--surface-2:#eef2f7;--line:#dfe5ee;--fg:#1b2533;--fg-dim:#5b6878;--accent:#1d4ed8;--accent-soft:#e8eefc;--ok:#15803d;--ok-soft:#e7f5ec;--warn:#b45309;--warn-soft:#fdf2e3;--err:#b91c1c;--err-soft:#fceaea;--r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06)}
-*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--accent);text-decoration:none}a:hover{color:#1e40af}
 button{font:inherit;cursor:pointer}
 .app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
@@ -187,6 +203,7 @@ class H(BaseHTTPRequestHandler):
     def new_session(self):
         sid = secrets.token_urlsafe(32)
         SESSIONS[sid] = time.time() + SESSION_TTL
+        save_sessions()
         return "agfo_dc=%s; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=%d" % (sid, SESSION_TTL)
 
     def allowed_ip(self):
@@ -345,6 +362,7 @@ class H(BaseHTTPRequestHandler):
 
 
 def serve():
+    load_sessions()
     c = cfg()
     srv = ThreadingHTTPServer((c.get("bind", "0.0.0.0"), int(c.get("port", 8829))), H)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
