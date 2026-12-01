@@ -12,11 +12,11 @@ app = sys.argv[1]
 s = "/usr/local/CyberCP/CyberCP/settings.py"
 t = open(s).read()
 t = re.sub(r'\n# [A-Z_]+_BEGIN\nINSTALLED_APPS = list\(INSTALLED_APPS\) \+ \["%s"\]\n(# [A-Z_]+_END\n)?' % app, "\n", t)
-t = "\n".join(l for l in t.split("\n") if '["%s"]' % app not in l)
+t = "\n".join(l for l in t.split("\n") if '["%s"]' % app not in l and l.strip() not in ("'%s'," % app, '"%s",' % app))
 open(s, "w").write(t)
 u = "/usr/local/CyberCP/CyberCP/urls.py"
 lines = open(u).read().split("\n")
-keep = [l for l in lines if '"%s.urls"' % app not in l]
+keep = [l for l in lines if '"%s.urls"' % app not in l and "'%s.urls'" % app not in l]
 open(u, "w").write("\n".join(keep))
 PY
 rm -rf "${CP:?}/${APP:?}"

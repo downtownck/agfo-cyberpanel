@@ -1,7 +1,7 @@
 #!/bin/bash
 # AGFO WordPress Backup — CyberPanel ici uygulama (agfoWPBackup). Iki sunucuda ayni kod.
 set -euo pipefail
-APP_VERSION="1.1.0"
+APP_VERSION="1.1.1"
 SLUG="agfo-wp-backup"
 APP="agfoWPBackup"
 URL_PREFIX="wp-backup/"
@@ -59,9 +59,9 @@ if [ -f "$HERE/sudoers" ]; then
 fi
 
 # settings / urls kayitlari (yoksa ekle)
-grep -q "\"$APP\"" "$CP/CyberCP/settings.py" || \
+grep -qE "[\"']$APP[\"']" "$CP/CyberCP/settings.py" || \
   printf '\n# %s_BEGIN\nINSTALLED_APPS = list(INSTALLED_APPS) + ["%s"]\n# %s_END\n' "$MARK" "$APP" "$MARK" >> "$CP/CyberCP/settings.py"
-grep -q "\"$APP.urls\"" "$CP/CyberCP/urls.py" || \
+grep -qE "[\"']$APP\.urls[\"']" "$CP/CyberCP/urls.py" || \
   printf '\nfrom django.urls import path as _p_%s, include as _i_%s\nurlpatterns.insert(0, _p_%s("%s", _i_%s("%s.urls")))\n' \
     "$APP" "$APP" "$APP" "$URL_PREFIX" "$APP" "$APP" >> "$CP/CyberCP/urls.py"
 

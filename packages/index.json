@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-01T20:04:27Z",
+ "generated_at": "2026-12-01T20:08:25+00:00",
  "tools": {
   "agfo-domain-manager": {
    "latest": "0.7.6",
@@ -190,7 +190,7 @@
    }
   },
   "agfo-package-runner": {
-   "latest": "3.1.0",
+   "latest": "3.1.1",
    "versions": {
     "3.1.0": {
      "file": "agfo-package-runner/agfo-package-runner-3.1.0.zip",
@@ -198,17 +198,31 @@
      "sha256": "b5a4c8335a53f26675e4ab4959b6852d6ae8607f8c139c01f8431e2d9102866b",
      "size": 31813,
      "date": "2026-12-01"
+    },
+    "3.1.1": {
+     "file": "agfo-package-runner/agfo-package-runner-3.1.1.zip",
+     "version": "3.1.1",
+     "sha256": "5cdd99dc63d68b41e5a7a28b619b6b8e3db855e97e1f4b3c54c0771797d8cec9",
+     "size": 31972,
+     "date": "2026-12-01"
     }
    }
   },
   "agfo-wp-backup": {
-   "latest": "1.1.0",
+   "latest": "1.1.1",
    "versions": {
     "1.1.0": {
      "file": "agfo-wp-backup/agfo-wp-backup-1.1.0.zip",
      "version": "1.1.0",
      "sha256": "18e71baf61d3259f31aa20543f9bffa869904505e22ddf00e0d500ec2eb3ff18",
      "size": 12406,
+     "date": "2026-12-01"
+    },
+    "1.1.1": {
+     "file": "agfo-wp-backup/agfo-wp-backup-1.1.1.zip",
+     "version": "1.1.1",
+     "sha256": "59965fee5bae76d6dc6aa6260aeecca71631a19849c5c438d6d55ef3198173d3",
+     "size": 12563,
      "date": "2026-12-01"
     }
    }
