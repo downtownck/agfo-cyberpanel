@@ -290,13 +290,20 @@
    }
   },
   "agfo-domains": {
-   "latest": "1.0.0",
+   "latest": "1.0.1",
    "versions": {
     "1.0.0": {
      "file": "agfo-domains/agfo-domains-1.0.0.zip",
      "version": "1.0.0",
      "sha256": "eccfcb12ffd977d3346b4c0931f0916ed4b6484efeabdf28ec2aa71627d1694c",
      "size": 15090,
+     "date": "2026-12-01"
+    },
+    "1.0.1": {
+     "file": "agfo-domains/agfo-domains-1.0.1.zip",
+     "version": "1.0.1",
+     "sha256": "1a6c816819138043210b51f09eed0265a3bcfc9fb7c8ab221acf18b29c99d501",
+     "size": 16878,
      "date": "2026-12-01"
     }
    }

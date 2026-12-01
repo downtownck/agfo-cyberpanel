@@ -4,7 +4,7 @@
 #   AGFO_DOM_ALLOW_IPS=1.2.3.4  panele erisebilecek IP'ler (virgulle)
 #   AGFO_DOM_DOMAIN=alan.adi    sertifika/panel alan adi (verilmezse agfocert.net, agfo.app, hostname)
 set -euo pipefail
-APP_VERSION="1.0.0"
+APP_VERSION="1.0.1"
 SLUG="agfo-domains"
 DM_VER="4.27.0"
 DM_SHA="dc2b99807206f836d3e0462f523183997b615025dcbeaf99902512194447cc5c"
@@ -162,6 +162,26 @@ fe=$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$PORT/healthz" |
 say "saglik: domainmod $be, panel $fe"
 [ "$fe" = 200 ] || die "panel yanit vermiyor"
 
+# --- ilk kurulum: DomainMOD sihirbazi + otomatik giris ---
+if ! mysql -Ne "select 1 from ${DB}.users limit 1" >/dev/null 2>&1; then
+  DMPW="$(python3 -c "import secrets;print(secrets.token_urlsafe(14))")"
+  echo "DomainMOD admin: $DMPW" >> /root/agfo-domains-credentials.txt; chmod 600 /root/agfo-domains-credentials.txt
+  python3 "$DIR/app/dmwiz.py" "$DMPW" | grep -E "STEP|DONE|msg" || true
+  mysql -Ne "select 1 from ${DB}.users limit 1" >/dev/null 2>&1 || die "DomainMOD sihirbazi tamamlanamadi; paneli acip elle tamamlayin"
+fi
+DMPW="$(grep -oP 'DomainMOD admin: \K\S+' /root/agfo-domains-credentials.txt 2>/dev/null | tail -1 || true)"
+if [ -n "$DMPW" ]; then
+  python3 - "$CFG/config.json" "$DMPW" <<'PY'
+import json, sys
+p, pw = sys.argv[1:3]
+c = json.load(open(p))
+c["autologin"] = {"path": "/", "cookie": "domainmod-gc-cookie", "user_field": "new_username",
+                  "pass_field": "new_password", "user": "admin", "password": pw}
+json.dump(c, open(p, "w"), indent=2)
+PY
+  systemctl restart agfo-domains
+fi
+
 VIA=""
 if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
   firewall-cmd -q --permanent --add-port="$PORT/tcp" && firewall-cmd -q --reload && VIA=firewalld
@@ -183,7 +203,7 @@ PY
 echo "============================================================"
 echo " AGFO Domains $APP_VERSION (DomainMOD $DM_VER)"
 echo " Panel      : $(python3 -c "import json;print(json.load(open('$CFG/config.json'))['public_url'])")"
-echo " Ilk acilista DomainMOD kurulum sihirbazi gelir (dil, saat dilimi, yonetici)."
+echo " Sifreler   : /root/agfo-domains-credentials.txt (menuden giriste sorulmaz)"
 [ -z "$VIA" ] && echo " UYARI: port $PORT sunucu icinde acilmadi; Hetzner ise Hetzner Console -> Firewall -> TCP $PORT ekleyin."
 echo " Kaldirma   : bash /opt/agfo-domains/uninstall.sh"
 echo "============================================================"

@@ -34,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 APP_NAME = "AGFO Domains"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -182,12 +182,13 @@ def pa_autologin():
     try:
         c = http.client.HTTPConnection(host, port, timeout=20)
         lpath = pa.get("path", "/")
+        cname = pa.get("cookie", "PHPSESSID")
         c.request("GET", lpath, headers={"Host": "%s:%d" % (host, port)})
         r = c.getresponse()
         body = r.read().decode("utf-8", "replace")
         sid = None
         for k, v in r.getheaders():
-            if k.lower() == "set-cookie" and v.startswith("PHPSESSID="):
+            if k.lower() == "set-cookie" and v.startswith(cname + "="):
                 sid = v.split(";", 1)[0].split("=", 1)[1]
         c.close()
         if not sid:
@@ -199,13 +200,13 @@ def pa_autologin():
         form = urlencode(fields)
         c = http.client.HTTPConnection(host, port, timeout=20)
         c.request("POST", lpath, body=form, headers={
-            "Host": "%s:%d" % (host, port), "Cookie": "PHPSESSID=" + sid,
+            "Host": "%s:%d" % (host, port), "Cookie": cname + "=" + sid,
             "Content-Type": "application/x-www-form-urlencoded"})
         r = c.getresponse()
         r.read()
         loc = r.getheader("Location", "") or ""
         for k, v in r.getheaders():
-            if k.lower() == "set-cookie" and v.startswith("PHPSESSID="):
+            if k.lower() == "set-cookie" and v.startswith(cname + "="):
                 sid = v.split(";", 1)[0].split("=", 1)[1]
         c.close()
         if r.status in (301, 302, 303) and loc.rstrip("/") not in ("", lpath.rstrip("/")) and "invalid" not in loc:
@@ -397,7 +398,8 @@ class Handler(BaseHTTPRequestHandler):
         if not sid:
             return []
         audit("pa_autologin", {"ip": self.ip()})
-        return ["PHPSESSID=%s; Path=/; HttpOnly; SameSite=Lax%s" % (sid, "; Secure" if self.secure() else "")]
+        cname = (CFG.get("autologin") or {}).get("cookie", "PHPSESSID")
+        return ["%s=%s; Path=/; HttpOnly; SameSite=Lax%s" % (cname, sid, "; Secure" if self.secure() else "")]
 
     def redirect_cookies(self, location, cookies):
         self.send_response(302)
