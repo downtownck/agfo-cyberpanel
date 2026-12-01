@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -32,6 +32,7 @@ JOBS = os.path.join(STATE, "jobs")
 AUDIT = os.path.join(STATE, "audit.log")
 AGENT_REMOTE = "/opt/agfo-deploy-center-agent/agent.py"
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
+KINDS = {"plugin": "plugins", "theme": "themes"}  # 1.1.0: index bucket / folder per kind
 PHP_LINT = ["/usr/local/lsws/lsphp83/bin/php", "/usr/local/lsws/lsphp84/bin/php", "/usr/bin/php"]
 LOCK = threading.RLock()
 
@@ -150,7 +151,22 @@ def ensure_repo():
 
 
 def index():
-    return jload(INDEX, {"plugins": {}})
+    idx = jload(INDEX, {"plugins": {}})
+    idx.setdefault("plugins", {})
+    idx.setdefault("themes", {})
+    return idx
+
+
+def bucket(kind):
+    if kind not in KINDS:
+        raise ValueError("tür geçersiz: %s" % kind)
+    return KINDS[kind]
+
+
+def item_main(kind, path):
+    sys.path.insert(0, APP)
+    import agent as _a
+    return _a.item_main(kind, path)
 
 
 def tree_hash_dir(path):
@@ -159,12 +175,12 @@ def tree_hash_dir(path):
     return _a.tree_hash(path)
 
 
-def archive_dir(slug, srcdir, version, name, source, status):
+def archive_dir(slug, srcdir, version, name, source, status, kind="plugin"):
     """srcdir contains the plugin files (the <slug> folder itself). Returns version entry."""
     digest, files = tree_hash_dir(srcdir)
     with LOCK:
         idx = index()
-        p = idx["plugins"].setdefault(slug, {"name": name, "versions": {}})
+        p = idx[bucket(kind)].setdefault(slug, {"name": name, "versions": {}})
         p["name"] = name or p.get("name") or slug
         for key, e in p["versions"].items():
             if e["hash"] == digest:
@@ -175,18 +191,19 @@ def archive_dir(slug, srcdir, version, name, source, status):
             status = "conflict"
             p["versions"][version]["status"] = "conflict" if p["versions"][version]["status"] != "approved" else p["versions"][version]["status"]
         ensure_repo()
-        dest = os.path.join(REPO, "plugins", slug)
+        dest = os.path.join(REPO, bucket(kind), slug)
         if os.path.isdir(dest):
             shutil.rmtree(dest)
         shutil.copytree(srcdir, dest, symlinks=False)
-        git("add", "-A", "plugins/%s" % slug)
-        msg = "%s %s (%s)" % (slug, version or "?", source)
-        if git("status", "--porcelain", "plugins/%s" % slug):
+        rel = "%s/%s" % (bucket(kind), slug)
+        git("add", "-A", rel)
+        msg = "%s%s %s (%s)" % ("tema " if kind == "theme" else "", slug, version or "?", source)
+        if git("status", "--porcelain", rel):
             git("commit", "-q", "-m", msg)
         commit = git("rev-parse", "HEAD")
-        tag = "%s/%s-%s" % (slug, re.sub(r"[^0-9A-Za-z._-]", "_", version or "x"), digest[:8])
+        tag = "%s%s/%s-%s" % ("theme/" if kind == "theme" else "", slug, re.sub(r"[^0-9A-Za-z._-]", "_", version or "x"), digest[:8])
         git("tag", "-f", tag, check=False)
-        zdir = os.path.join(ZIPS, slug)
+        zdir = os.path.join(ZIPS, slug) if kind == "plugin" else os.path.join(ZIPS, "themes", slug)
         os.makedirs(zdir, mode=0o700, exist_ok=True)
         zpath = os.path.join(zdir, "%s-%s.zip" % (slug, re.sub(r"[^0-9A-Za-z.+_-]", "_", key)))
         with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED) as zf:
@@ -203,12 +220,12 @@ def archive_dir(slug, srcdir, version, name, source, status):
                  "status": status, "commit": commit, "tag": tag, "archived_at": now()}
         p["versions"][key] = entry
         jsave(INDEX, idx)
-    audit("archive", slug=slug, version=key, source=source, status=status)
+    audit("archive", kind=kind, slug=slug, version=key, source=source, status=status)
     return key, entry, True
 
 
-def latest_approved(slug):
-    p = index()["plugins"].get(slug)
+def latest_approved(slug, kind="plugin"):
+    p = index()[bucket(kind)].get(slug)
     if not p:
         return None, None
     best = None
@@ -265,21 +282,25 @@ def scan(import_new=True, log=print):
 
 
 def import_from_inventory(inv, initial=False, log=print):
+    idx = index()
     known = {}
-    for slug, p in index()["plugins"].items():
-        for key, e in p["versions"].items():
-            known[(slug, e["hash"])] = key
+    for kind in KINDS:
+        for slug, p in idx[bucket(kind)].items():
+            for key, e in p["versions"].items():
+                known[(kind, slug, e["hash"])] = key
     todo = {}
     for d, s in sorted(inv["sites"].items()):
-        for slug, pl in s["plugins"].items():
-            if (slug, pl["hash"]) in known or (slug, pl["hash"]) in todo:
-                continue
-            todo[(slug, pl["hash"])] = (d, s["server"], pl)
-    for (slug, h), (d, server, pl) in sorted(todo.items()):
+        for kind in KINDS:
+            for slug, pl in s.get(bucket(kind), {}).items():
+                k = (kind, slug, pl["hash"])
+                if k in known or k in todo:
+                    continue
+                todo[k] = (d, s["server"], pl)
+    for (kind, slug, h), (d, server, pl) in sorted(todo.items()):
         try:
-            r = agent(server, {"action": "pack", "site": d, "slug": slug}, timeout=900)
+            r = agent(server, {"action": "pack", "site": d, "slug": slug, "kind": kind}, timeout=900)
             if not r.get("ok"):
-                log("ALINAMADI %s @ %s: %s" % (slug, d, r.get("error")))
+                log("ALINAMADI %s %s @ %s: %s" % (kind, slug, d, r.get("error")))
                 continue
             tmp = tempfile.mkdtemp(prefix="dc-imp-")
             try:
@@ -289,14 +310,14 @@ def import_from_inventory(inv, initial=False, log=print):
                         if m.name.startswith("/") or ".." in m.name.split("/") or not (m.isfile() or m.isdir()):
                             raise ValueError("unsafe member")
                     tf.extractall(tmp)
-                status = "approved" if initial else "unreviewed"
-                key, e, new = archive_dir(slug, os.path.join(tmp, slug), pl["version"], pl["name"], d, status)
+                status = "approved" if (initial or not idx[bucket(kind)]) else "unreviewed"
+                key, e, new = archive_dir(slug, os.path.join(tmp, slug), pl["version"], pl["name"], d, status, kind)
                 if new:
-                    log("arşivlendi %s %s (%s, %s)" % (slug, key, d, e["status"]))
+                    log("arşivlendi %s %s %s (%s, %s)" % (kind, slug, key, d, e["status"]))
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
         except Exception as exc:
-            log("HATA %s @ %s: %s" % (slug, d, str(exc)[:200]))
+            log("HATA %s %s @ %s: %s" % (kind, slug, d, str(exc)[:200]))
 
 
 # ------------------------------------------------------------------- upload
@@ -333,45 +354,48 @@ def upload(zbytes, filename="upload.zip", source="yükleme"):
                     raise ValueError("güvensiz yol: %s" % n)
                 zf.extract(n, tmp)
         src = os.path.join(tmp, slug)
-        sys.path.insert(0, APP)
-        import agent as _a
-        main, h = _a.plugin_main(src)
+        kind = "plugin"
+        main, h = item_main("plugin", src)
+        if not main:
+            kind = "theme"
+            main, h = item_main("theme", src)
         if not main or not h.get("version"):
-            raise ValueError("eklenti başlığı (Plugin Name / Version) bulunamadı")
+            raise ValueError("eklenti (Plugin Name / Version) ya da tema (style.css: Theme Name / Version) başlığı bulunamadı")
         errs = lint_dir(src)
         if errs:
             raise ValueError("PHP sözdizimi hatası: %s — %s" % errs[0])
-        key, e, new = archive_dir(slug, src, h["version"], h.get("name", slug), source, "approved")
+        key, e, new = archive_dir(slug, src, h["version"], h.get("name", slug), source, "approved", kind)
         if not new and e["status"] != "approved":
             with LOCK:
                 idx = index()
-                idx["plugins"][slug]["versions"][key]["status"] = "approved"
+                idx[bucket(kind)][slug]["versions"][key]["status"] = "approved"
                 jsave(INDEX, idx)
             e["status"] = "approved"
-        return {"slug": slug, "version": key, "name": h.get("name", slug), "new": new, "entry": e}
+        return {"kind": kind, "slug": slug, "version": key, "name": h.get("name", slug), "new": new, "entry": e}
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
 # ------------------------------------------------------------------- deploy
-def plan(slug, version_key=None, sites=None):
+def plan(slug, version_key=None, sites=None, kind="plugin"):
     idx = index()
-    if slug not in idx["plugins"]:
+    b = bucket(kind)
+    if slug not in idx[b]:
         raise ValueError("arşivde yok: %s" % slug)
     if version_key:
-        e = idx["plugins"][slug]["versions"].get(version_key)
+        e = idx[b][slug]["versions"].get(version_key)
         if not e:
             raise ValueError("sürüm yok: %s" % version_key)
         if e["status"] == "conflict":
             raise ValueError("çakışmalı sürüm; önce onaylayın")
     else:
-        version_key, e = latest_approved(slug)
+        version_key, e = latest_approved(slug, kind)
         if not e:
             raise ValueError("onaylı sürüm yok")
     inv = jload(INVENTORY, {"sites": {}})
     targets, skipped = [], []
     for d, s in sorted(inv["sites"].items()):
-        pl = s["plugins"].get(slug)
+        pl = s.get(b, {}).get(slug)
         if sites and d not in sites:
             continue
         if not pl:
@@ -386,10 +410,11 @@ def plan(slug, version_key=None, sites=None):
         if c == 0 and not (sites and d in sites):
             skipped.append({"site": d, "reason": "aynı sürüm numarası, farklı içerik"})
             continue
-        targets.append({"site": d, "server": s["server"], "from": pl["version"]})
+        targets.append({"site": d, "server": s["server"], "from": pl["version"],
+                        "active": kind == "theme" and s.get("active_theme") in (slug,) })
     canary = config()["canary"]
     targets.sort(key=lambda t: (t["site"] != canary, t["site"]))
-    return {"slug": slug, "version": version_key, "entry": e, "targets": targets, "skipped": skipped}
+    return {"kind": kind, "slug": slug, "version": version_key, "entry": e, "targets": targets, "skipped": skipped}
 
 
 def new_job(kind, **meta):
@@ -405,10 +430,10 @@ def job_log(job, msg):
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
 
 
-def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None):
-    p = plan(slug, version_key, sites)
+def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None, kind="plugin"):
+    p = plan(slug, version_key, sites, kind)
     e = p["entry"]
-    job = job or new_job("deploy", slug=slug, version=p["version"], actor=actor)
+    job = job or new_job("deploy", slug=slug, version=p["version"], actor=actor, item_kind=kind)
     say = (lambda m: (job_log(job, m), log(m)))
     if not p["targets"]:
         say("hedef yok (%d site atlandı)" % len(p["skipped"]))
@@ -424,7 +449,7 @@ def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None)
         say("%s: %s -> %s başlıyor" % (t["site"], t["from"], e["version"]))
         try:
             r = agent(t["server"], {"action": "deploy", "site": t["site"], "slug": slug, "version": e["version"],
-                                    "expect_hash": e["hash"]}, data=data)
+                                    "expect_hash": e["hash"], "kind": kind}, data=data)
         except Exception as exc:
             r = {"ok": False, "error": str(exc)[:300]}
         for line in r.get("log", []):
@@ -436,51 +461,105 @@ def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None)
                 inv = jload(INVENTORY, {"sites": {}})
                 site = inv["sites"].get(t["site"])
                 if site is not None:
-                    site["plugins"][slug] = dict(site["plugins"].get(slug, {}), version=e["version"], hash=e["hash"])
+                    site.setdefault(bucket(kind), {})[slug] = dict(site.get(bucket(kind), {}).get(slug, {}), version=e["version"], hash=e["hash"])
                     jsave(INVENTORY, inv)
             say("%s: TAMAM" % t["site"])
         else:
             say("%s: BAŞARISIZ — %s. Dağıtım durduruldu." % (t["site"], r.get("error") or "; ".join((r.get("health") or {}).get("problems", []))))
             job["state"] = "failed"
             jsave(os.path.join(JOBS, job["id"] + ".json"), job)
-            audit("deploy_failed", slug=slug, version=p["version"], site=t["site"], actor=actor)
+            audit("deploy_failed", kind=kind, slug=slug, version=p["version"], site=t["site"], actor=actor)
             return job
     job["state"] = "done"
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
-    audit("deploy", slug=slug, version=p["version"], sites=[t["site"] for t in p["targets"]], actor=actor)
+    audit("deploy", kind=kind, slug=slug, version=p["version"], sites=[t["site"] for t in p["targets"]], actor=actor)
     return job
 
 
-def rollback(slug, site, backup=None, actor="cli"):
+def rollback(slug, site, backup=None, actor="cli", kind="plugin", activate=False):
     inv = jload(INVENTORY, {"sites": {}})
     s = inv["sites"].get(site)
     if not s:
         raise ValueError("site bilinmiyor")
-    r = agent(s["server"], {"action": "rollback", "site": site, "slug": slug, "backup": backup})
-    audit("rollback", slug=slug, site=site, ok=r.get("ok"), actor=actor)
+    r = agent(s["server"], {"action": "rollback", "site": site, "slug": slug, "backup": backup, "kind": kind, "activate": bool(activate)})
+    audit("rollback", kind=kind, slug=slug, site=site, ok=r.get("ok"), actor=actor)
     return r
 
 
-def set_status(slug, key, status):
+def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None):
+    """Remove an installed plugin/theme from the given sites, one by one; stops at the first failure."""
+    inv = jload(INVENTORY, {"sites": {}})
+    b = bucket(kind)
+    targets = [d for d in sites if slug in inv["sites"].get(d, {}).get(b, {})]
+    job = job or new_job("remove", slug=slug, actor=actor, item_kind=kind)
+    say = (lambda m: (job_log(job, m), log(m)))
+    if not targets:
+        say("kaldırılacak site yok")
+    pushed = set()
+    for d in targets:
+        server = inv["sites"][d]["server"]
+        if server not in pushed:
+            push_agent(server)
+            pushed.add(server)
+        say("%s: %s kaldırılıyor" % (d, slug))
+        try:
+            r = agent(server, {"action": "remove", "site": d, "slug": slug, "kind": kind})
+        except Exception as exc:
+            r = {"ok": False, "error": str(exc)[:300]}
+        for line in r.get("log", []):
+            say("  " + line)
+        job["results"].append({"site": d, "ok": bool(r.get("ok")), "error": r.get("error", "")})
+        if not r.get("ok"):
+            say("%s: BAŞARISIZ — %s. Durduruldu." % (d, r.get("error") or "; ".join((r.get("health") or {}).get("problems", []))))
+            job["state"] = "failed"
+            jsave(os.path.join(JOBS, job["id"] + ".json"), job)
+            audit("remove_failed", kind=kind, slug=slug, site=d, actor=actor)
+            return job
+        with LOCK:
+            inv2 = jload(INVENTORY, {"sites": {}})
+            inv2["sites"].get(d, {}).get(b, {}).pop(slug, None)
+            if slug in inv2["sites"].get(d, {}).get("active_plugins", []):
+                inv2["sites"][d]["active_plugins"].remove(slug)
+            jsave(INVENTORY, inv2)
+        say("%s: kaldırıldı (yedekten geri alınabilir)" % d)
+    job["state"] = "done"
+    job["finished"] = now()
+    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
+    audit("remove", kind=kind, slug=slug, sites=targets, actor=actor)
+    return job
+
+
+def set_status(slug, key, status, kind="plugin"):
     if status not in ("approved", "unreviewed", "rejected"):
         raise ValueError("durum geçersiz")
     with LOCK:
         idx = index()
-        idx["plugins"][slug]["versions"][key]["status"] = status
+        idx[bucket(kind)][slug]["versions"][key]["status"] = status
         jsave(INDEX, idx)
-    audit("status", slug=slug, version=key, status=status)
+    audit("status", kind=kind, slug=slug, version=key, status=status)
 
 
-def overview():
+OWN_PREFIXES = ("agfo", "cmx", "agfocert")
+OWN_AUTHORS = ("agfo", "cemal", "cmx")
+
+
+def is_own(slug, author=""):
+    a = (author or "").lower()
+    return slug.startswith(OWN_PREFIXES) or any(x in a for x in OWN_AUTHORS)
+
+
+def overview_rows(kind):
     idx = index()
-    inv = jload(INVENTORY, {"sites": {}, "scanned_at": None, "errors": {}})
+    inv = jload(INVENTORY, {"sites": {}})
+    b = bucket(kind)
     rows = []
-    for slug, p in sorted(idx["plugins"].items()):
-        lk, le = latest_approved(slug)
+    for slug, p in sorted(idx[b].items()):
+        lk, le = latest_approved(slug, kind)
         sites = []
+        author = ""
         for d, s in sorted(inv["sites"].items()):
-            pl = s["plugins"].get(slug)
+            pl = s.get(b, {}).get(slug)
             if not pl:
                 continue
             if le and pl["hash"] == le["hash"]:
@@ -493,13 +572,24 @@ def overview():
                 st = "older"
             else:
                 st = "unknown"
-            sites.append({"site": d, "version": pl["version"], "state": st})
+            row = {"site": d, "version": pl["version"], "state": st}
+            if kind == "theme" and s.get("active_theme") == slug:
+                row["active"] = True
+            elif kind == "plugin" and slug in s.get("active_plugins", []):
+                row["active"] = True
+            author = author or pl.get("author", "")
+            sites.append(row)
         pending = [k for k, e in p["versions"].items() if e["status"] in ("unreviewed", "conflict")]
-        rows.append({"slug": slug, "name": p.get("name", slug), "latest": lk, "latest_version": le["version"] if le else None,
+        rows.append({"kind": kind, "slug": slug, "name": p.get("name", slug), "author": author, "own": is_own(slug, author), "latest": lk, "latest_version": le["version"] if le else None,
                      "versions": sorted(p["versions"], key=lambda k: vkey(p["versions"][k]["version"]), reverse=True),
                      "pending": pending, "sites": sites})
-    return {"scanned_at": inv.get("scanned_at"), "errors": inv.get("errors", {}), "plugins": rows,
-            "sites": sorted(inv["sites"]), "canary": config()["canary"]}
+    return rows
+
+
+def overview():
+    inv = jload(INVENTORY, {"sites": {}, "scanned_at": None, "errors": {}})
+    return {"scanned_at": inv.get("scanned_at"), "errors": inv.get("errors", {}), "plugins": overview_rows("plugin"),
+            "themes": overview_rows("theme"), "sites": sorted(inv["sites"]), "canary": config()["canary"]}
 
 
 # ---------------------------------------------------------------------- CLI
@@ -507,34 +597,33 @@ def cli(argv=None):
     ap = argparse.ArgumentParser(prog="agfo-deploy", description="AGFO Deploy Center")
     sub = ap.add_subparsers(dest="cmd")
     sub.add_parser("scan", help="iki sunucuyu tara, yeni sürümleri arşive al")
-    sub.add_parser("list", help="eklentiler ve sitelerdeki sürümler")
-    a = sub.add_parser("show")
-    a.add_argument("slug")
-    a = sub.add_parser("upload", help="ZIP'i doğrula ve arşive al (onaylı)")
+    a = sub.add_parser("list", help="eklentiler/temalar ve sitelerdeki sürümler")
+    a.add_argument("--theme", action="store_true", help="temaları listele")
+    for name in ("show", "plan", "deploy", "rollback", "approve", "reject", "remove"):
+        a = sub.add_parser(name)
+        a.add_argument("slug")
+        a.add_argument("--theme", action="store_true", help="eklenti yerine tema")
+        if name == "remove":
+            a.add_argument("--sites", required=True)
+            a.add_argument("--yes", action="store_true")
+        if name in ("plan", "deploy"):
+            a.add_argument("--version")
+            a.add_argument("--sites")
+        if name == "deploy":
+            a.add_argument("--yes", action="store_true")
+        if name == "rollback":
+            a.add_argument("site")
+            a.add_argument("--backup")
+        if name in ("approve", "reject"):
+            a.add_argument("version")
+    a = sub.add_parser("upload", help="eklenti ya da tema ZIP'ini doğrula ve arşive al (onaylı)")
     a.add_argument("zip")
-    a = sub.add_parser("plan")
-    a.add_argument("slug")
-    a.add_argument("--version")
-    a.add_argument("--sites")
-    a = sub.add_parser("deploy")
-    a.add_argument("slug")
-    a.add_argument("--version")
-    a.add_argument("--sites")
-    a.add_argument("--yes", action="store_true")
-    a = sub.add_parser("rollback")
-    a.add_argument("slug")
-    a.add_argument("site")
-    a.add_argument("--backup")
-    a = sub.add_parser("approve")
-    a.add_argument("slug")
-    a.add_argument("version")
-    a = sub.add_parser("reject")
-    a.add_argument("slug")
-    a.add_argument("version")
     sub.add_parser("jobs")
     sub.add_parser("serve")
     sub.add_parser("version")
     args = ap.parse_args(argv)
+    kind = "theme" if getattr(args, "theme", False) else "plugin"
+    sites = args.sites.split(",") if getattr(args, "sites", None) else None
     if args.cmd == "version":
         print(APP_VERSION)
     elif args.cmd == "scan":
@@ -543,36 +632,44 @@ def cli(argv=None):
     elif args.cmd == "list":
         o = overview()
         print("son tarama:", o["scanned_at"])
-        for r in o["plugins"]:
-            marks = " ".join("%s=%s%s" % (s["site"], s["version"], {"current": "", "older": "↓", "newer": "↑", "differs": "≠", "unknown": "?"}[s["state"]]) for s in r["sites"])
+        for r in o["themes" if kind == "theme" else "plugins"]:
+            marks = " ".join("%s=%s%s%s" % (s["site"], s["version"], {"current": "", "older": "↓", "newer": "↑", "differs": "≠", "unknown": "?"}[s["state"]], "*" if s.get("active") else "") for s in r["sites"])
             print("%-40s %-10s %s%s" % (r["slug"], r["latest_version"] or "-", marks, ("  [bekleyen: %s]" % ",".join(r["pending"])) if r["pending"] else ""))
     elif args.cmd == "show":
-        print(json.dumps(index()["plugins"].get(args.slug), indent=2, ensure_ascii=False))
+        print(json.dumps(index()[bucket(kind)].get(args.slug), indent=2, ensure_ascii=False))
     elif args.cmd == "upload":
-        print(json.dumps(upload(open(args.zip, "rb").read(), os.path.basename(args.zip), "cli"), indent=2, ensure_ascii=False))
+        r = upload(open(args.zip, "rb").read(), os.path.basename(args.zip), "cli")
+        r.pop("entry", None)
+        print(json.dumps(r, indent=2, ensure_ascii=False))
     elif args.cmd == "plan":
-        p = plan(args.slug, args.version, args.sites.split(",") if args.sites else None)
-        print("%s %s" % (p["slug"], p["version"]))
+        p = plan(args.slug, args.version, sites, kind)
+        print("%s %s %s" % (kind, p["slug"], p["version"]))
         for t in p["targets"]:
-            print("  -> %s (%s, şu an %s)" % (t["site"], t["server"], t["from"]))
+            print("  -> %s (%s, şu an %s)%s" % (t["site"], t["server"], t["from"], " [aktif tema]" if t.get("active") else ""))
         for s in p["skipped"]:
             print("  atla %s: %s" % (s["site"], s["reason"]))
     elif args.cmd == "deploy":
-        p = plan(args.slug, args.version, args.sites.split(",") if args.sites else None)
+        p = plan(args.slug, args.version, sites, kind)
         if not args.yes:
             print("hedefler: %s\nonay için --yes ekleyin" % ", ".join(t["site"] for t in p["targets"]))
             return 2
-        job = deploy(args.slug, args.version, args.sites.split(",") if args.sites else None, actor="cli")
+        job = deploy(args.slug, args.version, sites, actor="cli", kind=kind)
         return 0 if job["state"] == "done" else 1
     elif args.cmd == "rollback":
-        print(json.dumps(rollback(args.slug, args.site, args.backup), indent=2, ensure_ascii=False))
+        print(json.dumps(rollback(args.slug, args.site, args.backup, kind=kind), indent=2, ensure_ascii=False))
+    elif args.cmd == "remove":
+        if not args.yes:
+            print("kaldırılacak siteler: %s\nonay için --yes ekleyin" % ", ".join(sites))
+            return 2
+        job = remove(args.slug, sites, kind, actor="cli")
+        return 0 if job["state"] == "done" else 1
     elif args.cmd in ("approve", "reject"):
-        set_status(args.slug, args.version, "approved" if args.cmd == "approve" else "rejected")
+        set_status(args.slug, args.version, "approved" if args.cmd == "approve" else "rejected", kind)
         print("ok")
     elif args.cmd == "jobs":
         for f in sorted(os.listdir(JOBS) if os.path.isdir(JOBS) else [], reverse=True)[:20]:
             j = jload(os.path.join(JOBS, f), {})
-            print(j.get("id"), j.get("kind"), j.get("slug"), j.get("version"), j.get("state"))
+            print(j.get("id"), j.get("kind"), j.get("item_kind", "plugin"), j.get("slug"), j.get("version"), j.get("state"))
     elif args.cmd == "serve":
         sys.path.insert(0, APP)
         import panel

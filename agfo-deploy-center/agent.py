@@ -5,7 +5,8 @@ Reads one JSON request on argv[1] (base64) and, for some actions, a tar.gz on st
 Prints one JSON line. Python 3.8+ standard library only.
 
 Actions:
-  scan                         sites + plugins (version, content hash)
+  scan                         sites + plugins + themes (version, content hash)
+  (pack/deploy/rollback/backups take kind: plugin|theme, default plugin)
   pack    {site, slug}         plugin dir as tar.gz on stdout (base64 framed)
   deploy  {site, slug, version, expect_hash?}  stdin = tar.gz with top folder <slug>
   rollback {site, slug, backup?}
@@ -30,14 +31,16 @@ import time
 import urllib.error
 import urllib.request
 
-AGENT_VERSION = "1.0.0"
+AGENT_VERSION = "1.1.0"
 STATE = "/var/lib/agfo/deploy-center-agent"
 BACKUPS = os.path.join(STATE, "backups")
 SG_SOCK = "/run/agfo-safeguard-console.sock"
 SG_TOKEN = "/etc/agfo-safeguard-console/client.token"
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
 DOMAIN_RE = re.compile(r"^[a-z0-9.-]{3,253}$")
-HEADER_KEYS = {"Plugin Name": "name", "Version": "version", "Text Domain": "text_domain"}
+HEADER_KEYS = {"Plugin Name": "name", "Version": "version", "Text Domain": "text_domain", "Author": "author"}
+THEME_KEYS = {"Theme Name": "name", "Version": "version", "Template": "template", "Text Domain": "text_domain", "Author": "author"}
+KINDS = {"plugin": "plugins", "theme": "themes"}  # 1.1.0: themes are deployed like plugins
 KEEP_BACKUPS = 5
 FATAL_MARKERS = ("There has been a critical error", "Sitenizde ciddi bir sorun", "Fatal error</b>")
 
@@ -111,14 +114,14 @@ def site_of(domain):
     return domain, s
 
 
-def read_header(path):
+def read_header(path, keys=None):
     try:
         with open(path, "r", encoding="utf-8", errors="replace") as fh:
             text = fh.read(8192)
     except OSError:
         return {}
     res = {}
-    for key, name in HEADER_KEYS.items():
+    for key, name in (keys or HEADER_KEYS).items():
         m = re.search(r"^[ \t/*#@]*" + re.escape(key) + r":[ \t]*(.+)$", text, re.M | re.I)
         if m:
             res[name] = m.group(1).strip().rstrip("*/").strip()[:200]
@@ -139,6 +142,26 @@ def plugin_main(pdir):
             if h.get("name"):
                 return n, h
     return best, {}
+
+
+def theme_main(tdir):
+    p = os.path.join(tdir, "style.css")
+    if os.path.isfile(p):
+        h = read_header(p, THEME_KEYS)
+        if h.get("name"):
+            return "style.css", h
+    return None, {}
+
+
+def item_main(kind, d):
+    return theme_main(d) if kind == "theme" else plugin_main(d)
+
+
+def req_kind(req):
+    kind = str(req.get("kind") or "plugin")
+    if kind not in KINDS:
+        raise ValueError("invalid kind")
+    return kind
 
 
 def tree_hash(path):
@@ -164,26 +187,64 @@ def tree_hash(path):
     return h.hexdigest(), files
 
 
+def scan_dir(root, kind):
+    base = os.path.join(root, "wp-content", KINDS[kind])
+    out = {}
+    try:
+        entries = sorted(os.listdir(base))
+    except OSError:
+        entries = []
+    for slug in entries:
+        p = os.path.join(base, slug)
+        if not os.path.isdir(p) or os.path.islink(p) or not SLUG_RE.match(slug):
+            continue
+        main, h = item_main(kind, p)
+        if not main:
+            continue
+        digest, files = tree_hash(p)
+        out[slug] = {"name": h.get("name", slug), "version": h.get("version", ""), "main": main,
+                     "hash": digest, "files": files, "author": h.get("author", "")[:80]}
+        if kind == "theme" and h.get("template"):
+            out[slug]["template"] = h["template"]
+    return out
+
+
+def active_theme(domain, s):
+    """Stylesheet slug of the active theme (best effort, via wp-cli)."""
+    try:
+        php = next(c for c in ("/usr/local/lsws/lsphp83/bin/php", "/usr/local/lsws/lsphp82/bin/php", "/usr/local/lsws/lsphp84/bin/php") if os.path.isfile(c))
+        r = subprocess.run(["sudo", "-u", s["user"], php, "/usr/bin/wp", "option", "get", "stylesheet", "--skip-plugins", "--skip-themes", "--path=" + s["root"]],
+                           capture_output=True, timeout=30)
+        v = r.stdout.decode("utf-8", "replace").strip()
+        return v if SLUG_RE.match(v or "") else ""
+    except Exception:
+        return ""
+
+
+def wp_cli(s, *args, timeout=60):
+    php = next((c for c in ("/usr/local/lsws/lsphp83/bin/php", "/usr/local/lsws/lsphp82/bin/php", "/usr/local/lsws/lsphp84/bin/php") if os.path.isfile(c)), None)
+    if not php or not os.path.isfile("/usr/bin/wp"):
+        return None
+    try:
+        return subprocess.run(["sudo", "-u", s["user"], php, "/usr/bin/wp"] + list(args) + ["--path=" + s["root"]], capture_output=True, timeout=timeout)
+    except Exception:
+        return None
+
+
+def active_plugins(domain, s):
+    r = wp_cli(s, "plugin", "list", "--status=active,active-network", "--field=name", "--skip-plugins", "--skip-themes")
+    if not r or r.returncode != 0:
+        return []
+    return [x.strip() for x in r.stdout.decode("utf-8", "replace").splitlines() if SLUG_RE.match(x.strip())]
+
+
 def act_scan(req):
     res = {}
     for d, s in discover_sites().items():
-        pdir = os.path.join(s["root"], "wp-content", "plugins")
-        plugins = {}
-        try:
-            entries = sorted(os.listdir(pdir))
-        except OSError:
-            entries = []
-        for slug in entries:
-            p = os.path.join(pdir, slug)
-            if not os.path.isdir(p) or os.path.islink(p) or not SLUG_RE.match(slug):
-                continue
-            main, h = plugin_main(p)
-            if not main:
-                continue
-            digest, files = tree_hash(p)
-            plugins[slug] = {"name": h.get("name", slug), "version": h.get("version", ""), "main": main,
-                             "hash": digest, "files": files}
-        res[d] = {"root": s["root"], "user": s["user"], "source": s["source"], "plugins": plugins}
+        res[d] = {"root": s["root"], "user": s["user"], "source": s["source"],
+                  "plugins": scan_dir(s["root"], "plugin"), "themes": scan_dir(s["root"], "theme"),
+                  "active_theme": active_theme(d, s) if s.get("user") else "",
+                  "active_plugins": active_plugins(d, s) if s.get("user") else []}
     return {"ok": True, "agent": AGENT_VERSION, "host": socket.gethostname(), "sites": res}
 
 
@@ -192,9 +253,10 @@ def act_pack(req):
     slug = str(req.get("slug", ""))
     if not SLUG_RE.match(slug):
         raise ValueError("invalid slug")
-    p = os.path.join(s["root"], "wp-content", "plugins", slug)
+    kind = req_kind(req)
+    p = os.path.join(s["root"], "wp-content", KINDS[kind], slug)
     if not os.path.isdir(p):
-        raise ValueError("plugin not on site")
+        raise ValueError("%s not on site" % kind)
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tf:
         tf.add(p, arcname=slug, filter=lambda ti: None if ti.issym() or ti.islnk() else ti)
@@ -256,7 +318,7 @@ def log_sizes(domain):
     return {p: os.path.getsize(p) for p in error_log_paths(domain)}
 
 
-def new_fatals(domain, before, slug):
+def new_fatals(domain, before, slug, kind="plugin"):
     found = []
     for p, size in before.items():
         try:
@@ -266,12 +328,12 @@ def new_fatals(domain, before, slug):
         except OSError:
             continue
         for line in chunk.splitlines():
-            if "Fatal" in line and ("/plugins/%s/" % slug) in line:
+            if "Fatal" in line and ("/%s/%s/" % (KINDS[kind], slug)) in line:
                 found.append(line[-400:])
     return found[:5]
 
 
-def health(domain, slug, before_logs):
+def health(domain, slug, before_logs, kind="plugin"):
     problems = []
     st, body = http_status("https://%s/?agfo_dc=%d" % (domain, int(time.time())))
     if st not in (200, 301, 302, 304):
@@ -283,7 +345,7 @@ def health(domain, slug, before_logs):
         problems.append("wp-login HTTP %s" % st2)
     elif any(m in body2 for m in FATAL_MARKERS):
         problems.append("wp-login'de kritik hata metni")
-    fatals = new_fatals(domain, before_logs, slug)
+    fatals = new_fatals(domain, before_logs, slug, kind)
     if fatals:
         problems.append("yeni PHP fatal: %s" % fatals[0][-200:])
     return {"ok": not problems, "home": st, "login": st2, "problems": problems}
@@ -307,14 +369,14 @@ def purge_cache(domain, user):
         return "none"
 
 
-def backup_dir(domain, slug):
-    d = os.path.join(BACKUPS, domain, slug)
+def backup_dir(domain, slug, kind="plugin"):
+    d = os.path.join(BACKUPS, domain, slug if kind == "plugin" else "theme-" + slug)
     os.makedirs(d, mode=0o700, exist_ok=True)
     return d
 
 
-def prune_backups(domain, slug):
-    d = backup_dir(domain, slug)
+def prune_backups(domain, slug, kind="plugin"):
+    d = backup_dir(domain, slug, kind)
     files = sorted((f for f in os.listdir(d) if f.endswith(".tar.gz")), reverse=True)
     for f in files[KEEP_BACKUPS:]:
         try:
@@ -332,7 +394,8 @@ def act_deploy(req):
     data = sys.stdin.buffer.read()
     if not data:
         raise ValueError("no package")
-    pdir = os.path.join(s["root"], "wp-content", "plugins")
+    kind = req_kind(req)
+    pdir = os.path.join(s["root"], "wp-content", KINDS[kind])
     target = os.path.join(pdir, slug)
     log = []
     if not s["user"]:
@@ -342,9 +405,9 @@ def act_deploy(req):
     try:
         safe_extract(data, stage, slug)
         newdir = os.path.join(stage, slug)
-        main, h = plugin_main(newdir)
+        main, h = item_main(kind, newdir)
         if not main:
-            raise ValueError("package has no plugin header")
+            raise ValueError("package has no %s header" % kind)
         if version and h.get("version") != version:
             raise ValueError("package version %s != %s" % (h.get("version"), version))
         digest, _ = tree_hash(newdir)
@@ -356,9 +419,9 @@ def act_deploy(req):
         old_version = ""
         backup = ""
         if os.path.isdir(target):
-            _, oh = plugin_main(target)
+            _, oh = item_main(kind, target)
             old_version = oh.get("version", "")
-            backup = os.path.join(backup_dir(domain, slug), "%s-%s.tar.gz" % (time.strftime("%Y%m%d%H%M%S"), re.sub(r"[^0-9A-Za-z._-]", "_", old_version or "x")))
+            backup = os.path.join(backup_dir(domain, slug, kind), "%s-%s.tar.gz" % (time.strftime("%Y%m%d%H%M%S"), re.sub(r"[^0-9A-Za-z._-]", "_", old_version or "x")))
             with tarfile.open(backup, "w:gz") as tf:
                 tf.add(target, arcname=slug, filter=lambda ti: None if ti.issym() or ti.islnk() else ti)
             os.chmod(backup, 0o600)
@@ -373,7 +436,7 @@ def act_deploy(req):
         log.append("klasör değiştirildi %s -> %s" % (old_version or "-", h.get("version")))
         log.append("önbellek: %s" % purge_cache(domain, s["user"]))
         time.sleep(2)
-        hc = health(domain, slug, before_logs)
+        hc = health(domain, slug, before_logs, kind)
         if not hc["ok"]:
             # 4) rollback
             broken = os.path.join(stage, slug + ".broken")
@@ -382,15 +445,15 @@ def act_deploy(req):
                 os.rename(old_moved, target)
             purge_cache(domain, s["user"])
             log.append("SAĞLIK KONTROLÜ BAŞARISIZ: %s; eski sürüm geri yüklendi" % "; ".join(hc["problems"]))
-            hc2 = health(domain, slug, log_sizes(domain))
+            hc2 = health(domain, slug, log_sizes(domain), kind)
             diag = safeguard("site_diag", {"domain": domain})
             return {"ok": False, "rolled_back": True, "site": domain, "slug": slug, "from": old_version,
                     "to": h.get("version"), "health": hc, "health_after_rollback": hc2, "log": log,
                     "diag": {k: diag.get(k) for k in list(diag)[:8]} if isinstance(diag, dict) else {}}
         sg = safeguard("integrity_scan", {"domain": domain, "mode": "footprint"})
         log.append("SafeGuard bütünlük taraması: %s" % ("yenilendi" if sg.get("ok") else "yok"))
-        prune_backups(domain, slug)
-        return {"ok": True, "site": domain, "slug": slug, "from": old_version, "to": h.get("version"),
+        prune_backups(domain, slug, kind)
+        return {"ok": True, "kind": kind, "site": domain, "slug": slug, "from": old_version, "to": h.get("version"),
                 "hash": digest, "backup": backup, "health": hc, "log": log}
     finally:
         shutil.rmtree(stage, ignore_errors=True)
@@ -401,7 +464,8 @@ def act_backups(req):
     slug = str(req.get("slug", ""))
     if not SLUG_RE.match(slug):
         raise ValueError("invalid slug")
-    d = backup_dir(domain, slug)
+    kind = req_kind(req)
+    d = backup_dir(domain, slug, kind)
     return {"ok": True, "backups": sorted((f for f in os.listdir(d) if f.endswith(".tar.gz")), reverse=True)}
 
 
@@ -410,7 +474,8 @@ def act_rollback(req):
     slug = str(req.get("slug", ""))
     if not SLUG_RE.match(slug):
         raise ValueError("invalid slug")
-    d = backup_dir(domain, slug)
+    kind = req_kind(req)
+    d = backup_dir(domain, slug, kind)
     files = sorted((f for f in os.listdir(d) if f.endswith(".tar.gz")), reverse=True)
     name = str(req.get("backup") or (files[0] if files else ""))
     if not name or name not in files:
@@ -422,21 +487,77 @@ def act_rollback(req):
         safe_extract(data, stage, slug)
         newdir = os.path.join(stage, slug)
         chown_tree(newdir, s["user"])
-        target = os.path.join(s["root"], "wp-content", "plugins", slug)
+        target = os.path.join(s["root"], "wp-content", KINDS[kind], slug)
         before_logs = log_sizes(domain)
         if os.path.isdir(target):
             os.rename(target, os.path.join(stage, slug + ".replaced"))
         os.rename(newdir, target)
         purge_cache(domain, s["user"])
-        _, h = plugin_main(target)
-        hc = health(domain, slug, before_logs)
+        _, h = item_main(kind, target)
+        if kind == "plugin" and req.get("activate"):
+            wp_cli(s, "plugin", "activate", slug, "--skip-themes")
+        hc = health(domain, slug, before_logs, kind)
         safeguard("integrity_scan", {"domain": domain, "mode": "footprint"})
         return {"ok": True, "site": domain, "slug": slug, "restored": name, "version": h.get("version"), "health": hc}
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
 
-ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups}
+def act_remove(req):
+    """Remove a plugin/theme from one site: back it up, deactivate (plugins), move the folder out, check health.
+    The site's database data is left in place (no uninstall hooks), so a restore brings it back as it was."""
+    domain, s = site_of(req.get("site"))
+    slug = str(req.get("slug", ""))
+    if not SLUG_RE.match(slug):
+        raise ValueError("invalid slug")
+    kind = req_kind(req)
+    target = os.path.join(s["root"], "wp-content", KINDS[kind], slug)
+    if not os.path.isdir(target) or os.path.islink(target):
+        raise ValueError("%s not on site" % kind)
+    if kind == "theme":
+        cur = active_theme(domain, s)
+        parent = ""
+        if cur:
+            _, ch = theme_main(os.path.join(s["root"], "wp-content", "themes", cur))
+            parent = ch.get("template", "")
+        if slug in (cur, parent):
+            raise ValueError("aktif tema (ya da onun ana teması) kaldırılamaz")
+    log = []
+    _, oh = item_main(kind, target)
+    backup = os.path.join(backup_dir(domain, slug, kind), "%s-%s-removed.tar.gz" % (time.strftime("%Y%m%d%H%M%S"), re.sub(r"[^0-9A-Za-z._-]", "_", oh.get("version", "") or "x")))
+    with tarfile.open(backup, "w:gz") as tf:
+        tf.add(target, arcname=slug, filter=lambda ti: None if ti.issym() or ti.islnk() else ti)
+    os.chmod(backup, 0o600)
+    log.append("yedek: %s" % os.path.basename(backup))
+    was_active = False
+    if kind == "plugin":
+        was_active = slug in active_plugins(domain, s)
+        if was_active:
+            r = wp_cli(s, "plugin", "deactivate", slug, "--skip-themes")
+            log.append("pasifleştirildi" if r and r.returncode == 0 else "pasifleştirme yanıt vermedi")
+    before_logs = log_sizes(domain)
+    stage = tempfile.mkdtemp(prefix=".agfo-dc-", dir=os.path.join(s["root"], "wp-content"))
+    try:
+        moved = os.path.join(stage, slug)
+        os.rename(target, moved)
+        log.append("klasör kaldırıldı")
+        purge_cache(domain, s["user"])
+        time.sleep(2)
+        hc = health(domain, slug, before_logs, kind)
+        if not hc["ok"]:
+            os.rename(moved, target)
+            if kind == "plugin" and was_active:
+                wp_cli(s, "plugin", "activate", slug, "--skip-themes")
+            purge_cache(domain, s["user"])
+            log.append("SAĞLIK KONTROLÜ BAŞARISIZ: %s; geri konuldu" % "; ".join(hc["problems"]))
+            return {"ok": False, "rolled_back": True, "site": domain, "slug": slug, "kind": kind, "health": hc, "log": log}
+        safeguard("integrity_scan", {"domain": domain, "mode": "footprint"})
+        return {"ok": True, "site": domain, "slug": slug, "kind": kind, "was_active": was_active, "backup": backup, "health": hc, "log": log}
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove}
 
 
 def main():

@@ -1,4 +1,11 @@
 # Changelog
 
+## 1.1.0
+- Temalar: tarama, git + ZIP arşiv, dağıtım, yedek ve geri alma eklentilerle aynı akışta (`--theme`). Aktif tema işaretlenir.
+- Kaldırma: seçilen sitelerden eklenti/tema kaldırma (önce yedek, eklenti pasifleştirilir, veritabanı korunur, sağlık kontrolü başarısızsa geri konur). Aktif tema ve ana teması kaldırılamaz.
+- Üçüncü taraf ayrımı (yazar/slug), aktif eklenti bilgisi.
+- Yeni panel: kenar menü, özet kartları, filtreler (güncel değil, farklı içerik, üçüncü taraf, AGFO), dağıtım/kaldırma pencereleri, sürükle-bırak yükleme.
+- Aynı sürüm numarası farklı içerik ayrı gösterilir, otomatik hedeflenmez.
+
 ## 1.0.0
 - İlk sürüm: envanter, git + ZIP arşiv, kapsamlı dağıtım (önce agfo.dev), otomatik geri alma, panel (8829), CLI.

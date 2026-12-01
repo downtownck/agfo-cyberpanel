@@ -1,9 +1,9 @@
 # AGFO Deploy Center
 
-Netcup üzerinde çalışır. İki sunucudaki (Netcup yerel, Hetzner SSH) tüm WordPress sitelerinin eklentilerini envanterler, her sürümü git + ZIP olarak arşivler ve seçilen sürümü yalnızca eklentinin kurulu olduğu sitelere sırayla dağıtır (önce agfo.dev).
+Netcup üzerinde çalışır. İki sunucudaki (Netcup yerel, Hetzner SSH) tüm WordPress sitelerinin eklenti ve temalarını envanterler, her sürümü git + ZIP olarak arşivler ve seçilen sürümü yalnızca eklentinin kurulu olduğu sitelere sırayla dağıtır (önce agfo.dev).
 
 - Panel: `https://agfocert.net:8829/` (CyberPanel menüsü → AGFO Deploy Center, yalnızca yönetici)
-- CLI: `agfo-deploy scan | list | show | upload | plan | deploy --yes | rollback | approve | reject | jobs`
+- CLI: `agfo-deploy scan | list [--theme] | show | upload | plan | deploy --yes | remove --sites a,b --yes | rollback | approve | reject | jobs` (tema için `--theme`)
 - Arşiv: `/var/lib/agfo/deploy-center/archive/{repo,zips,index.json}`
 - Site ajanı: Netcup `/opt/agfo-deploy-center/agent.py`, Hetzner `/opt/agfo-deploy-center-agent/agent.py`
 

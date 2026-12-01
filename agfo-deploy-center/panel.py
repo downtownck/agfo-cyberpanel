@@ -46,48 +46,110 @@ def run_bg(name, fn):
 
 PAGE = r"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AGFO Deploy Center</title><style>
-:root{color-scheme:light;--bg:#f5f7fa;--surface:#fff;--surface-2:#eef2f7;--line:#d9e0ea;--fg:#1f2933;--fg-dim:#52606d;--accent:#1d4ed8;--ok:#15803d;--warn:#b45309;--err:#b91c1c}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{color-scheme:light;--bg:#f4f6f9;--surface:#fff;--surface-2:#eef2f7;--line:#dfe5ee;--fg:#1b2533;--fg-dim:#5b6878;--accent:#1d4ed8;--accent-soft:#e8eefc;--ok:#15803d;--ok-soft:#e7f5ec;--warn:#b45309;--warn-soft:#fdf2e3;--err:#b91c1c;--err-soft:#fceaea;--r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06)}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--accent);text-decoration:none}a:hover{color:#1e40af}
-header{display:flex;align-items:center;gap:16px;padding:10px 26px;background:var(--surface);border-bottom:1px solid var(--line)}
-header h1{font-size:16px;margin:0}nav button{background:none;border:0;padding:6px 10px;border-radius:6px;cursor:pointer;color:var(--fg-dim);font:inherit}
-nav button.on{background:var(--surface-2);color:var(--fg);font-weight:600}
-main{padding:26px;max-width:1400px;margin:auto}.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
-table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--fg-dim);font-weight:600;font-size:12px}
-.b{display:inline-block;padding:1px 7px;border-radius:10px;font-size:12px;margin:1px 2px;background:var(--surface-2)}
-.current{color:var(--ok)}.older{color:var(--warn);font-weight:600}.newer{color:var(--accent)}.differs{color:var(--err)}.unknown{color:var(--fg-dim)}
-.btn{background:var(--accent);color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;font:inherit}.btn:hover{background:#1e40af}.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.btn.sec{background:var(--surface-2);color:var(--fg)}.btn.sec:hover{background:var(--line)}.btn:disabled{opacity:.5;cursor:default}
-input,select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
-pre{background:var(--surface-2);padding:10px;border-radius:6px;white-space:pre-wrap;font:12px/1.5 ui-monospace,Menlo,Consolas,monospace;max-height:480px;overflow:auto}
-.ok{color:var(--ok)}.err{color:var(--err)}.warn{color:var(--warn)}.dim{color:var(--fg-dim)}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-#login{max-width:340px;margin:110px auto}
+button{font:inherit;cursor:pointer}
+.app{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+aside{background:#0f1b2d;color:#c9d4e3;padding:22px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.brand{display:flex;align-items:center;gap:10px;color:#fff;font-weight:700;font-size:15px;padding:0 8px 18px}
+.brand i{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#3b82f6,#1d4ed8);display:grid;place-items:center;font-style:normal}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:9px;border:0;background:none;color:inherit;text-align:left;width:100%}
+.nav:hover{background:rgba(255,255,255,.06);color:#fff}.nav.on{background:rgba(59,130,246,.18);color:#fff}
+.nav b{font-weight:600;font-size:12px;background:rgba(255,255,255,.1);border-radius:99px;padding:1px 8px}
+.side-foot{margin-top:auto;font-size:12px;color:#8a9ab0;padding:0 8px}
+main{padding:28px 32px;max-width:1440px;width:100%}
+.top{display:flex;align-items:center;gap:14px;margin-bottom:22px}.top h1{font-size:22px;margin:0;letter-spacing:-.01em}.top .sp{flex:1}.dim{color:var(--fg-dim)}
+.btn{display:inline-flex;align-items:center;gap:8px;border:1px solid transparent;border-radius:9px;padding:8px 14px;background:var(--accent);color:#fff;font-weight:600;transition:background .15s,transform .15s}
+.btn:hover{background:#1e40af}.btn:active{transform:translateY(1px)}.btn:focus-visible,.nav:focus-visible,.chip:focus-visible,.icon:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.ghost{background:var(--surface);color:var(--fg);border-color:var(--line)}.btn.ghost:hover{background:var(--surface-2)}
+.btn.danger{background:var(--err)}.btn.danger:hover{background:#991b1b}.btn:disabled{opacity:.45;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;box-shadow:var(--sh)}
+.stat span{display:block;font-size:12px;color:var(--fg-dim);font-weight:600;text-transform:uppercase;letter-spacing:.06em}.stat strong{font-size:26px;letter-spacing:-.02em}
+.stat.warn strong{color:var(--warn)}.stat.err strong{color:var(--err)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:14px}
+.search{flex:1;min-width:220px;display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:0 12px}
+.search input{border:0;outline:0;background:transparent;font:inherit;padding:10px 0;width:100%}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:99px;padding:6px 12px;color:var(--fg-dim);font-weight:600;font-size:13px}
+.chip.on{background:var(--fg);border-color:var(--fg);color:#fff}
+.list{display:grid;gap:10px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;grid-template-columns:minmax(220px,1.1fr) minmax(0,2.4fr) auto;gap:16px;align-items:center;box-shadow:var(--sh)}
+.row h3{margin:0;font-size:14.5px}.row .meta{font-size:12px;color:var(--fg-dim);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{font-size:11px;font-weight:700;border-radius:6px;padding:1px 7px;background:var(--surface-2);color:var(--fg-dim)}.tag.third{background:var(--warn-soft);color:var(--warn)}.tag.pend{background:var(--accent-soft);color:var(--accent)}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;border:1px solid var(--line);border-radius:99px;padding:3px 9px;background:#fff;white-space:nowrap}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--ok)}.pill.older i{background:var(--warn)}.pill.differs i{background:var(--err)}.pill.newer i{background:var(--accent)}.pill.unknown i{background:#9aa5b4}
+.pill.inactive{opacity:.6}.pill em{font-style:normal;color:var(--fg-dim)}
+.acts{display:flex;gap:6px}
+.icon{border:1px solid var(--line);background:#fff;border-radius:9px;padding:7px 11px;font-weight:600;color:var(--fg)}.icon:hover{background:var(--surface-2)}.icon.rm{color:var(--err)}
+.empty{padding:40px;text-align:center;color:var(--fg-dim);background:var(--surface);border:1px dashed var(--line);border-radius:var(--r)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;box-shadow:var(--sh)}
+.drop{border:2px dashed var(--line);border-radius:var(--r);padding:44px;text-align:center;background:var(--surface);transition:border-color .15s,background .15s}.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line)}th{font-size:12px;color:var(--fg-dim);text-transform:uppercase;letter-spacing:.05em}
+.st-done{color:var(--ok);font-weight:600}.st-failed{color:var(--err);font-weight:600}.st-running{color:var(--warn);font-weight:600}
+pre{background:#0f1b2d;color:#d6e2f2;padding:14px;border-radius:10px;white-space:pre-wrap;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;max-height:460px;overflow:auto;margin:0}
+dialog{border:0;border-radius:16px;padding:0;width:min(640px,94vw);box-shadow:0 30px 80px rgba(15,27,45,.3)}dialog::backdrop{background:rgba(15,27,45,.45)}
+.dh{padding:18px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px}.dh h2{margin:0;font-size:17px}.db{padding:16px 22px;max-height:60vh;overflow:auto}.df{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end;background:var(--surface-2)}
+.tl{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}.tl:last-child{border:0}.tl .r{margin-left:auto;color:var(--fg-dim);font-size:12px}
+select,input[type=text],input[type=password]{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.toast{position:fixed;right:22px;bottom:22px;display:grid;gap:8px;z-index:99}.toast div{background:#0f1b2d;color:#fff;padding:10px 14px;border-radius:10px;box-shadow:var(--sh);animation:in .2s ease}.toast .e{background:var(--err)}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+#login{max-width:360px;margin:14vh auto}.login-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:var(--sh)}
+@media(max-width:980px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.side-foot{display:none}.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
-<div id="login" class="card" hidden><h2>AGFO Deploy Center</h2><div class="row"><input id="pw" type="password" placeholder="Şifre"><button class="btn" id="lg">Giriş</button></div><p id="lgerr" class="err"></p></div>
-<div id="app" hidden><header><h1>AGFO Deploy Center</h1><nav><button data-v="plugins" class="on">Eklentiler</button><button data-v="upload">Yükle</button><button data-v="jobs">İşler</button></nav><span class="dim" id="scanned"></span><span style="flex:1"></span><button class="btn sec" id="scan">Tara</button></header>
-<main><section id="v-plugins"><div class="card"><div class="row"><input id="q" placeholder="Ara"><label><input type="checkbox" id="onlyold"> Güncel olmayanlar</label></div></div><div class="card"><table><thead><tr><th>Eklenti</th><th>Arşiv</th><th>Siteler</th><th></th></tr></thead><tbody id="pl"></tbody></table></div></section>
-<section id="v-upload" hidden><div class="card"><div class="row"><input type="file" id="zip" accept=".zip"><button class="btn" id="up">Yükle</button></div><pre id="upout" hidden></pre></div></section>
-<section id="v-jobs" hidden><div class="card"><table><thead><tr><th>İş</th><th>Eklenti</th><th>Sürüm</th><th>Durum</th><th>Başlangıç</th></tr></thead><tbody id="jl"></tbody></table></div><div class="card" id="jobcard" hidden><h3 id="jobt"></h3><pre id="joblog"></pre></div></section>
-<section id="v-plan" hidden><div class="card"><h3 id="plt"></h3><div class="row"><select id="plv"></select><button class="btn sec" id="plr">Yenile</button></div><table><tbody id="plb"></tbody></table><p class="row"><button class="btn" id="pldo">Dağıt</button><button class="btn sec" data-back>Geri</button></p></div></section>
+<div id="login" hidden><div class="login-card"><div class="brand" style="color:var(--fg);padding:0 0 16px"><i>↗</i>AGFO Deploy Center</div><div style="display:flex;gap:8px"><input id="pw" type="password" placeholder="Şifre" style="flex:1"><button class="btn" id="lg">Giriş</button></div><p id="lgerr" style="color:var(--err);margin:10px 0 0"></p></div></div>
+<div class="app" id="app" hidden>
+<aside><div class="brand"><i>↗</i>Deploy Center</div>
+<button class="nav on" data-v="plugin">Eklentiler <b id="n-plugin">0</b></button>
+<button class="nav" data-v="theme">Temalar <b id="n-theme">0</b></button>
+<button class="nav" data-v="upload">Yükle</button>
+<button class="nav" data-v="jobs">İşler</button>
+<div class="side-foot" id="scanned"></div></aside>
+<main>
+<div class="top"><h1 id="title">Eklentiler</h1><span class="sp"></span><button class="btn ghost" id="scan">Tara</button></div>
+<section id="v-list">
+<div class="stats"><div class="stat"><span>Site</span><strong id="s-sites">0</strong></div><div class="stat"><span>Arşiv</span><strong id="s-items">0</strong></div><div class="stat warn"><span>Güncel değil</span><strong id="s-old">0</strong></div><div class="stat err"><span>Farklı içerik</span><strong id="s-diff">0</strong></div></div>
+<div class="bar"><label class="search">⌕<input id="q" placeholder="Ara"></label>
+<button class="chip on" data-f="all">Tümü</button><button class="chip" data-f="old">Güncel değil</button><button class="chip" data-f="diff">Farklı içerik</button><button class="chip" data-f="third">Üçüncü taraf</button><button class="chip" data-f="own">AGFO</button></div>
+<div class="list" id="list"></div></section>
+<section id="v-upload" hidden><div class="drop" id="drop"><p style="font-size:16px;font-weight:600;margin:0 0 8px">ZIP bırakın</p><p class="dim" style="margin:0 0 16px">Eklenti ya da tema</p><label class="btn">Dosya seç<input type="file" id="zip" accept=".zip" hidden></label></div><div id="upout" style="margin-top:14px"></div></section>
+<section id="v-jobs" hidden><div class="card" style="padding:0"><table><thead><tr><th>İş</th><th>Tür</th><th>Öğe</th><th>Sürüm</th><th>Durum</th><th>Başlangıç</th></tr></thead><tbody id="jl"></tbody></table></div><div class="card" id="jobcard" hidden style="margin-top:14px"><div style="display:flex;align-items:center;margin-bottom:10px"><h3 id="jobt" style="margin:0;font-size:15px"></h3></div><pre id="joblog"></pre></div></section>
 </main></div>
+<dialog id="dlg"><div class="dh"><h2 id="dt"></h2></div><div class="db" id="dbody"></div><div class="df"><button class="btn ghost" data-close>İptal</button><button class="btn" id="dok">Onayla</button></div></dialog>
+<div class="toast" id="toast"></div>
 <script>
-const $=s=>document.querySelector(s);let O=null,CUR=null,JT=null;
-async function api(p,opt={}){opt.headers=Object.assign({'X-DC':'1'},opt.headers||{});const r=await fetch(p,opt);if(r.status==401){show(false);throw new Error('auth')}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j}
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];let O=null,V='plugin',F='all',JT=null;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m,e){const d=document.createElement('div');d.textContent=m;if(e)d.className='e';$('#toast').appendChild(d);setTimeout(()=>d.remove(),4200)}
+async function api(p,o={}){o.headers=Object.assign({'X-DC':'1'},o.headers||{});const r=await fetch(p,o);if(r.status==401){show(false);throw new Error('auth')}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j}
 function show(on){$('#login').hidden=on;$('#app').hidden=!on}
-function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function view(v){document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!='v-'+v);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));if(v=='jobs')jobs()}
-document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>view(b.dataset.v));document.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>view('plugins'));
-async function load(){O=await api('/api/overview');$('#scanned').textContent=O.scanned_at?('Tarama: '+O.scanned_at):'Tarama yok';if(Object.keys(O.errors||{}).length)$('#scanned').textContent+=' · hata: '+Object.keys(O.errors).join(', ');render()}
-function render(){const q=$('#q').value.toLowerCase(),old=$('#onlyold').checked;$('#pl').innerHTML=O.plugins.filter(p=>(!q||p.slug.includes(q)||p.name.toLowerCase().includes(q))&&(!old||p.sites.some(s=>s.state=='older'))).map(p=>`<tr><td><b>${esc(p.name)}</b><br><span class="dim">${esc(p.slug)}</span></td><td>${esc(p.latest_version||'—')}${p.pending.length?`<br><span class="warn">bekleyen: ${p.pending.map(esc).join(', ')}</span>`:''}</td><td>${p.sites.map(s=>`<span class="b ${s.state}" title="${esc(s.site)}">${esc(s.site)} ${esc(s.version)}</span>`).join('')}</td><td><button class="btn sec" data-p="${esc(p.slug)}">Dağıt</button></td></tr>`).join('');document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>openPlan(b.dataset.p))}
-$('#q').oninput=render;$('#onlyold').onchange=render;
-async function openPlan(slug,ver){CUR=O.plugins.find(p=>p.slug==slug);$('#plt').textContent=CUR.name+' ('+slug+')';$('#plv').innerHTML=CUR.versions.map(v=>`<option ${v==(ver||CUR.latest)?'selected':''}>${esc(v)}</option>`).join('');view('plan');await plan()}
-async function plan(){const v=$('#plv').value;$('#plb').innerHTML='<tr><td class="dim">…</td></tr>';try{const p=await api('/api/plan?slug='+encodeURIComponent(CUR.slug)+'&version='+encodeURIComponent(v));const st=p.status;$('#plb').innerHTML=(st!='approved'?`<tr><td colspan=3 class="warn">Durum: ${esc(st)} <button class="btn sec" id="appr">Onayla</button></td></tr>`:'')+p.targets.map((t,i)=>`<tr><td><label><input type="checkbox" class="tg" value="${esc(t.site)}" checked> ${esc(t.site)}</label>${t.site==O.canary?' <span class="b">önce</span>':''}</td><td class="dim">${esc(t.server)}</td><td>${esc(t.from)} → ${esc(p.version_label)}</td></tr>`).join('')+p.skipped.map(s=>`<tr class="dim"><td>${esc(s.site)}</td><td></td><td>${esc(s.reason)}</td></tr>`).join('');$('#pldo').disabled=!p.targets.length||st!='approved';const a=$('#appr');if(a)a.onclick=async()=>{await api('/api/status',{method:'POST',body:JSON.stringify({slug:CUR.slug,version:v,status:'approved'})});await load();plan()}}catch(e){$('#plb').innerHTML=`<tr><td class="err">${esc(e.message)}</td></tr>`;$('#pldo').disabled=true}}
-$('#plv').onchange=plan;$('#plr').onclick=plan;
-$('#pldo').onclick=async()=>{const sites=[...document.querySelectorAll('.tg:checked')].map(i=>i.value);if(!sites.length)return;if(!confirm(sites.length+' siteye dağıtılsın mı?'))return;try{const j=await api('/api/deploy',{method:'POST',body:JSON.stringify({slug:CUR.slug,version:$('#plv').value,sites})});view('jobs');openJob(j.job)}catch(e){alert(e.message)}};
-async function jobs(){const j=await api('/api/jobs');$('#jl').innerHTML=j.jobs.map(x=>`<tr><td><a href="#" data-j="${esc(x.id)}">${esc(x.id)}</a></td><td>${esc(x.slug||x.kind)}</td><td>${esc(x.version||'')}</td><td class="${x.state=='done'?'ok':x.state=='failed'?'err':'warn'}">${esc(x.state)}</td><td>${esc(x.started)}</td></tr>`).join('');document.querySelectorAll('[data-j]').forEach(a=>a.onclick=e=>{e.preventDefault();openJob(a.dataset.j)})}
-async function openJob(id){clearTimeout(JT);const j=await api('/api/job?id='+encodeURIComponent(id));$('#jobcard').hidden=false;$('#jobt').textContent=id+' · '+j.state;$('#joblog').textContent=j.log.join('\n');if(j.state=='running')JT=setTimeout(()=>openJob(id),2000);else{jobs();load()}}
-$('#scan').onclick=async()=>{$('#scan').disabled=true;try{const j=await api('/api/scan',{method:'POST',body:'{}'});view('jobs');openJob(j.job)}catch(e){alert(e.message)}finally{$('#scan').disabled=false}};
-$('#up').onclick=async()=>{const f=$('#zip').files[0];if(!f)return;$('#up').disabled=true;const o=$('#upout');o.hidden=false;o.textContent='Yükleniyor…';try{const j=await api('/api/upload',{method:'POST',headers:{'X-Filename':encodeURIComponent(f.name)},body:f});o.textContent=JSON.stringify(j,null,2);await load();openPlan(j.slug,j.version)}catch(e){o.textContent='Hata: '+e.message}finally{$('#up').disabled=false}};
+function view(v){V=v;$$('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v==v));$('#v-list').hidden=!(v=='plugin'||v=='theme');$('#v-upload').hidden=v!='upload';$('#v-jobs').hidden=v!='jobs';$('#title').textContent={plugin:'Eklentiler',theme:'Temalar',upload:'Yükle',jobs:'İşler'}[v];if(v=='jobs')jobs();else if(v!='upload')render()}
+$$('.nav').forEach(b=>b.onclick=()=>view(b.dataset.v));
+$$('.chip').forEach(c=>c.onclick=()=>{F=c.dataset.f;$$('.chip').forEach(x=>x.classList.toggle('on',x==c));render()});
+$('#q').oninput=()=>render();
+async function load(){O=await api('/api/overview');$('#scanned').textContent=O.scanned_at?('Tarama '+O.scanned_at):'Tarama yok';$('#n-plugin').textContent=O.plugins.length;$('#n-theme').textContent=O.themes.length;if(V=='plugin'||V=='theme')render()}
+function rows(){return V=='theme'?O.themes:O.plugins}
+function render(){if(!O)return;const R=rows(),q=$('#q').value.toLowerCase();
+$('#s-sites').textContent=O.sites.length;$('#s-items').textContent=R.length;$('#s-old').textContent=R.filter(r=>r.sites.some(s=>s.state=='older')).length;$('#s-diff').textContent=R.filter(r=>r.sites.some(s=>s.state=='differs')).length;
+const L=R.filter(r=>(!q||r.slug.includes(q)||r.name.toLowerCase().includes(q))&&(F=='all'||(F=='old'&&r.sites.some(s=>s.state=='older'))||(F=='diff'&&r.sites.some(s=>s.state=='differs'))||(F=='third'&&!r.own)||(F=='own'&&r.own)));
+$('#list').innerHTML=L.length?L.map(r=>`<div class="row"><div><h3>${esc(r.name)}</h3><div class="meta"><span>${esc(r.slug)}</span><span class="tag">${esc(r.latest_version||'—')}</span>${r.own?'':'<span class="tag third">Üçüncü taraf</span>'}${r.pending.length?'<span class="tag pend">Onay bekliyor</span>':''}</div></div><div class="pills">${r.sites.map(s=>`<span class="pill ${s.state}${V=='plugin'&&!s.active?' inactive':''}" title="${esc(s.site)} ${esc(s.version)}"><i></i>${esc(s.site)} <em>${esc(s.version)}</em>${s.active&&V=='theme'?' ★':''}</span>`).join('')||'<span class="dim">Kurulu değil</span>'}</div><div class="acts"><button class="icon" data-d="${esc(r.slug)}">Dağıt</button>${r.sites.length?`<button class="icon rm" data-r="${esc(r.slug)}">Kaldır</button>`:''}</div></div>`).join(''):'<div class="empty">Kayıt yok</div>';
+$$('[data-d]').forEach(b=>b.onclick=()=>deployDlg(b.dataset.d));$$('[data-r]').forEach(b=>b.onclick=()=>removeDlg(b.dataset.r))}
+function dlg(title,body,okText,danger,onOk){$('#dt').textContent=title;$('#dbody').innerHTML=body;const ok=$('#dok');ok.textContent=okText;ok.className='btn'+(danger?' danger':'');ok.disabled=false;ok.onclick=onOk;$('#dlg').showModal()}
+$$('[data-close]').forEach(b=>b.onclick=()=>$('#dlg').close());
+async function deployDlg(slug,ver){const r=rows().find(x=>x.slug==slug);dlg(r.name+' · Dağıt','<p class="dim">Yükleniyor…</p>','Dağıt',false,()=>{});
+const draw=async v=>{try{const p=await api('/api/plan?kind='+V+'&slug='+encodeURIComponent(slug)+'&version='+encodeURIComponent(v||''));
+$('#dbody').innerHTML=`<div style="display:flex;gap:8px;align-items:center;margin-bottom:12px"><select id="pv">${r.versions.map(x=>`<option ${x==p.version?'selected':''}>${esc(x)}</option>`).join('')}</select>${p.status!='approved'?`<span class="tag pend">${esc(p.status)}</span><button class="icon" id="appr">Onayla</button>`:''}</div>`+(p.targets.map(t=>`<label class="tl"><input type="checkbox" class="tg" value="${esc(t.site)}" checked> ${esc(t.site)} ${t.site==O.canary?'<span class="tag pend">önce</span>':''}${t.active?'<span class="tag">aktif tema</span>':''}<span class="r">${esc(t.from)} → ${esc(p.version_label)}</span></label>`).join('')||'<p class="dim">Hedef yok</p>')+p.skipped.map(s=>`<div class="tl dim">${esc(s.site)}<span class="r">${esc(s.reason)}</span></div>`).join('');
+$('#pv').onchange=e=>draw(e.target.value);const a=$('#appr');if(a)a.onclick=async()=>{await api('/api/status',{method:'POST',body:JSON.stringify({kind:V,slug,version:p.version,status:'approved'})});await load();draw(p.version)};
+$('#dok').disabled=!p.targets.length||p.status!='approved';$('#dok').onclick=async()=>{const sites=$$('.tg:checked').map(i=>i.value);if(!sites.length)return;try{const j=await api('/api/deploy',{method:'POST',body:JSON.stringify({kind:V,slug,version:p.version,sites})});$('#dlg').close();toast('Dağıtım başladı');view('jobs');openJob(j.job)}catch(e){toast(e.message,1)}}}catch(e){$('#dbody').innerHTML=`<p style="color:var(--err)">${esc(e.message)}</p>`;$('#dok').disabled=true}};draw(ver)}
+function removeDlg(slug){const r=rows().find(x=>x.slug==slug);
+dlg(r.name+' · Kaldır',`<div class="meta" style="margin-bottom:8px"><span class="tag">Önce yedek</span><span class="tag">Veritabanı korunur</span><span class="tag">Hata olursa geri konur</span></div>`+r.sites.map(s=>`<label class="tl"><input type="checkbox" class="rs" value="${esc(s.site)}"> ${esc(s.site)} ${s.active?(V=='theme'?'<span class="tag">aktif tema</span>':'<span class="tag">aktif</span>'):''}<span class="r">${esc(s.version)}</span></label>`).join('')+`<label class="tl" style="margin-top:8px"><input type="checkbox" id="rsure"> <b>Onaylıyorum</b></label>`,'Kaldır',true,async()=>{const sites=$$('.rs:checked').map(i=>i.value);if(!sites.length||!$('#rsure').checked){toast('Site ve onay seçin',1);return}try{const j=await api('/api/remove',{method:'POST',body:JSON.stringify({kind:V,slug,sites})});$('#dlg').close();toast('Kaldırma başladı');view('jobs');openJob(j.job)}catch(e){toast(e.message,1)}})}
+async function jobs(){const j=await api('/api/jobs');$('#jl').innerHTML=j.jobs.map(x=>`<tr><td><a href="#" data-j="${esc(x.id)}">${esc(x.id)}</a></td><td>${esc({deploy:'Dağıtım',remove:'Kaldırma',scan:'Tarama'}[x.kind]||x.kind)}</td><td>${esc(x.slug||'')}${x.item_kind=='theme'?' <span class="tag">tema</span>':''}</td><td>${esc(x.version||'')}</td><td class="st-${esc(x.state)}">${esc({done:'Tamam',failed:'Başarısız',running:'Sürüyor'}[x.state]||x.state)}</td><td class="dim">${esc(x.started)}</td></tr>`).join('')||'<tr><td colspan=6 class="dim">İş yok</td></tr>';$$('[data-j]').forEach(a=>a.onclick=e=>{e.preventDefault();openJob(a.dataset.j)})}
+async function openJob(id){clearTimeout(JT);const j=await api('/api/job?id='+encodeURIComponent(id));$('#jobcard').hidden=false;$('#jobt').innerHTML=esc(id)+' · <span class="st-'+esc(j.state)+'">'+esc({done:'Tamam',failed:'Başarısız',running:'Sürüyor'}[j.state]||j.state)+'</span>';const pre=$('#joblog');pre.textContent=(j.log||[]).join('\n');pre.scrollTop=pre.scrollHeight;if(j.state=='running')JT=setTimeout(()=>openJob(id),2000);else{jobs();load()}}
+$('#scan').onclick=async()=>{$('#scan').disabled=true;try{const j=await api('/api/scan',{method:'POST',body:'{}'});toast('Tarama başladı');view('jobs');openJob(j.job)}catch(e){toast(e.message,1)}finally{$('#scan').disabled=false}};
+async function upload(f){const o=$('#upout');o.innerHTML='<div class="card dim">Yükleniyor…</div>';try{const j=await api('/api/upload',{method:'POST',headers:{'X-Filename':encodeURIComponent(f.name)},body:f});o.innerHTML=`<div class="card"><b>${esc(j.name)}</b> <span class="tag">${esc(j.version)}</span> <span class="tag">${j.kind=='theme'?'Tema':'Eklenti'}</span> ${j.new?'':'<span class="tag pend">Arşivde vardı</span>'}<div style="margin-top:12px"><button class="btn" id="go">Dağıt</button></div></div>`;await load();$('#go').onclick=()=>{view(j.kind);deployDlg(j.slug,j.version)}}catch(e){o.innerHTML=`<div class="card" style="color:var(--err)">${esc(e.message)}</div>`}}
+$('#zip').onchange=e=>{if(e.target.files[0])upload(e.target.files[0])};const dr=$('#drop');['dragover','dragenter'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.add('over')}));['dragleave','drop'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.remove('over')}));dr.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)upload(f)});
 $('#lg').onclick=async()=>{try{await api('/api/login',{method:'POST',body:JSON.stringify({password:$('#pw').value})});show(true);load()}catch(e){$('#lgerr').textContent='Giriş başarısız'}};$('#pw').onkeydown=e=>{if(e.key=='Enter')$('#lg').click()};
 api('/api/overview').then(o=>{O=o;show(true);load()}).catch(()=>show(false));
 </script></body></html>"""
@@ -164,7 +226,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/overview":
                 return self.send_json(200, dc.overview())
             if u.path == "/api/plan":
-                p = dc.plan(q.get("slug", ""), q.get("version") or None)
+                p = dc.plan(q.get("slug", ""), q.get("version") or None, None, q.get("kind", "plugin"))
                 p["status"] = p["entry"]["status"]
                 p["version_label"] = p["entry"]["version"]
                 p.pop("entry")
@@ -174,7 +236,7 @@ class H(BaseHTTPRequestHandler):
                 if os.path.isdir(dc.JOBS):
                     for f in sorted(os.listdir(dc.JOBS), reverse=True)[:50]:
                         j = dc.jload(os.path.join(dc.JOBS, f), {})
-                        rows.append({k: j.get(k) for k in ("id", "kind", "slug", "version", "state", "started")})
+                        rows.append({k: j.get(k) for k in ("id", "kind", "item_kind", "slug", "version", "state", "started")})
                 return self.send_json(200, {"jobs": rows})
             if u.path == "/api/job":
                 jid = q.get("id", "")
@@ -242,12 +304,13 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/deploy":
                 slug, ver, sites = data.get("slug"), data.get("version"), data.get("sites") or None
-                dc.plan(slug, ver, sites)  # validate before queueing
-                job = dc.new_job("deploy", slug=slug, version=ver, actor=actor)
+                kind = data.get("kind", "plugin")
+                dc.plan(slug, ver, sites, kind)  # validate before queueing
+                job = dc.new_job("deploy", slug=slug, version=ver, actor=actor, item_kind=kind)
 
                 def task():
                     try:
-                        dc.deploy(slug, ver, sites, actor=actor, log=lambda m: None, job=job)
+                        dc.deploy(slug, ver, sites, actor=actor, log=lambda m: None, job=job, kind=kind)
                     except Exception as exc:
                         dc.job_log(job, "HATA: %s" % exc)
                         job["state"] = "failed"
@@ -255,11 +318,27 @@ class H(BaseHTTPRequestHandler):
                 if not run_bg("deploy", task):
                     raise ValueError("başka bir iş çalışıyor")
                 return self.send_json(200, {"job": job["id"]})
+            if path == "/api/remove":
+                slug, sites, kind = data.get("slug"), data.get("sites") or [], data.get("kind", "plugin")
+                if not sites or not isinstance(sites, list):
+                    raise ValueError("site seçilmedi")
+                job = dc.new_job("remove", slug=slug, actor=actor, item_kind=kind)
+
+                def task():
+                    try:
+                        dc.remove(slug, sites, kind, actor=actor, log=lambda m: None, job=job)
+                    except Exception as exc:
+                        dc.job_log(job, "HATA: %s" % exc)
+                        job["state"] = "failed"
+                        dc.jsave(os.path.join(dc.JOBS, job["id"] + ".json"), job)
+                if not run_bg("remove", task):
+                    raise ValueError("başka bir iş çalışıyor")
+                return self.send_json(200, {"job": job["id"]})
             if path == "/api/status":
-                dc.set_status(data.get("slug"), data.get("version"), data.get("status"))
+                dc.set_status(data.get("slug"), data.get("version"), data.get("status"), data.get("kind", "plugin"))
                 return self.send_json(200, {"ok": True})
             if path == "/api/rollback":
-                return self.send_json(200, dc.rollback(data.get("slug"), data.get("site"), data.get("backup"), actor=actor))
+                return self.send_json(200, dc.rollback(data.get("slug"), data.get("site"), data.get("backup"), actor=actor, kind=data.get("kind", "plugin"), activate=bool(data.get("activate"))))
         except Exception as exc:
             return self.send_json(400, {"error": str(exc)[:300]})
         self.send_json(404, {"error": "yok"})
