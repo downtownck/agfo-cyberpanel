@@ -1,0 +1,39 @@
+{% extends "baseTemplate/index.html" %}
+{% block title %}AGFO Uygulamalarım{% endblock %}
+{% block content %}
+<div style="max-width:1260px;margin:24px auto;padding:22px;">
+ <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:24px;">
+  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:15px;">
+   <div><h1 style="margin:0;color:#101828;">Uygulamalarım</h1><p style="color:#667085;margin-bottom:0;">AGFO CyberPanel eklentileri, özel servisler ve Docker kurulumları</p></div>
+   <div style="display:flex;gap:9px;flex-wrap:wrap;"><a href="/package-runner/" style="padding:9px 13px;border-radius:8px;border:1px solid #d0d5dd;color:#344054;text-decoration:none;">Paket Yükle</a><a href="/package-runner/gateway/" style="padding:9px 13px;border-radius:8px;background:#101828;color:white;text-decoration:none;">AI Gateway</a></div>
+  </div>
+  <form method="get" style="display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center;">
+   <input name="q" value="{{ query }}" placeholder="Uygulama / servis ara" style="flex:1;min-width:220px;border:1px solid #d0d5dd;padding:11px;border-radius:8px;">
+   <select name="kind" style="padding:11px;border:1px solid #d0d5dd;border-radius:8px;">
+    <option value="all" {% if selected_kind == 'all' %}selected{% endif %}>Tüm türler</option>
+    <option value="CyberPanel" {% if selected_kind == 'CyberPanel' %}selected{% endif %}>CyberPanel</option>
+    <option value="systemd" {% if selected_kind == 'systemd' %}selected{% endif %}>Servisler</option>
+    <option value="Docker" {% if selected_kind == 'Docker' %}selected{% endif %}>Docker</option>
+    <option value="Standalone" {% if selected_kind == 'Standalone' %}selected{% endif %}>Bağımsız uygulamalar</option>
+   </select>
+   <button type="submit" style="background:#101828;color:#fff;padding:11px 17px;border:0;border-radius:8px;">Filtrele</button>
+  </form>
+  <p style="color:#667085;font-size:13px;">{{ total }} kayıt bulundu. Bilinmeyen kurulumlar yalnızca gözlem modunda gösterilir; otomatik kapatma/kaldırma uygulanmaz.</p>
+  <div style="overflow-x:auto;">
+  <table style="width:100%;border-collapse:collapse;text-align:left;min-width:670px;">
+   <thead><tr style="color:#475467;background:#f9fafb;"><th style="padding:12px;">Uygulama</th><th>Tür</th><th>Sürüm</th><th>Durum</th><th>Yönetim</th></tr></thead>
+   <tbody>{% for app in apps %}
+   <tr style="border-top:1px solid #eaecf0;">
+    <td style="padding:13px 12px;"><strong style="color:#101828;">{{ app.name }}</strong><div style="font-size:12px;color:#667085;">{{ app.slug }}</div></td>
+    <td>{{ app.kind }}</td><td>{{ app.version }}</td><td>{{ app.state }}</td>
+    <td>{% if app.kind == 'CyberPanel' %}<a href="/package-runner/applications/django/{{ app.slug }}/">Ayrıntılar</a>
+     {% elif app.kind == 'systemd' %}<a href="/package-runner/applications/service/{{ app.slug }}/">Ayrıntılar</a>
+     {% elif app.kind == 'Docker' %}<a href="/package-runner/applications/docker/{{ app.slug }}/">Ayrıntılar</a>
+     {% else %}<a href="/package-runner/applications/native/{{ app.slug }}/">Ayrıntılar</a>{% endif %}
+    </td>
+   </tr>
+   {% empty %}<tr><td colspan="5" style="padding:24px;text-align:center;color:#667085;">Bu filtrede uygulama bulunamadı.</td></tr>{% endfor %}</tbody>
+  </table></div>
+ </div>
+</div>
+{% endblock %}

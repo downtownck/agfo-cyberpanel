@@ -1,0 +1,117 @@
+{% extends "baseTemplate/index.html" %}
+
+{% block title %}
+Package Runner
+{% endblock %}
+
+{% block content %}
+
+<div style="
+    max-width:1100px;
+    margin:auto;
+    padding:28px;
+">
+
+<div style="
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:16px;
+    padding:24px;
+">
+
+<h1 style="margin-top:0">
+Package Runner
+</h1>
+<div style="display:flex;gap:10px;flex-wrap:wrap;margin:16px 0;">
+ <a href="/package-runner/applications/" style="padding:10px 14px;border:1px solid #101828;border-radius:9px;text-decoration:none;color:#101828;font-weight:600;">Uygulamalarım</a>
+ <a href="/package-runner/gateway/" style="padding:10px 14px;border:1px solid #d0d5dd;border-radius:9px;text-decoration:none;color:#344054;">AI Gateway</a>
+</div>
+
+
+<p style="color:#667085">
+Upload an AGFO update package.
+Accepted formats: .sh and .zip.
+</p>
+
+<form
+    method="post"
+    action="/package-runner/upload/"
+    enctype="multipart/form-data"
+>
+
+{% csrf_token %}
+
+<input
+    type="file"
+    name="package"
+    accept=".sh,.zip"
+    required
+>
+
+<button
+    type="submit"
+    style="
+        margin-left:10px;
+        padding:10px 18px;
+        background:#101828;
+        color:#fff;
+        border:0;
+        border-radius:9px;
+        cursor:pointer;
+    "
+>
+Upload & Review
+</button>
+
+</form>
+
+</div>
+
+
+{% if jobs %}
+
+<div style="
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:16px;
+    padding:24px;
+    margin-top:18px;
+">
+
+<h3>Recent Packages</h3>
+
+{% for job in jobs %}
+
+<div style="
+    display:flex;
+    justify-content:space-between;
+    border-top:1px solid #eee;
+    padding:10px 0;
+">
+
+<a href="/package-runner/review/{{ job.id }}/">
+{{ job.name }}
+</a>
+
+<span>
+{{ job.status }}
+</span>
+
+</div>
+
+{% endfor %}
+
+</div>
+
+{% endif %}
+
+</div>
+
+
+<!-- AGFO-SERVER-MESH-V1 -->
+<div style="background:#fff;border:1px solid #d9e3ed;border-radius:12px;padding:18px;margin:18px auto;max-width:1100px">
+  <h3>AGFO Server Mesh</h3>
+  <p>Özel uygulamaları başka bir CyberPanel sunucusuna güvenli biçimde taşıyın, karşılaştırın ve kontrollü etkinleştirin.</p>
+  <a href="/package-runner/mesh/" style="display:inline-block;background:#136f69;color:#fff;padding:10px 16px;text-decoration:none;border-radius:8px">Server Mesh'i Aç</a>
+</div>
+{% endblock %}

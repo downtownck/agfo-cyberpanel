@@ -1,193 +1,253 @@
 {
-  "generated_at": "2026-12-01T19:22:24Z",
-  "tools": {
-    "agfo-domain-manager": {
-      "latest": "0.7.6",
-      "versions": {
-        "0.4.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.4.2.zip",
-          "sha256": "e1651a8135f06f2588c0072954b98950c680e9679a1ae91104f9c484c2238736",
-          "size": 85117,
-          "date": "2026-11-29",
-          "origin": "original supplied package, unchanged"
-        },
-        "0.5.0": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.0.zip",
-          "version": "0.5.0",
-          "sha256": "54ab4bc7ef501230c26dd3349e8688725eaf0683295c3220c83bf3c0b61b6f87",
-          "size": 463396,
-          "date": "2026-11-30"
-        },
-        "0.5.1": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.1.zip",
-          "version": "0.5.1",
-          "sha256": "c10384d84efae3e775886cc930abd8b31b148b7f258102be0aa484479be1728d",
-          "size": 507373,
-          "date": "2026-11-30"
-        },
-        "0.5.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.2.zip",
-          "version": "0.5.2",
-          "sha256": "e5a44cd79e71690b8f475176cfc23b6a94ae2038df7db20d02ef2fcde21f0b81",
-          "size": 517439,
-          "date": "2026-11-30"
-        },
-        "0.5.3": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.3.zip",
-          "version": "0.5.3",
-          "sha256": "c4cec5a1c407683d56e746557a046169b6828a0e46d080b48f01dee262b285ee",
-          "size": 582958,
-          "date": "2026-11-30"
-        },
-        "0.5.4": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.4.zip",
-          "version": "0.5.4",
-          "sha256": "2b748191744744be9926185c2421840540335838e26a1280f2f78a9695601b5a",
-          "size": 662098,
-          "date": "2026-11-30"
-        },
-        "0.6.0": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.6.0.zip",
-          "version": "0.6.0",
-          "sha256": "7a3da5250c502f9781f0f7cf8645bb537aa556e2154da4b9dc53b55a616be2f7",
-          "size": 1055219,
-          "date": "2026-11-30"
-        },
-        "0.6.1": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.6.1.zip",
-          "version": "0.6.1",
-          "sha256": "46caf93a86a7da84a9869cce753aa8395a994eed5007cae580b2e8b45196d37d",
-          "size": 1238676,
-          "date": "2026-11-30"
-        },
-        "0.7.0": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.0.zip",
-          "version": "0.7.0",
-          "sha256": "53904fb3f7b42ccffe3f0058557e678d8b7976396922688fd3cd071a91e9a09a",
-          "size": 1259672,
-          "date": "2026-11-30"
-        },
-        "0.6.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.6.2.zip",
-          "version": "0.6.2",
-          "sha256": "4216943b737a8ed0fffc37b1eff701abcce8f5da06358366cd03c094b8062768",
-          "size": 1207851,
-          "date": "2026-11-30"
-        },
-        "0.7.1": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.1.zip",
-          "version": "0.7.1",
-          "sha256": "028f0b4c86791da203446f36783a4b6d8c363fa21c324e5d271cbf4e18eb5dcc",
-          "size": 1286226,
-          "date": "2026-11-30"
-        },
-        "0.7.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.2.zip",
-          "version": "0.7.2",
-          "sha256": "6d958b4d405ddb58af69d5be6fc8ee3621317893f02ced448efbfca5a54ccee0",
-          "size": 1292800,
-          "date": "2026-11-30"
-        },
-        "0.7.3": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.3.zip",
-          "version": "0.7.3",
-          "sha256": "dfeab365775faca87c42c4910d1d16955c1150c7b2ef207cacd715aadebcd8b0",
-          "size": 1294411,
-          "date": "2026-11-30"
-        },
-        "0.7.4": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.4.zip",
-          "version": "0.7.4",
-          "sha256": "e8e68d7d439b07c019ce60072b7d2b0ac373e8da524e43505b99d24896a6a876",
-          "size": 1299600,
-          "date": "2026-11-30"
-        },
-        "0.7.5": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.5.zip",
-          "version": "0.7.5",
-          "sha256": "f2a786dfefda02738d8489d72487c736e295677598401c009f581bebfa387cdc",
-          "size": 1301406,
-          "date": "2026-11-30"
-        },
-        "0.7.6": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.6.zip",
-          "version": "0.7.6",
-          "sha256": "f1ba3a80affdb572233006749a3a6a2831b3eef3866322354226b4c7dc0c5aff",
-          "size": 1302338,
-          "date": "2026-11-30"
-        }
-      }
+ "generated_at": "2026-12-01T20:04:27Z",
+ "tools": {
+  "agfo-domain-manager": {
+   "latest": "0.7.6",
+   "versions": {
+    "0.4.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.4.2.zip",
+     "sha256": "e1651a8135f06f2588c0072954b98950c680e9679a1ae91104f9c484c2238736",
+     "size": 85117,
+     "date": "2026-11-29",
+     "origin": "original supplied package, unchanged"
     },
-    "agfo-mail-gate": {
-      "latest": "1.0.0",
-      "versions": {
-        "1.0.0": {
-          "file": "agfo-mail-gate/agfo-mail-gate-1.0.0.zip",
-          "version": "1.0.0",
-          "sha256": "a63471c12425b4392ac34773bbdca4e5e6b7ba3d5166ca0868ec37fd8e55c91f",
-          "size": 9785,
-          "date": "2026-12-01"
-        }
-      }
+    "0.5.0": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.0.zip",
+     "version": "0.5.0",
+     "sha256": "54ab4bc7ef501230c26dd3349e8688725eaf0683295c3220c83bf3c0b61b6f87",
+     "size": 463396,
+     "date": "2026-11-30"
     },
-    "agfo-deploy-center": {
-      "latest": "1.3.0",
-      "versions": {
-        "1.0.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.0.0.zip",
-          "sha256": "06b1dabf852b335cd11fbf646cf3437c899f9ed094df294ba5e8ec2557464a85",
-          "size": 26780,
-          "date": "2026-12-01"
-        },
-        "1.1.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.0.zip",
-          "sha256": "0d70acfacea569e0793dcc5494a0aa4bfb2644b760c8db8fde6c3ef2fe1c488e",
-          "size": 32462,
-          "date": "2026-12-01"
-        },
-        "1.1.1": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.1.zip",
-          "sha256": "404bd4735bac181b3c03fd26f58bc83c727e4eea1bbe060bbcf0b444438f4c5e",
-          "size": 33085,
-          "date": "2026-12-01"
-        },
-        "1.1.2": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.2.zip",
-          "sha256": "940617f2cf5b1159b309001057b8ff86d31e5ac16b1bd6e2349ebbf436b974a6",
-          "size": 33387,
-          "date": "2026-12-01"
-        },
-        "1.1.3": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.3.zip",
-          "sha256": "ded848ac7da42d752a060d83a63de7704125b7f2884447358bc09c04efdb8bc0",
-          "size": 33508,
-          "date": "2026-12-01"
-        },
-        "1.2.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.2.0.zip",
-          "sha256": "24f1621651a5e7d1032fcaeabf44762a52ddc1da35405875cf3277064582050a",
-          "size": 35162,
-          "date": "2026-12-01"
-        },
-        "1.2.1": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.2.1.zip",
-          "sha256": "8f9ee6a817fb958acf73740edb9792203402d790b97d2aab1d858c2a432b250d",
-          "size": 35225,
-          "date": "2026-12-01"
-        },
-        "1.2.2": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.2.2.zip",
-          "sha256": "d1b2f1e0e4e2e7e13f9d77fbcaf28a5479c97272e130d8f646840ce22c25c3df",
-          "size": 35398,
-          "date": "2026-12-01"
-        },
-        "1.3.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.3.0.zip",
-          "sha256": "cd19c9fcd6a77a92ef0553ccbb0266eedc355fbd8c2d5a4acf5fe21dbd52f750",
-          "size": 36375,
-          "date": "2026-12-01"
-        }
-      }
+    "0.5.1": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.1.zip",
+     "version": "0.5.1",
+     "sha256": "c10384d84efae3e775886cc930abd8b31b148b7f258102be0aa484479be1728d",
+     "size": 507373,
+     "date": "2026-11-30"
+    },
+    "0.5.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.2.zip",
+     "version": "0.5.2",
+     "sha256": "e5a44cd79e71690b8f475176cfc23b6a94ae2038df7db20d02ef2fcde21f0b81",
+     "size": 517439,
+     "date": "2026-11-30"
+    },
+    "0.5.3": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.3.zip",
+     "version": "0.5.3",
+     "sha256": "c4cec5a1c407683d56e746557a046169b6828a0e46d080b48f01dee262b285ee",
+     "size": 582958,
+     "date": "2026-11-30"
+    },
+    "0.5.4": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.4.zip",
+     "version": "0.5.4",
+     "sha256": "2b748191744744be9926185c2421840540335838e26a1280f2f78a9695601b5a",
+     "size": 662098,
+     "date": "2026-11-30"
+    },
+    "0.6.0": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.6.0.zip",
+     "version": "0.6.0",
+     "sha256": "7a3da5250c502f9781f0f7cf8645bb537aa556e2154da4b9dc53b55a616be2f7",
+     "size": 1055219,
+     "date": "2026-11-30"
+    },
+    "0.6.1": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.6.1.zip",
+     "version": "0.6.1",
+     "sha256": "46caf93a86a7da84a9869cce753aa8395a994eed5007cae580b2e8b45196d37d",
+     "size": 1238676,
+     "date": "2026-11-30"
+    },
+    "0.7.0": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.0.zip",
+     "version": "0.7.0",
+     "sha256": "53904fb3f7b42ccffe3f0058557e678d8b7976396922688fd3cd071a91e9a09a",
+     "size": 1259672,
+     "date": "2026-11-30"
+    },
+    "0.6.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.6.2.zip",
+     "version": "0.6.2",
+     "sha256": "4216943b737a8ed0fffc37b1eff701abcce8f5da06358366cd03c094b8062768",
+     "size": 1207851,
+     "date": "2026-11-30"
+    },
+    "0.7.1": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.1.zip",
+     "version": "0.7.1",
+     "sha256": "028f0b4c86791da203446f36783a4b6d8c363fa21c324e5d271cbf4e18eb5dcc",
+     "size": 1286226,
+     "date": "2026-11-30"
+    },
+    "0.7.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.2.zip",
+     "version": "0.7.2",
+     "sha256": "6d958b4d405ddb58af69d5be6fc8ee3621317893f02ced448efbfca5a54ccee0",
+     "size": 1292800,
+     "date": "2026-11-30"
+    },
+    "0.7.3": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.3.zip",
+     "version": "0.7.3",
+     "sha256": "dfeab365775faca87c42c4910d1d16955c1150c7b2ef207cacd715aadebcd8b0",
+     "size": 1294411,
+     "date": "2026-11-30"
+    },
+    "0.7.4": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.4.zip",
+     "version": "0.7.4",
+     "sha256": "e8e68d7d439b07c019ce60072b7d2b0ac373e8da524e43505b99d24896a6a876",
+     "size": 1299600,
+     "date": "2026-11-30"
+    },
+    "0.7.5": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.5.zip",
+     "version": "0.7.5",
+     "sha256": "f2a786dfefda02738d8489d72487c736e295677598401c009f581bebfa387cdc",
+     "size": 1301406,
+     "date": "2026-11-30"
+    },
+    "0.7.6": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.6.zip",
+     "version": "0.7.6",
+     "sha256": "f1ba3a80affdb572233006749a3a6a2831b3eef3866322354226b4c7dc0c5aff",
+     "size": 1302338,
+     "date": "2026-11-30"
     }
+   }
+  },
+  "agfo-mail-gate": {
+   "latest": "1.0.0",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-mail-gate/agfo-mail-gate-1.0.0.zip",
+     "version": "1.0.0",
+     "sha256": "a63471c12425b4392ac34773bbdca4e5e6b7ba3d5166ca0868ec37fd8e55c91f",
+     "size": 9785,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-deploy-center": {
+   "latest": "1.3.0",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.0.0.zip",
+     "sha256": "06b1dabf852b335cd11fbf646cf3437c899f9ed094df294ba5e8ec2557464a85",
+     "size": 26780,
+     "date": "2026-12-01"
+    },
+    "1.1.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.0.zip",
+     "sha256": "0d70acfacea569e0793dcc5494a0aa4bfb2644b760c8db8fde6c3ef2fe1c488e",
+     "size": 32462,
+     "date": "2026-12-01"
+    },
+    "1.1.1": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.1.zip",
+     "sha256": "404bd4735bac181b3c03fd26f58bc83c727e4eea1bbe060bbcf0b444438f4c5e",
+     "size": 33085,
+     "date": "2026-12-01"
+    },
+    "1.1.2": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.2.zip",
+     "sha256": "940617f2cf5b1159b309001057b8ff86d31e5ac16b1bd6e2349ebbf436b974a6",
+     "size": 33387,
+     "date": "2026-12-01"
+    },
+    "1.1.3": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.3.zip",
+     "sha256": "ded848ac7da42d752a060d83a63de7704125b7f2884447358bc09c04efdb8bc0",
+     "size": 33508,
+     "date": "2026-12-01"
+    },
+    "1.2.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.2.0.zip",
+     "sha256": "24f1621651a5e7d1032fcaeabf44762a52ddc1da35405875cf3277064582050a",
+     "size": 35162,
+     "date": "2026-12-01"
+    },
+    "1.2.1": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.2.1.zip",
+     "sha256": "8f9ee6a817fb958acf73740edb9792203402d790b97d2aab1d858c2a432b250d",
+     "size": 35225,
+     "date": "2026-12-01"
+    },
+    "1.2.2": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.2.2.zip",
+     "sha256": "d1b2f1e0e4e2e7e13f9d77fbcaf28a5479c97272e130d8f646840ce22c25c3df",
+     "size": 35398,
+     "date": "2026-12-01"
+    },
+    "1.3.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.3.0.zip",
+     "sha256": "cd19c9fcd6a77a92ef0553ccbb0266eedc355fbd8c2d5a4acf5fe21dbd52f750",
+     "size": 36375,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-package-runner": {
+   "latest": "3.1.0",
+   "versions": {
+    "3.1.0": {
+     "file": "agfo-package-runner/agfo-package-runner-3.1.0.zip",
+     "version": "3.1.0",
+     "sha256": "b5a4c8335a53f26675e4ab4959b6852d6ae8607f8c139c01f8431e2d9102866b",
+     "size": 31813,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-wp-backup": {
+   "latest": "1.1.0",
+   "versions": {
+    "1.1.0": {
+     "file": "agfo-wp-backup/agfo-wp-backup-1.1.0.zip",
+     "version": "1.1.0",
+     "sha256": "18e71baf61d3259f31aa20543f9bffa869904505e22ddf00e0d500ec2eb3ff18",
+     "size": 12406,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-app-store": {
+   "latest": "1.2.3",
+   "versions": {
+    "1.2.3": {
+     "file": "agfo-app-store/agfo-app-store-1.2.3.zip",
+     "version": "1.2.3",
+     "sha256": "c445c375b6a5ce6ffae4fbe1ba406b4307f191d7a0a97e3c86c0e41ad33a61ce",
+     "size": 139269,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-ssh-terminal": {
+   "latest": "1.3.3",
+   "versions": {
+    "1.3.3": {
+     "file": "agfo-ssh-terminal/agfo-ssh-terminal-1.3.3.zip",
+     "version": "1.3.3",
+     "sha256": "819e5e8a8dadda6a8dd184e0311911d1546e4707c504c2bb5c61ac2d3fba077a",
+     "size": 121800,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-file-manager": {
+   "latest": "1.0.1",
+   "versions": {
+    "1.0.1": {
+     "file": "agfo-file-manager/agfo-file-manager-1.0.1.zip",
+     "version": "1.0.1",
+     "sha256": "42bf1efe64abe84ec84c43eb9d21a3576537e54b4c8267f310fa994c1dee6253",
+     "size": 3574191,
+     "date": "2026-12-01"
+    }
+   }
   }
+ }
 }

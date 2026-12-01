@@ -1,0 +1,29 @@
+{% extends "baseTemplate/index.html" %}
+{% block title %}AGFO AI Gateway{% endblock %}
+{% block content %}
+<div style="max-width:990px;margin:28px auto;padding:22px;">
+ <a href="/package-runner/applications/">&larr; Uygulamalarım</a>
+ <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:26px;margin-top:15px;">
+  <h1 style="margin-top:0;">AGFO AI Gateway</h1>
+  <p style="color:#475467;">Güvenli ve salt-okunur uygulama envanteri API'si. Sunucuda komut çalıştırma, servis kapatma, dosya yazma veya paket kurma yetkisi vermez.</p>
+  <p><strong>Durum:</strong> {% if enabled %}Etkin (salt-okunur){% else %}Kapalı{% endif %}</p>
+  {% if new_key %}
+  <div style="background:#fffbeb;border:1px solid #fbbf24;padding:15px;border-radius:8px;">
+   <strong>Yeni API anahtarı (yalnızca şimdi gösterilir):</strong>
+   <textarea readonly rows="3" style="width:100%;box-sizing:border-box;margin-top:8px;padding:10px;">{{ new_key }}</textarea>
+   <p style="margin-bottom:0;">Bu anahtarı güvenli bir kasada sakla. ChatGPT sohbetine veya ekran görüntüsüne yapıştırma.</p>
+  </div>
+  {% endif %}
+  <form method="post" action="/package-runner/gateway/key/" style="display:flex;gap:12px;flex-wrap:wrap;margin:24px 0;">
+   {% csrf_token %}
+   <button type="submit" name="action" value="issue" style="padding:11px 16px;background:#101828;border:0;color:white;border-radius:8px;cursor:pointer;">{% if enabled %}Anahtarı yenile{% else %}API anahtarı oluştur ve etkinleştir{% endif %}</button>
+   {% if enabled %}<button type="submit" name="action" value="revoke" style="padding:11px 16px;background:white;border:1px solid #b42318;color:#b42318;border-radius:8px;cursor:pointer;">Erişimi iptal et</button>{% endif %}
+  </form>
+  <h3>API uçları</h3>
+  <p><code>GET /package-runner/api/v1/health/</code></p>
+  <p><code>GET /package-runner/api/v1/apps/</code></p>
+  <p><strong>Kimlik doğrulama:</strong> <code>Authorization: Bearer &lt;API_KEY&gt;</code> · yalnızca HTTPS.</p>
+  <p style="color:#667085;">Bu arayüz bir API sunar; ChatGPT'nin otomatik erişimi için ayrıca desteklenen bir MCP/uygulama bağlantısı gerekir. API anahtarı oluşturmak tek başına ChatGPT'yi bağlamaz.</p>
+ </div>
+</div>
+{% endblock %}

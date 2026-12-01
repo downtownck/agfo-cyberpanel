@@ -18,11 +18,13 @@ Ortak tasarım kuralları:
 
 | Araç | Sürüm | Ne yapar |
 |---|---|---|
-| [agfo-ssh-terminal](agfo-ssh-terminal/) | 1.3.2 | Tarayıcıdan PuTTY tarzı SSH terminali; root kabuğu, sekmeler, kayıtlı oturumlar |
+| [agfo-ssh-terminal](agfo-ssh-terminal/) | 1.3.3 | Tarayıcıdan PuTTY tarzı SSH terminali; root kabuğu, sekmeler, kayıtlı oturumlar |
 | [agfo-ssh-menu](agfo-ssh-menu/) | 1.5.1 | CyberPanel kenar menüsünü düzenler: girdi ekler, günceller, siler |
-| [agfo-firewall-ai](agfo-firewall-ai/) | 1.1.2 | CrowdSec üzerine AI destekli güvenlik duvarı paneli; öneri üretir, siz onaylarsınız |
-| [agfo-app-store](agfo-app-store/) | 1.2.0 | Uygulama kurma ve kaldırma (63 uygulama, sunucuda sağlık testi), AI destekli hata analizi ve katalog onarımı, Runner araçlarını yönetme, **CyberPanel menü editörü** |
+| agfo-firewall-ai | — | Özel depo downtownck/agfosecurity içinde; `agfo-sec-update` ile güncellenir |
+| [agfo-app-store](agfo-app-store/) | 1.2.3 | Uygulama kurma ve kaldırma (63 uygulama, sunucuda sağlık testi), AI destekli hata analizi ve katalog onarımı, Runner araçlarını yönetme, **CyberPanel menü editörü** |
 | [agfo-file-manager](agfo-file-manager/) | 1.0.1 | Root yetkili web dosya yöneticisi (Tiny File Manager uyarlaması): tüm diskte gezinme, kod düzenleyici, sürükle-bırak yükleme, zip, izinler |
+| [agfo-package-runner](agfo-package-runner/) | 3.1.0 | CyberPanel içi paket çalıştırıcı (`/package-runner/`); iki sunucuda aynı kod |
+| [agfo-wp-backup](agfo-wp-backup/) | 1.1.0 | CyberPanel içi WordPress site yedeği (`/wp-backup/`), ilerleme çubuğu |
 | [agfo-mail-gate](agfo-mail-gate/) | 1.0.0 | Purelymail anahtarını sunucuda saklar; WordPress sitelerine yalnız kendi alan adlarında hesap ekleme/kapatma/şifre izni verir (yalnız 127.0.0.1:18127) |
 | [agfo-deploy-center](agfo-deploy-center/) | 1.3.0 | Netcup: iki sunucudaki WordPress eklentilerinin envanteri, git + ZIP arşivi ve kurulu sitelere sıralı dağıtım (önce agfo.dev, sağlık kontrolü, otomatik geri alma) — port 8829 |
 | [agfo-domain-manager](agfo-domain-manager/) | 0.6.2 | Netcup üzerinden iki sunucu yönetimi, doğrulanmış Tailscale SSH geçişi, mail şablonu, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
@@ -37,7 +39,7 @@ AGFO_SSH_DOMAIN=alanadiniz.com bash agfo-ssh-terminal/install.sh
 bash agfo-ssh-menu/install.sh
 
 # Güvenlik duvarı paneli (8823) — CrowdSec'i de kurar
-AGFO_FW_DOMAIN=alanadiniz.com AGFO_FW_ALLOW_IPS="sabit.ip.adresiniz" bash agfo-firewall-ai/install.sh
+# Firewall AI: agfosecurity deposu -> agfo-sec-update apply firewall-ai
 
 # Uygulama mağazası (8824) — alan adını CyberPanel sertifikasından kendisi bulur
 bash agfo-app-store/install.sh

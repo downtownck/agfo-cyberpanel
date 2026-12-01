@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""AGFO Package Runner privileged execution bridge.
+
+Root-only queue/execute. Accepts exact 32-hex IDs and verified package hashes.
+Uploaded packages are copied into a root-owned isolated workspace before running.
+"""
+import hashlib
+import grp
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import zipfile
+
+BASE = Path('/var/lib/agfo-package-runner')
+INBOX = BASE / 'inbox'
+LOGS = BASE / 'logs'
+RESULTS = BASE / 'results'
+WORK = BASE / 'work'
+ID = re.compile(r'[a-f0-9]{32}\Z')
+SHA = re.compile(r'[a-f0-9]{64}\Z')
+MAX_PACKAGE = 25 * 1024 * 1024
+MAX_UNPACKED = 200 * 1024 * 1024
+MAX_ENTRIES = 1500
+
+
+def fail(message):
+    print('AGFO Runner: ' + message, file=sys.stderr)
+    sys.exit(1)
+
+
+def validate_args(argv):
+    if len(argv) != 4 or argv[1] not in ('queue', 'execute'):
+        fail('Usage: agfo-package-runner-exec queue|execute JOBID SHA256')
+    _, action, job, digest = argv
+    if not ID.fullmatch(job) or not SHA.fullmatch(digest):
+        fail('Invalid job identifier or checksum')
+    return action, job, digest
+
+
+def package_path(job):
+    folder = INBOX / job
+    if folder.is_symlink() or not folder.is_dir():
+        fail('Job directory unavailable')
+    paths = [folder / 'package.sh', folder / 'package.zip']
+    present = [p for p in paths if p.is_file() and not p.is_symlink()]
+    if len(present) != 1:
+        fail('Expected exactly one ordinary package file')
+    return present[0]
+
+
+def secure_copy(source, destination, digest):
+    flags = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0)
+    fd = os.open(source, flags)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_size > MAX_PACKAGE:
+            fail('Invalid package type or size')
+        hasher = hashlib.sha256()
+        with os.fdopen(fd, 'rb', closefd=False) as stream, destination.open('xb') as out:
+            while True:
+                data = stream.read(1024 * 1024)
+                if not data:
+                    break
+                hasher.update(data)
+                out.write(data)
+        if hasher.hexdigest() != digest:
+            fail('Package checksum mismatch')
+    finally:
+        os.close(fd)
+    os.chmod(destination, 0o600)
+
+
+def unpack_zip(archive, directory):
+    with zipfile.ZipFile(archive) as z:
+        infos = z.infolist()
+        if len(infos) > MAX_ENTRIES or sum(i.file_size for i in infos) > MAX_UNPACKED:
+            fail('Unsafe archive size')
+        for item in infos:
+            name = item.filename
+            parts = Path(name).parts
+            mode = (item.external_attr >> 16) & 0o170000
+            if not name or name.startswith('/') or '\\' in name or '..' in parts or not parts:
+                fail('Unsafe ZIP member path')
+            if mode == stat.S_IFLNK or (mode not in (0, stat.S_IFDIR, stat.S_IFREG)):
+                fail('ZIP contains links or special file types')
+        scripts = [n for n in ('install.sh', 'upgrade.sh', 'run.sh')
+                   if n in {item.filename for item in infos}]
+        if not scripts:
+            fail('ZIP has no install.sh, upgrade.sh or run.sh at archive root')
+        z.extractall(directory)
+        selected = scripts[0]
+        result = directory / selected
+        if not result.is_file() or result.is_symlink():
+            fail('Invalid entrypoint')
+        os.chmod(result, 0o700)
+        return result
+
+
+def execute(job, digest):
+    logfile = LOGS / (job + '.log')
+    exitfile = RESULTS / (job + '.exit')
+    exit_code = 1
+    with logfile.open('x', encoding='utf-8') as log:
+        os.chmod(logfile, 0o640)
+        os.chown(logfile, 0, grp.getgrnam('cyberpanel').gr_gid)
+        try:
+            source = package_path(job)
+            workspace = Path(tempfile.mkdtemp(prefix=job+'-', dir=WORK))
+            os.chmod(workspace, 0o700)
+            target = workspace / source.name
+            secure_copy(source, target, digest)
+            script = target if target.suffix == '.sh' else unpack_zip(target, workspace / 'extract')
+            log.write('AGFO Runner executing verified package: ' + job + '\n')
+            log.flush()
+            run = subprocess.run(['/bin/bash', str(script)], cwd=script.parent,
+                                 stdout=log, stderr=subprocess.STDOUT,
+                                 timeout=1800, check=False)
+            exit_code = run.returncode
+        except subprocess.TimeoutExpired:
+            log.write('\nExecution timed out after 1800 seconds.\n')
+            exit_code = 124
+        except Exception as exc:
+            log.write('Runner bridge error: ' + type(exc).__name__ + ': ' + str(exc) + '\n')
+        finally:
+            log.write('\nExit code: ' + str(exit_code) + '\n')
+            log.flush()
+            exitfile.write_text(str(exit_code) + '\n', encoding='utf-8')
+            os.chmod(exitfile, 0o640)
+            os.chown(exitfile, 0, grp.getgrnam('cyberpanel').gr_gid)
+
+
+def queue(job, digest):
+    package = package_path(job)
+    if package.stat().st_size > MAX_PACKAGE:
+        fail('Package exceeds size limit')
+    lock = RESULTS / (job + '.lock')
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        os.close(fd)
+    except FileExistsError:
+        fail('This package has already been queued')
+    try:
+        result = subprocess.run([
+            '/usr/bin/systemd-run', '--quiet', '--no-block', '--collect',
+            '--unit', 'agfo-runner-' + job,
+            '--property=RuntimeMaxSec=1900',
+            sys.executable, os.path.realpath(__file__), 'execute', job, digest,
+        ], capture_output=True, text=True, timeout=12, check=False)
+        if result.returncode != 0:
+            fail('Unable to start runner service: ' + result.stderr.strip()[:400])
+        print('Queued ' + job)
+    except BaseException:
+        lock.unlink(missing_ok=True)
+        raise
+
+
+if __name__ == '__main__':
+    if os.geteuid() != 0:
+        fail('Root privileges required')
+    action, job, digest = validate_args(sys.argv)
+    if action == 'queue':
+        queue(job, digest)
+    else:
+        execute(job, digest)

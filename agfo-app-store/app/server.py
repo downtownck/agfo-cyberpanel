@@ -38,7 +38,7 @@ import suggest
 import store
 
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.3"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")

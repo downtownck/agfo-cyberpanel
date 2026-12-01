@@ -28,6 +28,12 @@ if [ -n "$PORT" ]; then
   fi
 fi
 
+# CyberPanel menusundeki kendi girdisini kaldir.
+if [ -f "${INSTALL_DIR}/menu/register.sh" ]; then
+  bash "${INSTALL_DIR}/menu/register.sh" remove "${INSTALL_DIR}" "AGFO SSH Terminal" || true
+  rm -rf "${INSTALL_DIR}/menu"
+fi
+
 if [ "$PURGE" = "1" ]; then
   rm -rf "${INSTALL_DIR}" /var/log/${APP_SLUG}
   echo "[${APP_SLUG}] tamamen kaldirildi (config dahil)"

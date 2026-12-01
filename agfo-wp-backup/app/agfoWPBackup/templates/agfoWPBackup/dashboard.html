@@ -1,0 +1,12 @@
+{% extends "baseTemplate/index.html" %}
+{% block title %}WordPress Backup & Restore{% endblock %}
+{% block content %}
+<style>
+.wpw{max-width:1250px;margin:auto;padding:28px}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:20px}.muted{color:#667085}.tag{display:inline-block;background:#f2f4f7;border-radius:99px;padding:4px 8px;font-size:11px;margin-right:5px}.btn{display:inline-block;background:#101828;color:#fff!important;border-radius:9px;padding:9px 14px;text-decoration:none}
+</style>
+<div class="wpw"><h1>WordPress Backup & Restore</h1><p class="muted">Site-level WordPress backup and safe component restore.</p>
+{% if error %}<div class="card" style="border-color:#fda29b">{{ error }}</div>{% endif %}
+<div class="grid">
+{% for s in sites %}<div class="card"><h3>{{ s.domain }}</h3><p class="muted">{{ s.root }}</p><span class="tag">WordPress {{ s.wordpress_version|default:"?" }}</span><span class="tag">{{ s.backup_count }} backups</span><p><a class="btn" href="/wp-backup/site/{{ s.domain }}/">Manage</a></p></div>{% empty %}<div class="card"><p>No WordPress sites detected under /home/*/public_html.</p></div>{% endfor %}
+</div></div>
+{% endblock %}

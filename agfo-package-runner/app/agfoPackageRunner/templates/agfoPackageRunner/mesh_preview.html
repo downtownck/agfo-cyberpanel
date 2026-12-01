@@ -1,0 +1,19 @@
+{% extends "baseTemplate/index.html" %}
+{% block title %}Server Mesh · Önizleme{% endblock %}
+{% block content %}
+<div style="max-width:1150px;margin:24px auto;padding:20px;background:#fff;border:1px solid #dce4ea;border-radius:14px;color:#263547">
+  <a href="/package-runner/mesh/">← Server Mesh</a>
+  <h1>Aktarım Önizlemesi</h1>
+  <p><b>Transfer:</b> <code>{{ report.transfer_id }}</code></p>
+  <p><b>Kaynak:</b> {{ report.source }} · <b>Durum:</b> {{ report.activation }}</p>
+  <p><b>Dosyalar:</b> {{ report.total_files }} · Aynı: {{ report.counts.SAME }} · Farklı: {{ report.counts.DIFFERENT }} · Eksik: {{ report.counts.MISSING }}</p>
+  <p style="background:#fff6e5;border:1px solid #ead29c;border-radius:8px;padding:12px">Kaynak uygulama dosyaları aktarılır; sistem ayarları, sırlar, veritabanları ve servis başlatma otomatik etkinleştirilmez. Farklı mevcut dosyalar ezilmez.</p>
+  <h3>Bileşenler</h3>
+  <div style="overflow-wrap:anywhere">{% for component in report.components %}<p><code>{{ component }}</code></p>{% endfor %}</div>
+  <h3>Dosya Farkları</h3>
+  {% if report.truncated %}<p>İlk 250 dosya gösteriliyor; ayrıntılı rapor sunucunun root-only staging klasöründe tutulur.</p>{% endif %}
+  <div style="max-height:570px;overflow:auto"><table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left;padding:8px">Hedef dosya</th><th style="text-align:left;padding:8px">Durum</th></tr></thead><tbody>
+  {% for entry in report.files %}<tr><td style="padding:8px;border-top:1px solid #e5ebef;overflow-wrap:anywhere"><code>{{ entry.path }}</code></td><td style="padding:8px;border-top:1px solid #e5ebef">{{ entry.state }}</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>
+{% endblock %}

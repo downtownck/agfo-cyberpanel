@@ -1,0 +1,191 @@
+{% extends "baseTemplate/index.html" %}
+
+{% block title %}
+Package Review
+{% endblock %}
+
+{% block content %}
+
+<div style="
+    max-width:1100px;
+    margin:auto;
+    padding:28px;
+">
+
+<a href="/package-runner/">
+&larr; Package Runner
+</a>
+
+<div style="
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:16px;
+    padding:24px;
+    margin-top:18px;
+">
+
+<h1>{{ meta.name }}</h1>
+
+<p>
+<strong>Status:</strong>
+{{ status }}
+</p>
+
+<p>
+<strong>SHA256:</strong>
+<code>{{ meta.sha256 }}</code>
+</p>
+
+<p>
+<strong>Size:</strong>
+{{ meta.size }} bytes
+</p>
+
+
+{% if warnings %}
+
+<div style="
+    background:#fff7ed;
+    border:1px solid #fed7aa;
+    border-radius:10px;
+    padding:14px;
+    margin:15px 0;
+">
+
+<strong>Detected system operations</strong>
+
+<ul>
+{% for warning in warnings %}
+<li>{{ warning }}</li>
+{% endfor %}
+</ul>
+
+</div>
+
+{% endif %}
+
+
+{% if status == "Ready" %}
+
+<form
+    method="post"
+    action="/package-runner/run/{{ job }}/"
+>
+
+{% csrf_token %}
+
+<input
+    type="hidden"
+    name="confirm"
+    value="YES"
+>
+
+<button
+    type="submit"
+    onclick="
+        return confirm(
+            'Run this package as root?'
+        )
+    "
+    style="
+        padding:11px 18px;
+        background:#101828;
+        color:white;
+        border:0;
+        border-radius:9px;
+        cursor:pointer;
+    "
+>
+Run Package
+</button>
+
+</form>
+
+{% endif %}
+
+
+{% if status == "Running" %}
+
+<p>
+Package is running.
+Refresh this page to see progress.
+</p>
+
+<button
+    onclick="location.reload()"
+    style="
+        padding:9px 15px;
+        border-radius:8px;
+        border:1px solid #ddd;
+        background:#fff;
+    "
+>
+Refresh
+</button>
+
+{% endif %}
+
+</div>
+
+
+{% if log %}
+
+<div style="
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:16px;
+    padding:24px;
+    margin-top:18px;
+">
+
+<h3>Execution Log</h3>
+
+<pre style="
+    background:#101828;
+    color:#e5e7eb;
+    padding:16px;
+    border-radius:10px;
+    white-space:pre-wrap;
+    max-height:600px;
+    overflow:auto;
+">{{ log }}</pre>
+
+{% if exit_code != None %}
+
+<p>
+Exit code:
+<strong>{{ exit_code }}</strong>
+</p>
+
+{% endif %}
+
+</div>
+
+{% endif %}
+
+
+<div style="
+    background:#fff;
+    border:1px solid #e5e7eb;
+    border-radius:16px;
+    padding:24px;
+    margin-top:18px;
+">
+
+<h3>Package Preview</h3>
+
+<pre style="
+    background:#f8fafc;
+    border:1px solid #e5e7eb;
+    border-radius:10px;
+    padding:16px;
+    white-space:pre-wrap;
+    max-height:600px;
+    overflow:auto;
+">{{ preview }}</pre>
+
+</div>
+
+</div>
+
+{% endblock %}

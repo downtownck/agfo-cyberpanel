@@ -1,0 +1,35 @@
+{% extends "baseTemplate/index.html" %}
+{% block title %}AGFO Uygulama Ayrıntıları{% endblock %}
+{% block content %}
+<div style="max-width:1000px;margin:28px auto;padding:22px;">
+ <a href="/package-runner/applications/">&larr; Uygulamalarım</a>
+ <div style="background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:25px;margin-top:15px;">
+  <h1 style="margin-top:0;">{{ app.name }}</h1>
+  <table style="width:100%;border-collapse:collapse;line-height:2.3;overflow-wrap:anywhere;">
+   <tr><th style="text-align:left;">Tür</th><td>{{ app.kind }}</td></tr>
+   <tr><th style="text-align:left;">Sürüm</th><td>{{ app.version }}</td></tr>
+   <tr><th style="text-align:left;">Durum</th><td>{{ app.state }}</td></tr>
+   <tr><th style="text-align:left;">Kurulum yolu</th><td><code>{{ app.path }}</code></td></tr>
+  </table>
+  <p style="color:#667085;">{{ app.note }}</p>
+  {% if app.kind == 'CyberPanel' or app.kind == 'Docker' or app.kind == 'Standalone' %}
+  <div style="margin:20px 0 12px;padding:16px;border:1px solid #d0e2da;border-radius:10px;background:#f4fbf7;">
+   <a href="/package-runner/applications/{% if app.kind == 'CyberPanel' %}django{% elif app.kind == 'Docker' %}docker{% else %}native{% endif %}/{{ app.slug|urlencode }}/download/"
+      style="display:inline-block;background:#176246;color:#fff;border-radius:9px;padding:11px 17px;font-weight:650;text-decoration:none;">
+      &#8595; Uygulamanın Kaynak ZIP'ini İndir
+   </a>
+   <div style="font-size:13px;color:#344054;margin-top:9px;line-height:1.5;">
+     Uygulamanın kurulu kaynak dosyalarını tek ZIP olarak indirir. Parola, anahtar,
+     günlük, önbellek, sanal ortam ve çalışma verileri güvenlik amacıyla arşiv dışındadır.
+     Bu bir kaynak yedeğidir; tek başına sunucu kurulumu veya veri tabanı yedeği değildir.
+     Başkalarıyla paylaşmadan önce içeriği kontrol edin.
+   </div>
+  </div>
+  {% else %}
+  <p style="color:#667085;">Bu kayıt bir systemd servis tanımıdır. Tam uygulama kaynakları güvenilir biçimde belirlenemediğinden ZIP indirme sunulmaz.</p>
+  {% endif %}
+  <p><a href="/package-runner/">Güncelleme paketi yükle</a>{% if app.kind == 'Docker' %} · <a href="/apps/">AGFO App Store</a>{% endif %}</p>
+  <p style="background:#f8fafc;padding:12px;border-radius:8px;color:#475467;">Bu sürümde uygulama durdurma ve kaldırma işlemleri kapalıdır. Bağımlılıkları tanımadığımız uygulamalarda güvenli yaklaşım budur.</p>
+ </div>
+</div>
+{% endblock %}

@@ -1,0 +1,1 @@
+cyberpanel ALL=(root) NOPASSWD: /usr/local/sbin/agfo-package-runner-exec queue *

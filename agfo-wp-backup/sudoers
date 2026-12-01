@@ -1,0 +1,3 @@
+cyberpanel ALL=(root) NOPASSWD: /usr/local/sbin/agfo-wpbackupctl list-sites
+cyberpanel ALL=(root) NOPASSWD: /usr/local/sbin/agfo-wpbackupctl queue-backup *
+cyberpanel ALL=(root) NOPASSWD: /usr/local/sbin/agfo-wpbackupctl queue-restore *

@@ -1,0 +1,10 @@
+{% extends "baseTemplate/index.html" %}
+{% block title %}{{ site.domain }} Backup{% endblock %}
+{% block content %}
+<style>
+.wpw{max-width:1150px;margin:auto;padding:28px}.card{background:#fff;border:1px solid #e5e7eb;border-radius:16px;padding:22px;margin-top:18px}.row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px solid #eee}.muted{color:#667085}.btn{background:#101828;color:#fff;border:0;border-radius:9px;padding:10px 15px;cursor:pointer}.tag{background:#f2f4f7;border-radius:99px;padding:4px 8px;font-size:11px}
+</style>
+<div class="wpw"><a href="/wp-backup/">&larr; WordPress sites</a><h1>{{ site.domain }}</h1><p class="muted">{{ site.root }} · WordPress {{ site.wordpress_version|default:"?" }}</p>
+<div class="card"><h3>Create Backup</h3><form method="post" action="/wp-backup/site/{{ site.domain }}/create/">{% csrf_token %}<label><input type="checkbox" name="components" value="files" checked> Files</label>&nbsp;&nbsp;<label><input type="checkbox" name="components" value="database" checked> Database</label><p><button class="btn" type="submit">Create Backup</button></p></form></div>
+<div class="card"><h3>Backups</h3>{% for b in backups %}<div class="row"><div><a href="/wp-backup/site/{{ site.domain }}/backup/{{ b.id }}/"><strong>{{ b.id }}</strong></a><br><span class="muted">{{ b.manifest.created_at }} · {{ b.manifest.kind }}</span></div><div>{{ b.size }}<br>{% for c in b.manifest.components %}<span class="tag">{{ c }}</span>{% endfor %}</div></div>{% empty %}<p class="muted">No backups yet.</p>{% endfor %}</div>
+</div>{% endblock %}
