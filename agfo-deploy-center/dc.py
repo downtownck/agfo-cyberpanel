@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.1
+- Panel: satır seçim kutusu ile seçili satır aynı sınıfı kullanıyordu, seçim sayılmıyordu; düzeltildi. Boş seçimde toplu pencere açılmaz.
+
 ## 1.2.0
 - Toplu işlem: satır kutucukları, "Tümü" seçimi, alt çubukta Dağıt / Kaldır / Temizle. Toplu dağıtım her öğenin son onaylı sürümünü kurulu sitelere götürür; toplu kaldırma seçilen sitelerde, öğenin kurulu olduğu yerlerde çalışır. İlk hatada durur.
 - Dağıtım ve kaldırma pencerelerinde "Yedek al" seçeneği (varsayılan açık, kapatılabilir).
