@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.2
+- Toplu kaldırmada hiçbir sitede kurulu olmayan öğeler atlanır ve pencerede belirtilir; hepsi kurulu değilse pencere açılmaz.
+- "Kurulu değil" filtresi: yalnız arşivde duran öğeler.
+
 ## 1.2.1
 - Panel: satır seçim kutusu ile seçili satır aynı sınıfı kullanıyordu, seçim sayılmıyordu; düzeltildi. Boş seçimde toplu pencere açılmaz.
 
