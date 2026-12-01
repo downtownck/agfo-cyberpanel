@@ -5,11 +5,12 @@
 #
 # Ortam degiskenleri (hepsi istege bagli):
 #   AGFO_DNS_PORT=8827          dis port
+#   AGFO_DNS_DOMAIN=alan.adi    sertifika/panel alan adi (verilmezse agfocert.net, agfo.app, hostname)
 #   AGFO_DNS_ALLOW_IPS=1.2.3.4  panele erisebilecek IP'ler (virgulle)
 #   AGFO_DNS_PHP=8.4            lsphp surumu (verilmezse 8.2+ en yenisi)
 #   AGFO_DNS_NS1/NS2/HOSTMASTER yeni bolgeler icin varsayilanlar
 set -euo pipefail
-APP_VERSION="1.0.0"
+APP_VERSION="1.0.1"
 SLUG="agfo-dns"
 PA_VER="4.4.3"
 PA_SHA="7ac0bf019dc183ba1790ec9dafa54bce124e251dda1a5e96f24fc965896262a9"
@@ -153,7 +154,7 @@ chown root:agfo-dns "$DIR/poweradmin/config/settings.php"; chmod 640 "$DIR/power
 
 # --- on panel ayarlari (varsa korunur) ---
 CERT=""; KEY=""
-for d in /etc/letsencrypt/live/$(hostname -f 2>/dev/null) /etc/letsencrypt/live/agfocert.net /etc/letsencrypt/live/agfo.app; do
+for d in ${AGFO_DNS_DOMAIN:+/etc/letsencrypt/live/$AGFO_DNS_DOMAIN} /etc/letsencrypt/live/agfocert.net /etc/letsencrypt/live/agfo.app /etc/letsencrypt/live/$(hostname -f 2>/dev/null); do
   [ -f "$d/fullchain.pem" ] && { CERT="$d/fullchain.pem"; KEY="$d/privkey.pem"; break; }
 done
 [ -n "$CERT" ] || { CERT=/usr/local/lscp/conf/cert.pem; KEY=/usr/local/lscp/conf/key.pem; }

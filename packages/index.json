@@ -264,13 +264,20 @@
    }
   },
   "agfo-dns": {
-   "latest": "1.0.0",
+   "latest": "1.0.1",
    "versions": {
     "1.0.0": {
      "file": "agfo-dns/agfo-dns-1.0.0.zip",
      "version": "1.0.0",
      "sha256": "b5054643ddfa09fe8a5800b6903d62187a89c168baf14627b90ce5a5f6cfd0d1",
      "size": 15148,
+     "date": "2026-12-01"
+    },
+    "1.0.1": {
+     "file": "agfo-dns/agfo-dns-1.0.1.zip",
+     "version": "1.0.1",
+     "sha256": "d4a446f3bb353ab347df1dc8ad0610b45e9278e14b2cbe81d3e61b8f74b94a19",
+     "size": 15278,
      "date": "2026-12-01"
     }
    }
