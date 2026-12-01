@@ -165,8 +165,8 @@
         },
         "1.2.0": {
           "file": "agfo-deploy-center/agfo-deploy-center-1.2.0.zip",
-          "sha256": "24f1621651a5e7d1032fcaeabf44762a52ddc1da35405875cf3277064582050a",
-          "size": 35162,
+          "sha256": "ba0119898e334f9d7a80c47ad583e74bcdb334b903e857897df6a460aa3161b0",
+          "size": 35171,
           "date": "2026-12-01"
         }
       }
