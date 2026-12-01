@@ -1,0 +1,19 @@
+[Unit]
+Description=AGFO DNS - Poweradmin PHP backend (127.0.0.1:18097)
+After=network-online.target mariadb.service mysql.service
+
+[Service]
+Type=simple
+User=agfo-dns
+Group=agfo-dns
+WorkingDirectory=/opt/agfo-dns/poweradmin
+ExecStart=@PHP@ -d variables_order=EGPCS -d upload_max_filesize=8M -S 127.0.0.1:18097 -t /opt/agfo-dns/poweradmin /opt/agfo-dns/app/router.php
+Environment=PHP_CLI_SERVER_WORKERS=4
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target

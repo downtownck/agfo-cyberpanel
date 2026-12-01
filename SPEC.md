@@ -52,14 +52,17 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 
 | Slug | Sürüm | Port | Tema (bugün) |
 |---|---|---|---|
-| agfo-ssh-terminal | 1.3.2 | 8822 | koyu |
-| agfo-firewall-ai | 1.1.2 | 8823 | koyu |
-| agfo-app-store | 1.2.0 | 8824 | koyu |
-| agfo-domain-manager | 0.5.4 | 8825 | açık |
+| agfo-ssh-terminal | 1.3.3 | 8822 | koyu |
+| agfo-firewall-ai | 1.8.1 (agfosecurity deposu) | 8823 | koyu |
+| agfo-app-store | 1.2.3 | 8824 | koyu |
+| agfo-domain-manager | 0.7.6 | 8825 | açık |
 | agfo-file-manager | 1.0.1 | 8826 (+ iç 18096) | açık (TFM) |
 | agfo-ssh-menu | 1.5.1 | — | — |
 | agfo-mail-gate | 1.0.0 | — (iç 18127) | arayüz yok |
-| (Netcup'ta başka uygulama) | — | 8827, 8828 | — |
+| agfo-dns | 1.0.0 | 8827 (+ iç 18097) | Poweradmin |
+| AGFO Backup (Backrest, depo dışı) | — | 8828 | — |
+| agfo-package-runner | 3.1.1 | CyberPanel içi /package-runner/ | açık |
+| agfo-wp-backup | 1.1.1 | CyberPanel içi /wp-backup/ | açık |
 | agfo-deploy-center | 1.3.0 | 8829 (Netcup) | açık |
 
 **Port kuralı:** yeni araç, bu tablodaki ilk boş portu alır (8825, sonra

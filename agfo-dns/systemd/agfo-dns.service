@@ -1,0 +1,14 @@
+[Unit]
+Description=AGFO DNS (Poweradmin on panel)
+After=network-online.target agfo-dns-php.service
+Wants=agfo-dns-php.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /opt/agfo-dns/app/server.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
