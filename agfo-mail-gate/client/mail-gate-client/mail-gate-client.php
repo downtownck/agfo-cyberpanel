@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Mail Gate Client
  * Description:       Sunucudaki Mail Gate servisi üzerinden bu sitenin alan adındaki e-posta hesaplarını yönetir (ekle, kapat, şifre).
- * Version:           1.0.0
+ * Version:           1.0.1
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * License:           GPL-2.0-or-later
@@ -13,7 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'MGC_VERSION', '1.0.0' );
+define( 'MGC_VERSION', '1.0.1' );
 
 final class Mail_Gate_Client {
 	const OPT  = 'mail_gate_client';
@@ -72,7 +72,7 @@ final class Mail_Gate_Client {
 					'X-Mail-Gate-Key'   => $o['key'],
 					'X-Mail-Gate-Actor' => $user && $user->exists() ? $user->user_login : 'system',
 				),
-				'body'    => wp_json_encode( $body ),
+				'body'    => wp_json_encode( $body ? $body : new stdClass() ), // CHANGED: 1.0.1 empty body must be a JSON object, not [].
 			)
 		);
 		if ( is_wp_error( $r ) ) {

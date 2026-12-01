@@ -1,4 +1,11 @@
 Tarih: 2026-12-01
+Eski Versiyon: 1.0.0
+Yeni Versiyon: 1.0.1
+Değişiklik Tipi: PATCH
+Değişen Dosyalar:
+- mail-gate-client.php (boş istek gövdesi [] yerine {} gönderiliyor; liste "Geçersiz istek" veriyordu)
+
+Tarih: 2026-12-01
 Yeni Versiyon: 1.0.0
 Değişiklik Tipi: MAJOR (ilk sürüm)
 Değişen Dosyalar:
