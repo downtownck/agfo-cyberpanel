@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.1
+- Aktif tema ve aktif eklenti bilgisi wp-cli olmayan sunucuda da okunur (WordPress SHORTINIT); kaldırmada pasifleştirme/geri etkinleştirme wp-cli yoksa doğrudan seçenek üzerinden yapılır.
+
 ## 1.1.0
 - Temalar: tarama, git + ZIP arşiv, dağıtım, yedek ve geri alma eklentilerle aynı akışta (`--theme`). Aktif tema işaretlenir.
 - Kaldırma: seçilen sitelerden eklenti/tema kaldırma (önce yedek, eklenti pasifleştirilir, veritabanı korunur, sağlık kontrolü başarısızsa geri konur). Aktif tema ve ana teması kaldırılamaz.

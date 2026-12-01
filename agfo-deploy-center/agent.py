@@ -31,7 +31,7 @@ import time
 import urllib.error
 import urllib.request
 
-AGENT_VERSION = "1.1.0"
+AGENT_VERSION = "1.1.1"
 STATE = "/var/lib/agfo/deploy-center-agent"
 BACKUPS = os.path.join(STATE, "backups")
 SG_SOCK = "/run/agfo-safeguard-console.sock"
@@ -209,18 +209,6 @@ def scan_dir(root, kind):
     return out
 
 
-def active_theme(domain, s):
-    """Stylesheet slug of the active theme (best effort, via wp-cli)."""
-    try:
-        php = next(c for c in ("/usr/local/lsws/lsphp83/bin/php", "/usr/local/lsws/lsphp82/bin/php", "/usr/local/lsws/lsphp84/bin/php") if os.path.isfile(c))
-        r = subprocess.run(["sudo", "-u", s["user"], php, "/usr/bin/wp", "option", "get", "stylesheet", "--skip-plugins", "--skip-themes", "--path=" + s["root"]],
-                           capture_output=True, timeout=30)
-        v = r.stdout.decode("utf-8", "replace").strip()
-        return v if SLUG_RE.match(v or "") else ""
-    except Exception:
-        return ""
-
-
 def wp_cli(s, *args, timeout=60):
     php = next((c for c in ("/usr/local/lsws/lsphp83/bin/php", "/usr/local/lsws/lsphp82/bin/php", "/usr/local/lsws/lsphp84/bin/php") if os.path.isfile(c)), None)
     if not php or not os.path.isfile("/usr/bin/wp"):
@@ -231,11 +219,50 @@ def wp_cli(s, *args, timeout=60):
         return None
 
 
+PHP_CANDIDATES = ("/usr/local/lsws/lsphp83/bin/php", "/usr/local/lsws/lsphp82/bin/php", "/usr/local/lsws/lsphp84/bin/php", "/usr/bin/php")
+
+
+def wp_php(s, code, timeout=60):
+    """Run PHP with WordPress SHORTINIT (options + $wpdb) as the site user; works without wp-cli. Returns stdout or None."""
+    php = next((c for c in PHP_CANDIDATES if os.path.isfile(c)), None)
+    if not php or not s.get("user"):
+        return None
+    boot = "error_reporting(0);define('SHORTINIT',true);chdir(%s);require 'wp-load.php';" % json.dumps(s["root"])
+    try:
+        r = subprocess.run(["sudo", "-u", s["user"], php, "-r", boot + code], capture_output=True, timeout=timeout)
+        return r.stdout.decode("utf-8", "replace") if r.returncode == 0 else None
+    except Exception:
+        return None
+
+
+def site_state(s):
+    out = wp_php(s, "echo json_encode(array('stylesheet'=>get_option('stylesheet'),'template'=>get_option('template'),'active'=>array_values((array)get_option('active_plugins',array()))));")
+    try:
+        return json.loads(out or "{}")
+    except ValueError:
+        return {}
+
+
+def active_theme(domain, s):
+    v = str(site_state(s).get("stylesheet") or "")
+    return v if SLUG_RE.match(v) else ""
+
+
 def active_plugins(domain, s):
-    r = wp_cli(s, "plugin", "list", "--status=active,active-network", "--field=name", "--skip-plugins", "--skip-themes")
-    if not r or r.returncode != 0:
-        return []
-    return [x.strip() for x in r.stdout.decode("utf-8", "replace").splitlines() if SLUG_RE.match(x.strip())]
+    out = []
+    for p in site_state(s).get("active") or []:
+        slug = str(p).split("/")[0]
+        if SLUG_RE.match(slug):
+            out.append(slug)
+    return out
+
+
+def set_plugin_active(s, slug, on):
+    """Toggle a plugin in active_plugins without running hooks (used when wp-cli is missing)."""
+    code = ("$a=(array)get_option('active_plugins',array());$s=%s;$on=%s;$a=array_values(array_filter($a,function($p)use($s){return strpos($p,$s.'/')!==0;}));"
+            "if($on){foreach(glob(WP_CONTENT_DIR.'/plugins/'.$s.'/*.php') as $f){$h=file_get_contents($f,false,null,0,8192);if(preg_match('/Plugin Name:/i',$h)){$a[]=$s.'/'.basename($f);break;}}}"
+            "update_option('active_plugins',$a);echo 'ok';") % (json.dumps(slug), "true" if on else "false")
+    return (wp_php(s, code) or "").strip() == "ok"
 
 
 def act_scan(req):
@@ -243,8 +270,8 @@ def act_scan(req):
     for d, s in discover_sites().items():
         res[d] = {"root": s["root"], "user": s["user"], "source": s["source"],
                   "plugins": scan_dir(s["root"], "plugin"), "themes": scan_dir(s["root"], "theme"),
-                  "active_theme": active_theme(d, s) if s.get("user") else "",
-                  "active_plugins": active_plugins(d, s) if s.get("user") else []}
+                  "active_theme": active_theme(d, s),
+                  "active_plugins": active_plugins(d, s)}
     return {"ok": True, "agent": AGENT_VERSION, "host": socket.gethostname(), "sites": res}
 
 
@@ -495,7 +522,9 @@ def act_rollback(req):
         purge_cache(domain, s["user"])
         _, h = item_main(kind, target)
         if kind == "plugin" and req.get("activate"):
-            wp_cli(s, "plugin", "activate", slug, "--skip-themes")
+            r = wp_cli(s, "plugin", "activate", slug, "--skip-themes")
+            if not (r and r.returncode == 0):
+                set_plugin_active(s, slug, True)
         hc = health(domain, slug, before_logs, kind)
         safeguard("integrity_scan", {"domain": domain, "mode": "footprint"})
         return {"ok": True, "site": domain, "slug": slug, "restored": name, "version": h.get("version"), "health": hc}
@@ -534,7 +563,8 @@ def act_remove(req):
         was_active = slug in active_plugins(domain, s)
         if was_active:
             r = wp_cli(s, "plugin", "deactivate", slug, "--skip-themes")
-            log.append("pasifleştirildi" if r and r.returncode == 0 else "pasifleştirme yanıt vermedi")
+            done = bool(r and r.returncode == 0) or set_plugin_active(s, slug, False)
+            log.append("pasifleştirildi" if done else "pasifleştirme yanıt vermedi")
     before_logs = log_sizes(domain)
     stage = tempfile.mkdtemp(prefix=".agfo-dc-", dir=os.path.join(s["root"], "wp-content"))
     try:
@@ -547,7 +577,9 @@ def act_remove(req):
         if not hc["ok"]:
             os.rename(moved, target)
             if kind == "plugin" and was_active:
-                wp_cli(s, "plugin", "activate", slug, "--skip-themes")
+                r = wp_cli(s, "plugin", "activate", slug, "--skip-themes")
+                if not (r and r.returncode == 0):
+                    set_plugin_active(s, slug, True)
             purge_cache(domain, s["user"])
             log.append("SAĞLIK KONTROLÜ BAŞARISIZ: %s; geri konuldu" % "; ".join(hc["problems"]))
             return {"ok": False, "rolled_back": True, "site": domain, "slug": slug, "kind": kind, "health": hc, "log": log}
