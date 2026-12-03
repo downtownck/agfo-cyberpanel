@@ -11,7 +11,7 @@ OPEN, CLOSE = '{% comment "agfo-hidden" %}', '{% endcomment %}'
 s = re.sub(re.escape(OPEN) + r"(.*?)" + re.escape(CLOSE), lambda m: m.group(1), s, flags=re.S)
 if mode == "undo":
     open(T, "w", encoding="utf-8").write(s); print("undone"); sys.exit()
-KEEP = {"Package Runner", "AGFO SSH Terminal", "AGFO File Manager", "AGFO Site Center"}
+KEEP = {"Package Runner", "AGFO SSH Terminal", "AGFO File Manager", "AGFO WP Control Center"}
 start = s.index('<div class="section-header">AGFO TOOLS</div>')
 end = s.index('<div class="section-header">', start + 10)
 region = s[start:end]
@@ -24,14 +24,14 @@ def wrap(m):
         kept.append(lab); return a
     hidden.append(lab); return OPEN + a + CLOSE
 region = re.sub(r'<a\b[^>]*class="menu-item[^"]*"[^>]*>.*?</a>', wrap, region, flags=re.S)
-# Hetzner: remote Site Center link
+# Hetzner: remote WP Control Center link
 remote = sys.argv[2] if len(sys.argv) > 2 else ""
 if remote and "agfo-menu:agfo-site-center-remote:start" not in region:
     blk = ('\n        <!-- agfo-menu:agfo-site-center-remote:start -->\n        <a target="_blank" rel="noopener" href="%s" class="menu-item">\n'
-           '            <div class="icon-wrapper"><i class="fas fa-rocket"></i></div>\n            <span>AGFO Site Center</span>\n        </a>\n'
+           '            <div class="icon-wrapper"><i class="fas fa-rocket"></i></div>\n            <span>AGFO WP Control Center</span>\n        </a>\n'
            '        <!-- agfo-menu:agfo-site-center-remote:end -->\n') % remote
     h = '<div class="section-header">AGFO TOOLS</div>'
-    region = region.replace(h, h + blk, 1); kept.append("AGFO Site Center (Netcup)")
+    region = region.replace(h, h + blk, 1); kept.append("AGFO WP Control Center (Netcup)")
 s = s[:start] + region + s[end:]
 open(T, "w", encoding="utf-8").write(s)
 print(json.dumps({"kept": kept, "hidden": hidden, "backup": bak}, ensure_ascii=False))
