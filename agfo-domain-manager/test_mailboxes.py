@@ -104,6 +104,41 @@ class MailboxTests(unittest.TestCase):
             mailboxes.run({'op': 'password', 'email': 'yok@example.test', 'confirm': 'CHANGE-MAILBOX-PASSWORD'})
 
 
+class WebmailLinkTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.cfg = Path(self.temporary.name) / 'webmail.json'
+        self.cfg.write_text(json.dumps({'url': 'https://webmail.example.test/', 'sso_script': '/x/agfo-sso.php', 'user': 'site', 'php': '/usr/bin/php'}))
+        for item in (patch.object(mailboxes, 'WEBMAIL_CONFIG', self.cfg),
+                     patch.object(mail_template, 'mailbox_list', return_value=['info@example.test'])):
+            item.start()
+            self.addCleanup(item.stop)
+
+    def run_with(self, stdout, code=0):
+        done = type('R', (), {'stdout': stdout, 'returncode': code})()
+        with patch.object(mailboxes.subprocess, 'run', return_value=done) as run:
+            return mailboxes.run({'op': 'webmail', 'email': 'info@example.test'}), run
+
+    def test_link_built_from_hash(self):
+        result, run = self.run_with('a' * 40 + '\n')
+        self.assertEqual(result['url'], 'https://webmail.example.test/?sso&hash=' + 'a' * 40)
+        self.assertEqual(run.call_args[0][0][:4], ['runuser', '-u', 'site', '--'])
+
+    def test_bad_output_rejected(self):
+        with self.assertRaises(mail_template.MailError):
+            self.run_with('<html>error</html>')
+
+    def test_unknown_address_rejected(self):
+        with self.assertRaises(mail_template.MailError):
+            mailboxes.run({'op': 'webmail', 'email': 'yok@example.test'})
+
+    def test_missing_config_reported(self):
+        self.cfg.unlink()
+        with self.assertRaises(mail_template.MailError):
+            mailboxes.run({'op': 'webmail', 'email': 'info@example.test'})
+
+
 class RemoteSecretRules(unittest.TestCase):
     def test_mailbox_payload_may_carry_password_only_for_mailbox(self):
         with patch.object(mail_remote, 'sources', return_value={'mail_remote.py': '# x\n'}):

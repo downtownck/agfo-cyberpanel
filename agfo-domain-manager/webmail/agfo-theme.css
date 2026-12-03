@@ -1,0 +1,129 @@
+/* AGFO — vivid theme for SnappyMail, same palette as AGFO Domain Center. Links are never underlined. */
+:root {
+	color-scheme: light;
+
+	/* MAIN: deep blue-violet backdrop */
+	--main-color: #1f2547;
+	--main-bg-color: #1e1b5e;
+	--main-bg-image: radial-gradient(1100px 520px at 105% -10%, rgba(255,61,127,.55), transparent 60%),
+		radial-gradient(900px 480px at -10% 110%, rgba(31,99,240,.6), transparent 60%),
+		linear-gradient(160deg, #17205c 0%, #2b1a6b 55%, #3d1773 100%);
+
+	/* LOADING */
+	--loading-color: #fff;
+	--loading-text-shadow: 0 1px 2px rgba(0,0,0,.35);
+
+	/* LOGIN */
+	--login-color: #1f2547;
+	--login-bg-color: #ffffff;
+	--login-box-shadow: 0 18px 50px rgba(15,10,60,.45);
+	--login-border: none;
+	--login-border-radius: 16px;
+
+	/* MENU */
+	--dropdown-menu-color: #1f2547;
+	--dropdown-menu-bg-color: #fff;
+	--dropdown-menu-hover-bg-color: #5a45f0;
+	--dropdown-menu-hover-color: #fff;
+	--dropdown-menu-disable-color: #9aa0c0;
+
+	/* FOLDERS */
+	--folders-color: #e4e7ff;
+	--folders-disabled-color: #9aa0d0;
+	--folders-selected-color: #fff;
+	--folders-selected-bg-color: rgba(255,95,61,.9);
+	--folders-focused-color: #fff;
+	--folders-focused-bg-color: rgba(255,61,127,.8);
+	--folders-hover-color: #fff;
+	--folders-hover-bg-color: rgba(255,255,255,.14);
+	--folders-drop-color: #fff;
+	--folders-drop-bg-color: rgba(0,160,131,.85);
+
+	/* SETTINGS */
+	--settings-menu-color: #e4e7ff;
+	--settings-menu-selected-color: #fff;
+	--settings-menu-selected-bg-color: rgba(255,95,61,.9);
+	--settings-menu-hover-color: #fff;
+	--settings-menu-hover-bg-color: rgba(255,255,255,.14);
+
+	/* MESSAGE LIST */
+	--message-list-toolbar-bg-color: #f3f4fc;
+	--thm-toolbar-bg-image: linear-gradient(90deg, rgba(31,99,240,.10), rgba(122,60,240,.10));
+	--message-header-bg-clr: #f7f8fd;
+
+	/* PANELS, DIALOGS, FORMS */
+	--border-color: #e1e5f5;
+	--hr-color: #eceffa;
+	--panel-bg-clr: #fff;
+	--dialog-clr: #1f2547;
+	--dialog-bg-clr: #fff;
+	--dialog-border-clr: rgba(23,32,92,.18);
+	--btn-clr: #1f2547;
+	--btn-bg-clr: #fff;
+	--btn-border-clr: #d9ddf2;
+	--input-clr: #1f2547;
+	--input-bg-clr: #fff;
+	--input-border-clr: #cfd4ee;
+	--tr-hover-bg-clr: #f0f3ff;
+	--tr-odd-bg-clr: #fafbff;
+	--tab-active-bg-clr: #fff;
+	--tab-hover-border-clr: #e1e5f5;
+}
+
+a, a:hover, a:focus { text-decoration: none !important; }
+
+.thm-message-list-top-toolbar, .thm-message-list-bottom-toolbar {
+	background-image: var(--thm-toolbar-bg-image) !important;
+	background-repeat: repeat-x !important;
+}
+
+/* Primary actions: blue → violet gradient */
+.btn-primary, .btn.btn-success, .buttonCompose, #V-Login .btn {
+	background: linear-gradient(90deg, #1f63f0, #5a45f0) !important;
+	border-color: transparent !important;
+	color: #fff !important;
+	text-shadow: none !important;
+	box-shadow: 0 4px 12px rgba(31,99,240,.30) !important;
+	border-radius: 10px !important;
+	transition: transform .12s ease, box-shadow .12s ease;
+}
+.btn-primary:hover, .btn.btn-success:hover, .buttonCompose:hover, #V-Login .btn:hover {
+	box-shadow: 0 6px 16px rgba(90,69,240,.38) !important;
+}
+.btn-primary:active, .btn.btn-success:active, .buttonCompose:active, #V-Login .btn:active { transform: translateY(1px); }
+.btn-danger { background: #f2385a !important; border-color: #f2385a !important; color: #fff !important; }
+.btn:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+	outline: 2px solid #7a3cf0 !important;
+	outline-offset: 1px;
+}
+input:focus, textarea:focus, select:focus { border-color: #7a3cf0 !important; box-shadow: 0 0 0 3px rgba(122,60,240,.15) !important; }
+
+/* Login card: coloured top strip */
+#V-Login .wrapper, .LoginView .wrapper, #V-AdminLogin .wrapper {
+	border-top: 4px solid transparent;
+	border-image: linear-gradient(90deg, #1f63f0, #7a3cf0 45%, #ff3d7f 75%, #ff5f3d) 1;
+}
+
+/* Message list: unread and selected in brand colours */
+.messageListItem.unseen .subjectParent, .messageListItem.unseen .senderParent { color: #17205c; }
+.messageListItem.unseen { border-left-color: #ff3d7f !important; }
+.messageListItem.focused { border-left-color: #7a3cf0 !important; }
+.messageListItem.selected { background-color: #e9edff !important; }
+.messageListItem.checked { background-color: #fff0f4 !important; }
+
+/* Badges / counters */
+.badge, .count { background: linear-gradient(90deg, #ff5f3d, #ff3d7f) !important; color: #fff !important; }
+
+@media (prefers-reduced-motion: reduce) {
+	.btn-primary, .btn.btn-success, .buttonCompose, #V-Login .btn { transition: none; }
+}
+
+/* Backdrop gradient on every screen (the stock layout only paints the flat colour on login) */
+html, body, #rl-app, #rl-bg {
+	background-color: #1e1b5e !important;
+	background-image: radial-gradient(1100px 520px at 105% -10%, rgba(255,61,127,.55), transparent 60%),
+		radial-gradient(900px 480px at -10% 110%, rgba(31,99,240,.6), transparent 60%),
+		linear-gradient(160deg, #17205c 0%, #2b1a6b 55%, #3d1773 100%) !important;
+	background-attachment: fixed !important;
+}
+#V-Login h3, .LoginView h3, #V-Login .descWrapper { color: #fff !important; font-weight: 600; letter-spacing: .01em; }

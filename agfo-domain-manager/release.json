@@ -1,17 +1,17 @@
 {
   "slug": "agfo-domain-manager",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "date": "2026-12-03",
   "files": [
     {
       "path": "CHANGELOG.md",
       "mode": 420,
-      "sha256": "d856ad257d0e855777c058fcaea030b7e636e8c468aa99b3815c633418531825"
+      "sha256": "54f29eb796c0c1467328481a3bd94b89e52ccba64ae2cc87b8e21c9fcdece609"
     },
     {
       "path": "README.md",
       "mode": 420,
-      "sha256": "d279d2b00404fdfbc9da99f77353ddfb3f0831bf6e103b05d7e084a68812d85c"
+      "sha256": "9dd90605672403939350a1e1c5f0786e7f02ae4efd2211423d4c89c31acb1038"
     },
     {
       "path": "SPEC-DELTA.md",
@@ -31,7 +31,7 @@
     {
       "path": "VERSION",
       "mode": 420,
-      "sha256": "aaf6721dc37c40b4233accfc081f25776ff3bd1d2a4b9d5cea760d1c2cf86665"
+      "sha256": "ceb9b2c03afb769df3b1e518520c4e1798e9a3313a1c5ffffcb054fef5d6d6fb"
     },
     {
       "path": "bulk.py",
@@ -96,7 +96,7 @@
     {
       "path": "domain_manager.py",
       "mode": 420,
-      "sha256": "152c1355fd0988762cb2d8d6fc8297490acb074747535cc9f4d4e71f6352a40c"
+      "sha256": "a93643a3970e7ed5f5a9245b0a182b60db3a75860219e3e5dcd8550d0dbcca16"
     },
     {
       "path": "examples/bulk-domains.csv",
@@ -121,7 +121,7 @@
     {
       "path": "install.sh",
       "mode": 493,
-      "sha256": "3473cec6ce2b9358224ca6949da4ff38b668a256487e8fa180e7ced54eb69c2d"
+      "sha256": "1c844cc16d4fb7a44736998a4c9a5f7624ff0ba6f3584700035bfa24d7829424"
     },
     {
       "path": "login.html",
@@ -171,7 +171,7 @@
     {
       "path": "mailboxes.py",
       "mode": 420,
-      "sha256": "b89b7e33d34c40cdcfecda0c18f4a042e08a99bbac25ddc5aaa6e777f3d0bdae"
+      "sha256": "309ad7ee2da2f5e5efda66acf70078119afc8e2b4d9ce2eecb87b89e9dab5430"
     },
     {
       "path": "menu_integration.py",
@@ -196,7 +196,7 @@
     {
       "path": "panel.py",
       "mode": 420,
-      "sha256": "e460544fe80fca1fa68ac76845794cd71557cce19a8c9bf6aae7c7149d309977"
+      "sha256": "c76f8db79538db768040c0e42ec2f2d054988ea06fe490f7574c4d05a50a036c"
     },
     {
       "path": "panel_ops.py",
@@ -311,7 +311,7 @@
     {
       "path": "test_mail_install.py",
       "mode": 420,
-      "sha256": "70252e782ccda4e2e27c5f741393b68aafb83ff88ddacd00b7e68acf733595e5"
+      "sha256": "b237334bde5ae85d2d149828e6a45da9c1fa2013b2b36519a762ee7363e8d5a3"
     },
     {
       "path": "test_mail_jobs.py",
@@ -346,7 +346,7 @@
     {
       "path": "test_mailboxes.py",
       "mode": 420,
-      "sha256": "711875b9014118279eeff8e3eac989780d96c4b0c24a046b28bef65c2ea14c83"
+      "sha256": "c54523219f692a87375bd7858f878f36441cc9d38f30fd2d8b861bc409b83894"
     },
     {
       "path": "test_menu_integration.py",
@@ -431,12 +431,12 @@
     {
       "path": "test_upgrade.py",
       "mode": 420,
-      "sha256": "cccc49a763da6dd89064f7d8c837753b13ae070d6da320bb8c4d72316ab71665"
+      "sha256": "f084d22de9ea84c8fcdb9d8f924a97fddc5506c95bb9e61fc2a182386b983edf"
     },
     {
       "path": "test_upgrade_queue.py",
       "mode": 420,
-      "sha256": "1d19abdb51009c77cd322a6b1ebd1190537cc0f1618a6013efc56687d63a7ced"
+      "sha256": "ce13ce113842f4612444da3937f1311e980802b93dfa640d545ad51d0ba5a4e4"
     },
     {
       "path": "test_web_executor.py",
@@ -481,7 +481,7 @@
     {
       "path": "upgrade_dashboard.py",
       "mode": 420,
-      "sha256": "753119c04d35c306951803e72852861ccaf8264bb6305da5d64506704f4a3a9f"
+      "sha256": "d524912064a6b2eab549f9fa5fe90035668a94f1da585b3029abb492f55d5d1b"
     },
     {
       "path": "upgrade_queue.py",
@@ -492,6 +492,26 @@
       "path": "web_executor.py",
       "mode": 420,
       "sha256": "82c1a3fd305312c74f1cda0af2eb666f61a1eb5e317cd82193fc1c1e2d971ddc"
+    },
+    {
+      "path": "webmail/README.md",
+      "mode": 420,
+      "sha256": "3b4ebf38e12c24ec8725e416babe4356a5d0d600fbd9cfc0f24c63b3f87d146b"
+    },
+    {
+      "path": "webmail/agfo-sso-plugin.php",
+      "mode": 420,
+      "sha256": "1bdeb1d8d68d2e7e3168e9665d01070d8cceacbc39e5a6d84bc2ac4bb00efe9f"
+    },
+    {
+      "path": "webmail/agfo-sso.php",
+      "mode": 420,
+      "sha256": "8892f996bcf2804d4d22e19b9b40325c7ed338fd75ccfcbf8ab2891cf67c9617"
+    },
+    {
+      "path": "webmail/agfo-theme.css",
+      "mode": 420,
+      "sha256": "53788a640c69f3bb31062b61cb5fe851bfcf641f0aaa5baf1e1228b695b2c246"
     },
     {
       "path": "wordpress.py",

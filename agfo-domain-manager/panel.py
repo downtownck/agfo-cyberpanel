@@ -211,7 +211,7 @@ class Handler(BaseHTTPRequestHandler):
                         import mail_remote
                         return self.send(200,mail_remote.call('mailbox',request,root=ROOT))
                     import mailboxes
-                    if request.get('op')=='list':return self.send(200,mailboxes.run(request))
+                    if request.get('op') in ('list','webmail'):return self.send(200,mailboxes.run(request))
                     try:
                         with mail_jobs._lock(ROOT/'mail-signer.lock',fcntl.LOCK_EX|fcntl.LOCK_NB):
                             return self.send(200,mailboxes.run(request))

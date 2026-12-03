@@ -1,3 +1,9 @@
+## 0.8.2 — 2026-12-03
+
+- **Tek tıkla webmail**: `POST /mail/accounts` `op=webmail` mevcut bir adres için yaklaşık 10 saniye geçerli, tek kullanımlık SnappyMail giriş bağlantısı döndürür. Sunucudaki `/etc/agfo/webmail.json` ayarına göre site kullanıcısı olarak `agfo-sso.php` çalıştırılır; adres şifresi bilinmez, Dovecot yönetici kullanıcısı (`agfo_webmail`) kullanılır. Webmail kurulu olmayan sunucuda açık hata verir.
+- `webmail/`: SnappyMail eklentisi (agfo-sso), SSO betiği, AGFO teması ve kurulum notları (webmail.agfo.app).
+- 0.8.1'in tüm işlevleri korunur.
+
 ## 0.8.1 — 2026-12-03
 
 - **Mail hesabı açılamıyordu (cyberpanel çıkış 2)**: üretilen şifre `-` ile başlayınca CyberPanel'in argparse'ı onu seçenek sanıp komutu reddediyordu. Mail kurulumu DNS'i yazdıktan sonra hesap adımında duruyordu (agfomail.com, 2026-12-03). Şifre artık `--password=<şifre>` biçiminde tek argüman olarak verilir; mail kurulumu ve Mail adresleri (ekle, şifre) aynı biçimi kullanır. Testler bunu denetler.
