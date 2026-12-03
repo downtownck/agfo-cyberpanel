@@ -1044,10 +1044,173 @@ def act_tpl_import(req):
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
+
+# ------------------------------------------------------------------ kurtarma (Mesh Fail-Safe ile aynı seçenekler)
+FS_MODE = "agfo_failsafe_recovery_mode"
+FS_DECISION = "agfo_failsafe_last_decision"
+FS_LAST = "agfo_failsafe_last_plugin"
+FS_BACKUP = "agfo_failsafe_plugins_backup"
+PLUGIN_FILE_RE = re.compile(r"^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+\.php)?$")
+
+
+def _wpr(s, *args, timeout=60):
+    """wp-cli without loading plugins/theme: works while the site is down."""
+    return wp_cli(s, "--skip-plugins", "--skip-themes", *args, timeout=timeout)
+
+
+def _wpr_json(s, *args, default=None):
+    r = _wpr(s, *args, "--format=json")
+    if r is None or r.returncode != 0:
+        return default
+    try:
+        return json.loads(r.stdout.decode("utf-8", "replace") or "null")
+    except ValueError:
+        return default
+
+
+def _opt(s, name, default=None):
+    v = _wpr_json(s, "option", "get", name, default=default)
+    return default if v in (None, "", False) else v
+
+
+def _active(s):
+    v = _opt(s, "active_plugins", [])
+    return list(v.values()) if isinstance(v, dict) else list(v or [])
+
+
+def _set_active(s, plugins):
+    r = _wpr(s, "option", "update", "active_plugins", json.dumps(sorted(dict.fromkeys(plugins))), "--format=json")
+    if r is None or r.returncode != 0:
+        raise RuntimeError("active_plugins yazılamadı")
+
+
+def _tail(path, lines=40):
+    try:
+        with open(path, "rb") as fh:
+            size = os.path.getsize(path)
+            fh.seek(max(0, size - 128 * 1024))
+            return fh.read().decode("utf-8", "replace").splitlines()[-lines:]
+    except OSError:
+        return []
+
+
+def _rec_light(domain, s):
+    st, ms, fatal = http_probe(domain)
+    mode = _opt(s, FS_MODE, None)
+    n, last = recent_fatals(domain)
+    content = os.path.join(s["root"], "wp-content")
+    return {"domain": domain, "http": st, "ms": ms, "fatal_page": fatal, "fatals24": n, "last_fatal": last,
+            "mode": mode if isinstance(mode, dict) else None,
+            "failsafe": os.path.isdir(os.path.join(content, "plugins", "agfo-update-mesh")) or os.path.isdir(os.path.join(content, "plugins", "agfo-failsafe-recovery")),
+            "backup": bool(_opt(s, FS_BACKUP, None))}
+
+
+def act_rec_sites(req):
+    from concurrent.futures import ThreadPoolExecutor
+    sites = discover_sites()
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        rows = list(ex.map(lambda kv: _rec_light(*kv), sorted(sites.items())))
+    return {"ok": True, "sites": rows}
+
+
+def act_rec_status(req):
+    domain, s = site_of(req.get("site"))
+    row = _rec_light(domain, s)
+    content = os.path.join(s["root"], "wp-content")
+    dec = _opt(s, FS_DECISION, {}) or {}
+    row.update({
+        "active": _active(s),
+        "theme": _opt(s, "stylesheet", ""),
+        "decision": {"time": dec.get("time"), "error": dec.get("error"), "best": dec.get("best"), "candidates": (dec.get("candidates") or [])[:8]} if isinstance(dec, dict) else {},
+        "last_plugin": _opt(s, FS_LAST, None),
+        "log": _tail(os.path.join(content, "failsafe-recovery.log"), 30),
+        "debug": [l for l in _tail(os.path.join(content, "debug.log"), 400) if "Fatal" in l][-15:],
+    })
+    return dict(ok=True, **row)
+
+
+def act_rec_action(req):
+    domain, s = site_of(req.get("site"))
+    op = str(req.get("op") or "")
+    target = str(req.get("plugin") or "")
+    active = _active(s)
+    done = []
+    now_ = int(time.time())
+
+    def mode(kind, plugin=""):
+        _wpr(s, "option", "update", FS_MODE, json.dumps({"time": now_, "type": kind, "plugin": plugin, "error": None, "by": "wp-control-center"}), "--format=json")
+
+    if op in ("deactivate", "activate"):
+        if not PLUGIN_FILE_RE.match(target):
+            raise ValueError("Geçersiz eklenti")
+        full = target if target.endswith(".php") else next((p for p in active if p.split("/")[0] == target), "")
+        if op == "deactivate":
+            if not full or full not in active:
+                raise ValueError("Eklenti etkin değil")
+            _set_active(s, [p for p in active if p != full]); done.append("kapatıldı: " + full)
+            mode("plugin_disabled", full)
+        else:
+            if not full.endswith(".php"):
+                cand = os.path.join(s["root"], "wp-content", "plugins", target)
+                files = [f for f in os.listdir(cand) if f.endswith(".php")] if os.path.isdir(cand) else []
+                main = next((f for f in files if read_header(os.path.join(cand, f), {"Plugin Name": "name"}).get("name")), None)
+                if not main:
+                    raise ValueError("Eklenti bulunamadı")
+                full = target + "/" + main
+            _set_active(s, active + [full]); done.append("açıldı: " + full)
+    elif op == "disable_suspects":
+        dec = _opt(s, FS_DECISION, {}) or {}
+        ids = [c.get("id") for c in ([dec.get("best")] if dec.get("best") else []) + (dec.get("candidates") or []) if c and c.get("type") == "plugin"]
+        hit = [p for p in active if p in ids]
+        if not hit:
+            raise ValueError("Etkin şüpheli eklenti yok")
+        _set_active(s, [p for p in active if p not in hit]); done += ["kapatıldı: " + p for p in hit]
+        mode("suspects_disabled", ",".join(hit))
+    elif op == "disable_last":
+        last = _opt(s, FS_LAST, {}) or {}
+        p = last.get("plugin") if isinstance(last, dict) else ""
+        if not p or p not in active:
+            raise ValueError("Son etkinleştirilen eklenti etkin değil")
+        _set_active(s, [x for x in active if x != p]); done.append("kapatıldı: " + p)
+        mode("last_plugin_disabled", p)
+    elif op == "disable_all":
+        if not active:
+            raise ValueError("Etkin eklenti yok")
+        r = _wpr(s, "option", "update", FS_BACKUP, json.dumps(active), "--format=json")
+        if r is None or r.returncode != 0:
+            raise RuntimeError("eklenti listesi yedeklenemedi")
+        _set_active(s, []); done.append("%d eklenti kapatıldı (liste yedeklendi)" % len(active))
+        mode("all_plugins_disabled")
+    elif op == "restore_all":
+        back = _opt(s, FS_BACKUP, []) or []
+        if not back:
+            raise ValueError("Eklenti yedeği yok")
+        _set_active(s, list(back) + active); done.append("%d eklenti geri açıldı" % len(back))
+        _wpr(s, "option", "delete", FS_BACKUP)
+    elif op == "theme_default":
+        tdir = os.path.join(s["root"], "wp-content", "themes")
+        defaults = sorted([t for t in os.listdir(tdir) if t.startswith("twenty") and os.path.isfile(os.path.join(tdir, t, "style.css"))], reverse=True)
+        if not defaults:
+            raise ValueError("Varsayılan tema kurulu değil")
+        for k in ("template", "stylesheet"):
+            _wpr(s, "option", "update", k, defaults[0])
+        done.append("tema: " + defaults[0])
+        mode("theme_switched", defaults[0])
+    elif op == "clear_mode":
+        _wpr(s, "option", "delete", FS_MODE); done.append("kurtarma modu temizlendi")
+    else:
+        raise ValueError("Bilinmeyen işlem")
+    with open(os.path.join(s["root"], "wp-content", "failsafe-recovery.log"), "a") as fh:
+        fh.write("[%s] WP Control Center: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), "; ".join(done)))
+    purge_cache(domain, s["user"])
+    st, ms, fatal = http_probe(domain)
+    return {"ok": True, "done": done, "http": st, "ms": ms, "fatal_page": fatal}
+
 ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
-           "tpl_export": act_tpl_export, "tpl_import": act_tpl_import}
+           "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,
+           "rec_sites": act_rec_sites, "rec_status": act_rec_status, "rec_action": act_rec_action}
 
 
 def main():

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.4.0 — 2026-12-03
+
+- Kurtarma sekmesi: iki sunucudaki tüm WordPress sitelerinin durumu (açılmıyor, kurtarma modu, son 24 saat hataları). Site ayrıntısında son hata, Fail-Safe şüphelileri, son etkinleştirilen eklenti, etkin eklentiler, günlük.
+- İşlemler: eklenti kapat/aç, şüphelileri kapat, son etkinleştirileni kapat, tüm eklentileri kapat (liste yedeklenir) / geri aç, varsayılan temaya geç, kurtarma modunu temizle. wp-cli eklentisiz ve temasız çalışır; site çökmüşken de işler. Mesh Fail-Safe ile aynı seçenekler kullanılır (agfo_failsafe_*), iki taraf birbirinin yaptığını görür. Her işlem failsafe-recovery.log'a ve denetim kaydına yazılır.
+
 ## 2.3.1 — 2026-12-03
 
 - Şablon listesi canlı: iki sunucudaki WordPress siteleri her açılışta okunur (yeni kurulan site hemen görünür; önceden son taramanın listesi kullanılıyordu). Hedef sunucu isteğe eklenir.

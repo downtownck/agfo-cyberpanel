@@ -803,6 +803,34 @@ def apply_template(target, server, parts, job, actor="panel"):
     audit("template", source=src, target=target, parts=parts, failed=res.get("failed"), actor=actor)
 
 
+# ------------------------------------------------------------------ 2.4.0: kurtarma
+def rec_sites():
+    out = {"rows": [], "errors": {}}
+    for server, r in _each_server({"action": "rec_sites"}, timeout=240).items():
+        if not r.get("ok"):
+            out["errors"][server] = r.get("error")
+            continue
+        for row in r.get("sites") or []:
+            out["rows"].append(dict(row, server=server, server_label=SERVER_LABELS.get(server, server)))
+    rank = lambda r: (0 if r.get("fatal_page") or (r.get("http") or 0) >= 500 or not r.get("http") else (1 if r.get("mode") else (2 if r.get("fatals24") else 3)))
+    out["rows"].sort(key=lambda r: (rank(r), r["domain"]))
+    return out
+
+
+def rec(server, action, **kw):
+    if server not in config()["servers"]:
+        raise ValueError("Geçersiz sunucu")
+    if action not in ("rec_status", "rec_action"):
+        raise ValueError("Geçersiz işlem")
+    push_agent(server)
+    r = agent(server, dict(kw, action=action), timeout=180)
+    if not r.get("ok"):
+        raise RuntimeError(r.get("error") or "ajan hatası")
+    if action == "rec_action":
+        audit("recovery", server=server, site=kw.get("site"), op=kw.get("op"), plugin=kw.get("plugin"), done=r.get("done"), http=r.get("http"))
+    return r
+
+
 # ---------------------------------------------------------------------- CLI
 def cli(argv=None):
     ap = argparse.ArgumentParser(prog="agfo-deploy", description="AGFO Deploy Center")
