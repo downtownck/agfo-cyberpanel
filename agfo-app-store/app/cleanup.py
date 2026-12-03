@@ -855,6 +855,9 @@ def purge(names, confirm):
 
 # ------------------------------------------------------------------ uygulama kaldırıcı
 PROTECTED = {SELF}
+MODULE_SLUG = {"agfoSafeGuardServer": "agfo-safeguard", "agfoTrustedAdmins": "agfo-safeguard-trusted-admins",
+               "agfoWPBackup": "agfo-wp-backup", "agfoPackageRunner": "agfo-package-runner", "agfoNASLink": "agfo-nas-link",
+               "agfoEgitimStudyosuProxy": "agfo-egitim-studyosu", "agfoBackupRestore": "agfo-backup-restore"}
 CORE = {"agfo-dns": "Domain Center bu servisle çalışır", "agfo-domains": "Domain Center alan adı listesi",
         "agfo-ssh-terminal": "Tarayıcı terminali", "agfo-firewall-ai": "Güvenlik paneli",
         "agfo-safeguard": "Güvenlik motoru", "agfo-package-runner": "Paket çalıştırıcı"}
@@ -888,7 +891,7 @@ def apps():
         g(os.path.basename(p))
     for p in glob.glob(CYBERCP + "/agfo*"):
         b = os.path.basename(p)
-        slug = "agfo-" + re.sub(r"([A-Z])", lambda m: "-" + m.group(1).lower(), b[4:]).lstrip("-")
+        slug = MODULE_SLUG.get(b) or "agfo-" + "-".join(w.lower() for w in re.findall(r"[A-Z]+(?=[A-Z][a-z]|$)|[A-Z]?[a-z0-9]+", b[4:]))
         g(slug)["cybercp"] = b
     for slug, a in groups.items():
         a["paths"] = traces(slug, units, a.get("cybercp"))
