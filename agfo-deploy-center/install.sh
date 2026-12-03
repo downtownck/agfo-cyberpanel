@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AGFO Deploy Center installer (Netcup). Idempotent; keeps panel config, archive and jobs.
 set -euo pipefail
-APP_VERSION="2.1.0"
+APP_VERSION="2.2.0"
 SLUG="agfo-deploy-center"
 APP="/opt/$SLUG"
 STATE="/var/lib/agfo/deploy-center"
@@ -56,9 +56,16 @@ if not os.path.exists(cfg):
     os.write(fd, json.dumps({"canary": "agfo.dev", "servers": {"netcup": {"kind": "local"}, "hetzner": {"kind": "ssh", "cmd_file": "/root/hz.sh"}}}, indent=2).encode()); os.close(fd)
 PY
 
+# WP yedek motoru (AGFO WordPress Backup ile aynı betik): yoksa kurulur, varsa dokunulmaz.
+if [ ! -x /usr/local/sbin/agfo-wpbackupctl ]; then
+  install -o root -g root -m 0755 "$SRC/sbin/agfo-wpbackupctl" /usr/local/sbin/agfo-wpbackupctl
+fi
+install -d -m 0750 /var/lib/agfo-wpbackup /var/lib/agfo-wpbackup/logs /var/lib/agfo-wpbackup/jobs
+install -d -m 0750 /var/backups/agfo-wordpress
+
 cat > /etc/systemd/system/$SLUG.service <<U
 [Unit]
-Description=AGFO Site Center panel
+Description=AGFO WP Control Center panel
 After=network-online.target
 [Service]
 ExecStart=/usr/bin/python3 $APP/dc.py serve
@@ -157,7 +164,7 @@ block = """<!-- agfo-menu:agfo-deploy-center:start -->
 {% if agfo_dc_entry_url %}
         <a target="_blank" rel="noopener noreferrer" href="{{ agfo_dc_entry_url }}" class="menu-item">
             <div class="icon-wrapper"><i class="fas fa-rocket"></i></div>
-            <span>AGFO Site Center</span>
+            <span>AGFO WP Control Center</span>
         </a>
 {% endif %}
 <!-- agfo-menu:agfo-deploy-center:end -->"""
@@ -177,7 +184,7 @@ PY
   MENU_OK=1
   install -d -m 0755 /var/lib/agfo/menu.d
   cat > /var/lib/agfo/menu.d/$SLUG.json <<J
-{"slug":"$SLUG","label":"AGFO Site Center","icon":"fa-rocket","order":61,"url_from":"$STATE/panel-config.json","token_param":true,"target":"blank","template_tag":"$TAG","template":"$TPL","auth_scope":"cyberpanel-admin"}
+{"slug":"$SLUG","label":"AGFO WP Control Center","icon":"fa-rocket","order":61,"url_from":"$STATE/panel-config.json","token_param":true,"target":"blank","template_tag":"$TAG","template":"$TPL","auth_scope":"cyberpanel-admin"}
 J
   systemctl restart --no-block lscpd || true
 fi
@@ -208,6 +215,6 @@ PY
 
 sleep 1
 systemctl is-active -q $SLUG.service && echo "servis: çalışıyor" || { echo "servis: BAŞARISIZ"; journalctl -u $SLUG -n 20 --no-pager; exit 1; }
-echo "AGFO Site Center $APP_VERSION kuruldu: https://$HOST:$PORT/  (menü: $([ $MENU_OK = 1 ] && echo var || echo yok))"
+echo "AGFO WP Control Center $APP_VERSION kuruldu: https://$HOST:$PORT/  (menü: $([ $MENU_OK = 1 ] && echo var || echo yok))"
 [ -f "$STATE/panel-initial-password" ] && echo "İlk şifre: $STATE/panel-initial-password"
 echo "Sonraki adım: agfo-deploy scan"

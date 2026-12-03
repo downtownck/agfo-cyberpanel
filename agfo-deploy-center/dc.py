@@ -717,6 +717,41 @@ def health(refresh=False):
 
 
 
+# ------------------------------------------------------------------ 2.2.0: WP Control Center (yedekler, WP kur)
+def _rows(req, key, timeout=120):
+    rows, errors = [], {}
+    for server, r in _each_server(req, timeout=timeout).items():
+        if not r.get("ok"):
+            errors[server] = r.get("error")
+            continue
+        for row in r.get(key) or []:
+            rows.append(dict(row, server=server, server_label=SERVER_LABELS.get(server, server)))
+    rows.sort(key=lambda x: (x["domain"].lower(), x["server"]))
+    return {"rows": rows, "errors": errors}
+
+
+def wpb_sites():
+    return _rows({"action": "wpb_sites"}, "sites")
+
+
+def wp_free():
+    return _rows({"action": "wp_free"}, "sites", timeout=60)
+
+
+def wpb(server, action, **kw):
+    if server not in config()["servers"]:
+        raise ValueError("Geçersiz sunucu")
+    if action not in ("wpb_list", "wpb_job", "wpb_create", "wpb_restore"):
+        raise ValueError("Geçersiz işlem")
+    push_agent(server)
+    r = agent(server, dict(kw, action=action), timeout=120)
+    if not r.get("ok"):
+        raise RuntimeError(r.get("error") or "ajan hatası")
+    if action in ("wpb_create", "wpb_restore"):
+        audit(action, server=server, domain=kw.get("domain"), id=r.get("id"), components=kw.get("components"))
+    return r
+
+
 # ---------------------------------------------------------------------- CLI
 def cli(argv=None):
     ap = argparse.ArgumentParser(prog="agfo-deploy", description="AGFO Deploy Center")

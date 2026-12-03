@@ -749,8 +749,165 @@ def act_health(req):
     return {"ok": True, "sites": rows, "disk": free, "at": time.strftime("%Y-%m-%d %H:%M")}
 
 
+
+# ------------------------------------------------------------------ WP yedekleri (AGFO WordPress Backup motoru)
+WPB_CTL = "/usr/local/sbin/agfo-wpbackupctl"
+WPB_DATA = "/var/lib/agfo-wpbackup"
+WPB_BACKUPS = "/var/backups/agfo-wordpress"
+WPB_DOM = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$")
+WPB_ID = re.compile(r"^[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$")
+
+
+def _wpb_ready():
+    if not os.access(WPB_CTL, os.X_OK):
+        raise RuntimeError("WP yedek motoru bu sunucuda kurulu değil")
+    for d in (WPB_DATA + "/logs", WPB_DATA + "/jobs", WPB_BACKUPS):
+        os.makedirs(d, exist_ok=True)
+
+
+def _wpb_dom(v):
+    v = str(v or "")
+    if not WPB_DOM.match(v):
+        raise ValueError("Geçersiz alan adı")
+    return v
+
+
+def _wpb_comps(v):
+    comps = [c for c in (v or []) if c in ("files", "database")]
+    if not comps:
+        raise ValueError("En az bir bileşen seçin")
+    return ",".join(dict.fromkeys(comps))
+
+
+def _wpb_manifest(path):
+    try:
+        with open(os.path.join(path, "manifest.json"), encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return None
+
+
+def _wpb_size(path):
+    total = 0
+    for root, _, files in os.walk(path):
+        for f in files:
+            try:
+                total += os.path.getsize(os.path.join(root, f))
+            except OSError:
+                pass
+    return total
+
+
+def _wpb_jobs(domain, bid, log=False):
+    safe = domain.replace(".", "_")
+    out = []
+    for op in ("backup", "restore"):
+        lp = os.path.join(WPB_DATA, "logs", "%s-%s-%s.log" % (op, safe, bid))
+        ep = os.path.join(WPB_DATA, "jobs", "%s-%s-%s.exit" % (op, safe, bid))
+        if not os.path.exists(lp) and not os.path.exists(ep):
+            continue
+        status, code = "running", None
+        if os.path.exists(ep):
+            code = open(ep).read().strip()
+            status = "done" if code == "0" else "failed"
+        raw = open(lp, errors="replace").read() if os.path.exists(lp) else ""
+        row = {"op": op, "status": status, "code": code}
+        cps = [int(x) for x in re.findall(r"PROGRESS (\d+)", raw)]
+        tm = re.search(r"PROGRESS_TOTAL (\d+)", raw)
+        if status == "running" and tm and int(tm.group(1)) > 0 and cps:
+            row["percent"] = min(99, int(cps[-1] * 10240 * 100 / int(tm.group(1))))
+        if log:
+            row["log"] = "\n".join(l for l in raw.splitlines() if "PROGRESS" not in l)[-20000:]
+        out.append(row)
+    return out
+
+
+def _wpb_backups(domain):
+    base = os.path.join(WPB_BACKUPS, domain)
+    rows = []
+    if not os.path.isdir(base):
+        return rows
+    for name in sorted(os.listdir(base), reverse=True):
+        p = os.path.join(base, name)
+        if not WPB_ID.match(name) or not os.path.isdir(p):
+            continue
+        m = _wpb_manifest(p) or {}
+        rows.append({"id": name, "created": m.get("created_at", ""), "kind": m.get("kind", ""),
+                     "components": m.get("components", []), "wp": m.get("wordpress_version", ""),
+                     "size": _wpb_size(p), "ready": bool(m), "jobs": _wpb_jobs(domain, name)})
+    return rows
+
+
+def act_wpb_sites(req):
+    _wpb_ready()
+    r = subprocess.run([WPB_CTL, "list-sites"], capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError((r.stdout + r.stderr).strip()[-300:] or "list-sites")
+    sites = json.loads(r.stdout or "[]")
+    for site in sites:
+        b = _wpb_backups(site["domain"])
+        site["count"] = len(b)
+        site["last"] = next((x["created"] for x in b if x["ready"] and x["kind"] != "pre-restore"), "")
+        site["running"] = any(j["status"] == "running" for x in b[:5] for j in x["jobs"])
+    return {"ok": True, "sites": sites}
+
+
+def act_wpb_list(req):
+    _wpb_ready()
+    return {"ok": True, "backups": _wpb_backups(_wpb_dom(req.get("domain")))}
+
+
+def act_wpb_job(req):
+    _wpb_ready()
+    domain, bid = _wpb_dom(req.get("domain")), str(req.get("id") or "")
+    if not WPB_ID.match(bid):
+        raise ValueError("Geçersiz yedek")
+    return {"ok": True, "jobs": _wpb_jobs(domain, bid, log=True), "manifest": _wpb_manifest(os.path.join(WPB_BACKUPS, domain, bid))}
+
+
+def act_wpb_create(req):
+    _wpb_ready()
+    domain, comps = _wpb_dom(req.get("domain")), _wpb_comps(req.get("components"))
+    bid = time.strftime("%Y%m%d-%H%M%S") + "-" + os.urandom(4).hex()
+    r = subprocess.run([WPB_CTL, "queue-backup", domain, bid, comps], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError((r.stdout + r.stderr).strip()[-300:])
+    return {"ok": True, "id": bid}
+
+
+def act_wpb_restore(req):
+    _wpb_ready()
+    if req.get("confirm") != "RESTORE":
+        raise ValueError("Onay gerekli")
+    domain, bid = _wpb_dom(req.get("domain")), str(req.get("id") or "")
+    if not WPB_ID.match(bid):
+        raise ValueError("Geçersiz yedek")
+    m = _wpb_manifest(os.path.join(WPB_BACKUPS, domain, bid))
+    if not m:
+        raise ValueError("Yedek bulunamadı")
+    comps = _wpb_comps([c for c in (req.get("components") or []) if c in (m.get("components") or [])])
+    r = subprocess.run([WPB_CTL, "queue-restore", domain, bid, comps], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError((r.stdout + r.stderr).strip()[-300:])
+    return {"ok": True, "id": bid}
+
+
+def act_wp_free(req):
+    """CyberPanel sites without WordPress (candidates for WP kur)."""
+    out = []
+    for name in sorted(os.listdir("/home")):
+        root = os.path.join("/home", name, "public_html")
+        if WPB_DOM.match(name) and "." in name and os.path.isdir(root) and not os.path.exists(os.path.join(root, "wp-config.php")):
+            try:
+                items = len(os.listdir(root))
+            except OSError:
+                items = -1
+            out.append({"domain": name, "items": items})
+    return {"ok": True, "sites": out}
+
 ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove,
-           "tools": act_tools, "health": act_health}
+           "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
+           "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free}
 
 
 def main():

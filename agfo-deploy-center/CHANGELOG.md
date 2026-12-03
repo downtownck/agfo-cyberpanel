@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.0 — 2026-12-03
+
+- Ad: AGFO WP Control Center (eski Site Center).
+- Araçlar bölümü kaldırıldı (araçlar Domain Center menüsünde).
+- WP kur: iki sunucuda WordPress'siz siteler; Domain Center'ın WordPress kurulum ekranını açar (plan, arşiv, giriş bilgisi orada).
+- Yedekler: AGFO WordPress Backup motoru (`agfo-wpbackupctl`) iki sunucuda; site başına yedek al, yedekleri gör, geri yükle (RESTORE onayı, öncesinde otomatik yedek), canlı günlük. Motor netcup'a da kurulur; Hetzner'daki mevcut motora dokunulmaz.
+
 ## 2.1.0
 - AGFO Domain Center içinde açılır: `panel-config.json` → `"frame_ancestors": ["https://agfo.net.tr"]` verilen paneller Site Center'ı çerçevede gösterebilir (liste boşsa eskisi gibi tamamen kapalı, X-Frame-Options DENY).
 - Çerçeve içinde (ya da `?embed=1`) sol menü ekranın üstüne yatay dizilir.

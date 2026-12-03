@@ -1,0 +1,157 @@
+#!/bin/bash
+set -euo pipefail
+export LC_ALL=C
+
+DATA="/var/lib/agfo-wpbackup"
+LOGS="$DATA/logs"
+JOBS="$DATA/jobs"
+BACKUPS="/var/backups/agfo-wordpress"
+CYBER_GROUP="cyberpanel"
+
+ACTION="${1:-}"
+ARG1="${2:-}"
+ARG2="${3:-}"
+ARG3="${4:-}"
+
+valid_domain() { [[ "${1:-}" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]$ ]]; }
+valid_id() { [[ "${1:-}" =~ ^[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$ ]]; }
+valid_components() {
+  local value="${1:-}" part
+  IFS=',' read -ra parts <<<"$value"
+  [ "${#parts[@]}" -gt 0 ] || return 1
+  for part in "${parts[@]}"; do case "$part" in files|database) ;; *) return 1 ;; esac; done
+}
+
+site_root() {
+  local domain="$1" root
+  valid_domain "$domain" || return 1
+  root="/home/$domain/public_html"
+  [ -d "$root" ] && [ -f "$root/wp-config.php" ] || return 1
+  printf '%s\n' "$root"
+}
+
+parse_wp_config_json() {
+  python3 - "$1" <<'PY'
+import json,re,sys
+s=open(sys.argv[1],encoding='utf-8',errors='replace').read()
+def c(name,default=''):
+    m=re.search(r"define\(\s*['\"]"+re.escape(name)+r"['\"]\s*,\s*(['\"])(.*?)\1\s*\)\s*;",s,re.S)
+    return m.group(2) if m else default
+m=re.search(r"\$table_prefix\s*=\s*(['\"])(.*?)\1\s*;",s,re.S)
+print(json.dumps({'db_name':c('DB_NAME'),'db_user':c('DB_USER'),'db_password':c('DB_PASSWORD'),'db_host':c('DB_HOST','localhost'),'table_prefix':m.group(2) if m else ''}))
+PY
+}
+
+mysql_cnf() {
+  local root="$1" out="$2" cfg
+  cfg="$(parse_wp_config_json "$root/wp-config.php")"
+  python3 - "$cfg" "$out" <<'PY'
+import json,os,sys
+c=json.loads(sys.argv[1]); out=sys.argv[2]
+h=c.get('db_host') or 'localhost'; port=''
+if ':' in h and not h.startswith('/'):
+    a,b=h.rsplit(':',1)
+    if b.isdigit(): h,port=a,b
+lines=['[client]','user='+c.get('db_user',''),'password='+c.get('db_password',''),'host='+h]
+if port: lines.append('port='+port)
+open(out,'w').write('\n'.join(lines)+'\n'); os.chmod(out,0o600); print(c.get('db_name',''))
+PY
+}
+
+list_sites() {
+  python3 - <<'PY'
+from pathlib import Path
+import json,re
+sites=[]
+for cfg in Path('/home').glob('*/public_html/wp-config.php'):
+    d=cfg.parents[1].name
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*[A-Za-z0-9]',d): continue
+    v=''
+    try:
+        s=(cfg.parent/'wp-includes/version.php').read_text(errors='replace')
+        m=re.search(r"\$wp_version\s*=\s*['\"]([^'\"]+)",s)
+        if m: v=m.group(1)
+    except Exception: pass
+    sites.append({'domain':d,'root':str(cfg.parent),'wordpress_version':v})
+print(json.dumps(sorted(sites,key=lambda x:x['domain'].lower())))
+PY
+}
+
+make_manifest() {
+  local domain="$1" root="$2" dir="$3" comps="$4" kind="$5"
+  local cfg
+  cfg="$(parse_wp_config_json "$root/wp-config.php")"
+  python3 - "$domain" "$root" "$dir/manifest.json" "$cfg" "$comps" "$kind" <<'PY'
+import json,os,re,subprocess,sys
+from datetime import datetime,timezone
+domain,root,path,cfg_s,comps,kind=sys.argv[1:7]; cfg=json.loads(cfg_s); v=''; php=''
+try:
+ s=open(os.path.join(root,'wp-includes','version.php'),encoding='utf-8',errors='replace').read(); m=re.search(r"\$wp_version\s*=\s*['\"]([^'\"]+)",s); v=m.group(1) if m else ''
+except Exception: pass
+try: php=subprocess.check_output(['php','-r','echo PHP_VERSION;'],text=True,stderr=subprocess.DEVNULL).strip()
+except Exception: pass
+obj={'format':'agfo-wp-backup-v1','domain':domain,'document_root':root,'wordpress_version':v,'php_version':php,'created_at':datetime.now(timezone.utc).astimezone().isoformat(),'kind':kind,'components':[x for x in comps.split(',') if x],'db_name':cfg.get('db_name',''),'db_user':cfg.get('db_user',''),'table_prefix':cfg.get('table_prefix','')}
+json.dump(obj,open(path,'w'),indent=2)
+PY
+}
+
+create_backup() {
+  local domain="$1" id="$2" comps="$3" kind="${4:-manual}" root dir tmpcnf db
+  valid_domain "$domain" || { echo 'Invalid domain'; exit 2; }
+  valid_id "$id" || { echo 'Invalid backup id'; exit 3; }
+  valid_components "$comps" || { echo 'Invalid components'; exit 4; }
+  root="$(site_root "$domain")" || { echo 'WordPress site not found'; exit 5; }
+  dir="$BACKUPS/$domain/$id"; [ ! -e "$dir" ] || { echo 'Backup already exists'; exit 6; }
+  mkdir -p "$dir"; chown root:"$CYBER_GROUP" "$BACKUPS/$domain" "$dir" 2>/dev/null || true; chmod 2750 "$BACKUPS/$domain" "$dir" 2>/dev/null || true
+  IFS=',' read -ra parts <<<"$comps"
+  for comp in "${parts[@]}"; do
+    if [ "$comp" = files ]; then
+      echo '>>> Backing up files'; echo "PROGRESS_TOTAL $(du -sb "$root" 2>/dev/null | cut -f1)"; tar -C "$root" --checkpoint=5000 --checkpoint-action=echo='PROGRESS %u' -czf "$dir/files.tar.gz" .
+    else
+      echo '>>> Backing up database'; tmpcnf="$(mktemp)"; db="$(mysql_cnf "$root" "$tmpcnf")"; [ -n "$db" ] || { rm -f "$tmpcnf"; exit 20; }
+      if command -v mariadb-dump >/dev/null 2>&1; then mariadb-dump --defaults-extra-file="$tmpcnf" --single-transaction --routines --events --triggers "$db" | gzip -1 >"$dir/database.sql.gz"; else mysqldump --defaults-extra-file="$tmpcnf" --single-transaction --routines --events --triggers "$db" | gzip -1 >"$dir/database.sql.gz"; fi
+      rm -f "$tmpcnf"
+    fi
+  done
+  make_manifest "$domain" "$root" "$dir" "$comps" "$kind"
+  (cd "$dir" && sha256sum ./*.tar.gz ./*.sql.gz 2>/dev/null > checksums.sha256 || true)
+  chown -R root:"$CYBER_GROUP" "$dir"; find "$dir" -type d -exec chmod 2750 {} \;; find "$dir" -type f -exec chmod 640 {} \;
+  echo 'BACKUP COMPLETED'
+}
+
+restore_backup() {
+  local domain="$1" id="$2" comps="$3" root dir pre tmpcnf db
+  valid_domain "$domain" || exit 2; valid_id "$id" || exit 3; valid_components "$comps" || exit 4
+  root="$(site_root "$domain")" || exit 5; dir="$BACKUPS/$domain/$id"; [ -f "$dir/manifest.json" ] || exit 6
+  [ ! -s "$dir/checksums.sha256" ] || (cd "$dir" && sha256sum -c checksums.sha256)
+  pre="$(date +%Y%m%d-%H%M%S)-$(openssl rand -hex 4)"; echo "Creating pre-restore snapshot: $pre"; create_backup "$domain" "$pre" "$comps" pre-restore
+  IFS=',' read -ra parts <<<"$comps"
+  for comp in "${parts[@]}"; do
+    if [ "$comp" = files ]; then
+      [ -f "$dir/files.tar.gz" ] || exit 10; [ "$root" = "/home/$domain/public_html" ] || exit 11
+      echo '>>> Restoring files'; find "$root" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +; tar -C "$root" -xzf "$dir/files.tar.gz"
+    else
+      [ -f "$dir/database.sql.gz" ] || exit 12; tmpcnf="$(mktemp)"; db="$(mysql_cnf "$root" "$tmpcnf")"
+      echo '>>> Restoring database'; if command -v mariadb >/dev/null 2>&1; then gzip -dc "$dir/database.sql.gz" | mariadb --defaults-extra-file="$tmpcnf" "$db"; else gzip -dc "$dir/database.sql.gz" | mysql --defaults-extra-file="$tmpcnf" "$db"; fi; rm -f "$tmpcnf"
+    fi
+  done
+  echo 'RESTORE COMPLETED'
+}
+
+queue_job() {
+  local op="$1" domain="$2" id="$3" comps="$4" safe log exitf cmd
+  valid_domain "$domain" || exit 2; valid_id "$id" || exit 3; valid_components "$comps" || exit 4
+  safe="${domain//./_}"; log="$LOGS/${op}-${safe}-${id}.log"; exitf="$JOBS/${op}-${safe}-${id}.exit"; rm -f "$log" "$exitf"
+  if [ "$op" = backup ]; then cmd="'$0' _backup '$domain' '$id' '$comps'"; else cmd="'$0' _restore '$domain' '$id' '$comps'"; fi
+  systemd-run --quiet --collect --unit="agfo-wp-${op}-${safe}-${id}" /bin/bash -c "set +e; $cmd >'$log' 2>&1; code=\$?; echo \$code >'$exitf'; chown root:$CYBER_GROUP '$log' '$exitf'; chmod 640 '$log' '$exitf'; exit \$code"
+  echo QUEUED
+}
+
+case "$ACTION" in
+ list-sites) list_sites ;;
+ queue-backup) queue_job backup "$ARG1" "$ARG2" "$ARG3" ;;
+ queue-restore) queue_job restore "$ARG1" "$ARG2" "$ARG3" ;;
+ _backup) create_backup "$ARG1" "$ARG2" "$ARG3" manual ;;
+ _restore) restore_backup "$ARG1" "$ARG2" "$ARG3" ;;
+ *) echo 'Invalid action'; exit 1 ;;
+esac

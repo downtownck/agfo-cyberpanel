@@ -3,6 +3,7 @@ import base64
 import hashlib
 import hmac
 import json
+import re
 import os
 import secrets
 import ssl
@@ -61,7 +62,7 @@ def run_bg(name, fn):
 
 
 PAGE = r"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>AGFO Site Center</title><style>
+<title>AGFO WP Control Center</title><style>
 :root{color-scheme:light;--bg:#f4f6f9;--surface:#fff;--surface-2:#eef2f7;--line:#dfe5ee;--fg:#1b2533;--fg-dim:#5b6878;--accent:#1d4ed8;--accent-soft:#e8eefc;--ok:#15803d;--ok-soft:#e7f5ec;--warn:#b45309;--warn-soft:#fdf2e3;--err:#b91c1c;--err-soft:#fceaea;--r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06)}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--accent);text-decoration:none}a:hover{color:#1e40af}
@@ -139,11 +140,12 @@ html.embed .nav{width:auto;padding:7px 12px;color:#d9ddff}html.embed .nav.on{bac
 html.embed .nav b{margin-left:6px}html.embed .side-foot{margin:0 0 0 auto;color:#aab0e0}
 html.embed main{padding:20px 24px;max-width:none}
 </style><script>try{if(window.self!==window.top||/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed')}catch(e){document.documentElement.classList.add('embed')}</script></head><body>
-<div id="login" hidden><div class="login-card"><div class="brand" style="color:var(--fg);padding:0 0 16px"><i>↗</i>AGFO Site Center</div><div style="display:flex;gap:8px"><input id="pw" type="password" placeholder="Şifre" style="flex:1"><button class="btn" id="lg">Giriş</button></div><p id="lgerr" style="color:var(--err);margin:10px 0 0"></p></div></div>
+<div id="login" hidden><div class="login-card"><div class="brand" style="color:var(--fg);padding:0 0 16px"><i>↗</i>AGFO WP Control Center</div><div style="display:flex;gap:8px"><input id="pw" type="password" placeholder="Şifre" style="flex:1"><button class="btn" id="lg">Giriş</button></div><p id="lgerr" style="color:var(--err);margin:10px 0 0"></p></div></div>
 <div class="app" id="app" hidden>
-<aside><div class="brand"><i>↗</i>Site Center</div>
+<aside><div class="brand"><i>↗</i>WP Control Center</div>
 <button class="nav on" data-v="sites">Siteler <b id="n-sites">0</b></button>
-<button class="nav" data-v="tools">Araçlar</button>
+<button class="nav" data-v="install">WP kur</button>
+<button class="nav" data-v="backup">Yedekler</button>
 <button class="nav" data-v="plugin">Eklentiler <b id="n-plugin">0</b></button>
 <button class="nav" data-v="theme">Temalar <b id="n-theme">0</b></button>
 <button class="nav" data-v="archive">Arşiv <b id="n-archive">0</b></button>
@@ -153,7 +155,8 @@ html.embed main{padding:20px 24px;max-width:none}
 <main>
 <div class="top"><h1 id="title">Siteler</h1><span class="sp"></span><span class="dim" id="hat"></span><button class="btn ghost" id="hre">Yenile</button><button class="btn ghost" id="scan" hidden>Tara</button></div>
 <section id="v-sites"><div class="stats"><div class="stat"><span>Site</span><strong id="h-all">0</strong></div><div class="stat err"><span>Sorunlu</span><strong id="h-err">0</strong></div><div class="stat warn"><span>Uyarı</span><strong id="h-warn">0</strong></div><div class="stat"><span>Boş disk</span><strong id="h-disk" style="font-size:16px">—</strong></div></div><div class="bar"><label class="search">⌕<input id="hq" placeholder="Ara"></label><button class="chip on" data-h="all">Tümü</button><button class="chip" data-h="bad">Sorunlu</button><button class="chip" data-h="netcup">Netcup</button><button class="chip" data-h="hetzner">Hetzner</button></div><div class="grid" id="hl"></div></section>
-<section id="v-tools" hidden><div id="tl"></div></section>
+<section id="v-install" hidden><div class="bar"><label class="search">⌕<input id="wq" placeholder="Ara"></label><button class="chip on" data-w="all">Tümü</button><button class="chip" data-w="netcup">Netcup</button><button class="chip" data-w="hetzner">Hetzner</button><button class="chip" data-w="empty">Boş</button></div><div class="card" style="padding:0"><table><thead><tr><th>Alan adı</th><th>Sunucu</th><th>Kök</th><th></th></tr></thead><tbody id="wl"></tbody></table></div></section>
+<section id="v-backup" hidden><div class="stats"><div class="stat"><span>WordPress</span><strong id="b-all">0</strong></div><div class="stat"><span>Yedekli</span><strong id="b-has">0</strong></div><div class="stat warn"><span>Yedeksiz</span><strong id="b-none">0</strong></div><div class="stat"><span>Süren</span><strong id="b-run">0</strong></div></div><div class="bar"><label class="search">⌕<input id="bq" placeholder="Ara"></label><button class="chip on" data-b="all">Tümü</button><button class="chip" data-b="netcup">Netcup</button><button class="chip" data-b="hetzner">Hetzner</button><button class="chip" data-b="none">Yedeksiz</button></div><div class="card" style="padding:0"><table><thead><tr><th>Site</th><th>Sunucu</th><th>WP</th><th>Yedek</th><th>Son yedek</th><th></th></tr></thead><tbody id="bl"></tbody></table></div><div class="card" id="bsite" hidden style="margin-top:14px"><div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><h3 id="bst" style="margin:0;font-size:15px"></h3><span class="sp" style="flex:1"></span><button class="btn" id="bnew">Yedekle</button></div><table><thead><tr><th>Tarih</th><th>Tür</th><th>Bileşen</th><th>Boyut</th><th>Durum</th><th></th></tr></thead><tbody id="bbl"></tbody></table><pre id="blog" hidden style="margin-top:12px"></pre></div></section>
 <section id="v-list" hidden>
 <div class="stats"><div class="stat"><span>Site</span><strong id="s-sites">0</strong></div><div class="stat"><span>Arşiv</span><strong id="s-items">0</strong></div><div class="stat warn"><span>Güncel değil</span><strong id="s-old">0</strong></div><div class="stat err"><span>Farklı içerik</span><strong id="s-diff">0</strong></div></div>
 <div class="bar"><label class="selall"><input type="checkbox" id="all"> Tümü</label><label class="search">⌕<input id="q" placeholder="Ara"></label>
@@ -170,7 +173,7 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 function toast(m,e){const d=document.createElement('div');d.textContent=m;if(e)d.className='e';$('#toast').appendChild(d);setTimeout(()=>d.remove(),4200)}
 async function api(p,o={}){o.headers=Object.assign({'X-DC':'1'},o.headers||{});const r=await fetch(p,o);if(r.status==401){const d=document.querySelector('#dlg');if(d.open)d.close();show(false);$('#lgerr').textContent='Oturum sona erdi, tekrar giriş yapın';throw new Error('Oturum sona erdi')}const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||r.status);return j}
 function show(on){$('#login').hidden=on;$('#app').hidden=!on}
-function view(v){if(v!==V)SEL.clear();V=v;$$('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v==v));$('#v-list').hidden=!(v=='plugin'||v=='theme'||v=='archive');$('#v-upload').hidden=v!='upload';$('#v-jobs').hidden=v!='jobs';$('#v-sites').hidden=v!='sites';$('#v-tools').hidden=v!='tools';$('#scan').hidden=!(v=='plugin'||v=='theme'||v=='archive');$('#hre').hidden=!(v=='sites'||v=='tools');$('#hat').hidden=!(v=='sites'||v=='tools');$('#title').textContent={sites:'Siteler',tools:'Araçlar',plugin:'Eklentiler',theme:'Temalar',archive:'Arşiv',upload:'Yükle',jobs:'İşler'}[v];if(v=='sites'){sites();return}if(v=='tools'){toolsv();return}$('#bd').hidden=$('#br').hidden=$('#ba').hidden=v=='archive';$('#bu').hidden=v!='archive';if(v=='jobs')jobs();else if(v!='upload')render()}
+function view(v){if(v!==V)SEL.clear();V=v;$$('.nav').forEach(b=>b.classList.toggle('on',b.dataset.v==v));$('#v-list').hidden=!(v=='plugin'||v=='theme'||v=='archive');$('#v-upload').hidden=v!='upload';$('#v-jobs').hidden=v!='jobs';$('#v-sites').hidden=v!='sites';$('#v-install').hidden=v!='install';$('#v-backup').hidden=v!='backup';$('#scan').hidden=!(v=='plugin'||v=='theme'||v=='archive');$('#hre').hidden=!(v=='sites'||v=='install'||v=='backup');$('#hat').hidden=!(v=='sites'||v=='install'||v=='backup');$('#title').textContent={sites:'Siteler',install:'WP kur',backup:'Yedekler',plugin:'Eklentiler',theme:'Temalar',archive:'Arşiv',upload:'Yükle',jobs:'İşler'}[v];if(v=='sites'){sites();return}if(v=='install'){wpv();return}if(v=='backup'){bkv();return}$('#bd').hidden=$('#br').hidden=$('#ba').hidden=v=='archive';$('#bu').hidden=v!='archive';if(v=='jobs')jobs();else if(v!='upload')render()}
 $$('.nav').forEach(b=>b.onclick=()=>view(b.dataset.v));
 $$('[data-f]').forEach(c=>c.onclick=()=>{F=c.dataset.f;$$('[data-f]').forEach(x=>x.classList.toggle('on',x==c));render()});
 $$('[data-h]').forEach(c=>c.onclick=()=>{HF=c.dataset.h;$$('[data-h]').forEach(x=>x.classList.toggle('on',x==c));drawSites()});$('#hq').oninput=()=>drawSites();
@@ -218,9 +221,31 @@ const L=S.filter(s=>(!q||s.site.includes(q))&&(HF=='all'||(HF=='bad'&&s.level!='
 const err=Object.entries(HD.errors||{}).map(([k,v])=>`<div class="sc err"><h3>${esc(k)}</h3><div class="note">${esc(v)}</div></div>`).join('');
 $('#hl').innerHTML=err+(L.map(s=>{const ssl=s.ssl_days==null?(s.ssl_error||'—'):s.ssl_days+' gün';const sc=s.ssl_error||(s.ssl_days!=null&&s.ssl_days<7)?'bad':(s.ssl_days!=null&&s.ssl_days<21?'mid':'');const hc=!s.http||s.http>=500||s.fatal_page?'bad':(s.http>=400?'mid':'');
 return `<div class="sc ${s.level}"><h3><a href="https://${esc(s.site)}/" target="_blank" rel="noopener">${esc(s.site)}</a><span class="tag">${esc(s.server_label)}</span></h3><div class="kv"><div><span>HTTP</span><b class="${hc}">${s.http||'—'}${s.fatal_page?' · hata':''}</b></div><div><span>Yanıt</span><b class="${s.ms>3000?'mid':''}">${s.ms} ms</b></div><div><span>SSL</span><b class="${sc}">${esc(ssl)}</b></div><div><span>WordPress</span><b>${esc(s.wp||'—')}</b></div><div><span>PHP</span><b>${esc(s.php||'—')}</b></div><div><span>Disk</span><b>${GB(s.disk)}</b></div></div>${s.fatals_24h?`<div class="note">${s.fatals_24h} fatal (24 sa) · ${esc(s.last_fatal)}</div>`:''}<div class="acts"><a href="https://${esc(s.site)}/" target="_blank" rel="noopener">Site</a><a href="https://${esc(s.site)}/wp-admin/" target="_blank" rel="noopener">wp-admin</a></div></div>`}).join('')||'<div class="empty">Kayıt yok</div>')}
-async function toolsv(refresh){try{if(refresh){$('#hre').disabled=true}TD=await api('/api/tools'+(refresh?'?refresh=1':''));$('#hat').textContent=TD.at?('Güncelleme '+TD.at):'';
-$('#tl').innerHTML=Object.entries(TD.errors||{}).map(([k,v])=>`<div class="note" style="margin-bottom:12px">${esc(k)}: ${esc(v)}</div>`).join('')+TD.groups.map(g=>`<div class="tg"><h2>${esc(g.group)}</h2><div class="grid">${g.tools.map(t=>`<div class="tc"><b>${esc(t.label)}${t.kind=='cyberpanel'?' <small>CyberPanel</small>':''}</b>${t.links.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a>`).join('')}</div>`).join('')}</div></div>`).join('')}catch(e){toast(e.message,1)}finally{$('#hre').disabled=false}}
-$('#hre').onclick=()=>V=='tools'?toolsv(true):sites(true);
+const DCU='__DCURL__',WPDC=s=>DCU+'/agfo/wordpress?d='+encodeURIComponent(s.domain)+'&host='+encodeURIComponent(s.server);let WD=null,WF='all',BD=null,BF='all',BS=null,BT=null;
+const kb=n=>{n=+n||0;const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return (i?n.toFixed(1):n)+' '+u[i]};
+const dt=x=>{if(!x)return '—';const d=new Date(x);return isNaN(d)?x:d.toLocaleString('tr-TR',{dateStyle:'short',timeStyle:'short'})};
+const EMB=document.documentElement.classList.contains('embed');
+async function wpv(){$('#hre').disabled=true;$('#hat').textContent='Okunuyor…';try{WD=await api('/api/wp/free');$('#hat').textContent='';drawWp()}catch(e){toast(e.message,1)}finally{$('#hre').disabled=false}}
+function drawWp(){const q=($('#wq').value||'').toLowerCase();const rows=(WD.rows||[]).filter(r=>(WF=='all'||r.server==WF||(WF=='empty'&&r.items==0))&&(!q||r.domain.includes(q)));
+$('#wl').innerHTML=Object.entries(WD.errors||{}).map(([k,v])=>`<tr><td colspan="4" class="note">${esc(k)}: ${esc(v)}</td></tr>`).join('')+(rows.map(r=>`<tr><td><b>${esc(r.domain)}</b></td><td>${esc(r.server_label)}</td><td class="dim">${r.items==0?'boş':(r.items<0?'—':r.items+' öğe · arşive taşınır')}</td><td style="text-align:right"><a class="icon" style="display:inline-block" href="${esc(WPDC(r))}" target="${EMB?'_top':'_blank'}" rel="noopener">WordPress kur</a></td></tr>`).join('')||'<tr><td colspan="4" class="dim">WordPress kurulabilecek site yok</td></tr>')}
+$('#wq').oninput=drawWp;$$('[data-w]').forEach(b=>b.onclick=()=>{WF=b.dataset.w;$$('[data-w]').forEach(x=>x.classList.toggle('on',x==b));drawWp()});
+async function bkv(){$('#hre').disabled=true;$('#hat').textContent='Okunuyor…';try{BD=await api('/api/wpb/sites');$('#hat').textContent='';drawBk();if(BS)bkSite(BS.server,BS.domain)}catch(e){toast(e.message,1)}finally{$('#hre').disabled=false}}
+function drawBk(){const all=BD.rows||[];$('#b-all').textContent=all.length;$('#b-has').textContent=all.filter(r=>r.count).length;$('#b-none').textContent=all.filter(r=>!r.count).length;$('#b-run').textContent=all.filter(r=>r.running).length;
+const q=($('#bq').value||'').toLowerCase();const rows=all.filter(r=>(BF=='all'||r.server==BF||(BF=='none'&&!r.count))&&(!q||r.domain.includes(q)));
+$('#bl').innerHTML=Object.entries(BD.errors||{}).map(([k,v])=>`<tr><td colspan="6" class="note">${esc(k)}: ${esc(v)}</td></tr>`).join('')+rows.map((r,i)=>`<tr><td><b>${esc(r.domain)}</b>${r.running?' <span class="tag pend">sürüyor</span>':''}</td><td>${esc(r.server_label)}</td><td>${esc(r.wordpress_version||'—')}</td><td>${r.count||'<span class="st-partial">yok</span>'}</td><td>${esc(dt(r.last))}</td><td style="text-align:right;white-space:nowrap"><button class="icon" data-bi="${i}" data-a="new">Yedekle</button> <button class="icon" data-bi="${i}" data-a="open">Yedekler</button></td></tr>`).join('');
+$$('#bl [data-bi]').forEach(b=>b.onclick=()=>{const r=rows[+b.dataset.bi];if(b.dataset.a=='new')bkNew(r.server,r.domain);else bkSite(r.server,r.domain)})}
+$('#bq').oninput=drawBk;$$('[data-b]').forEach(b=>b.onclick=()=>{BF=b.dataset.b;$$('[data-b]').forEach(x=>x.classList.toggle('on',x==b));drawBk()});
+const COMP={files:'Dosyalar',database:'Veritabanı'};
+function bkNew(server,domain){dlg(domain+' · Yedekle',`<label class="tl"><input type="checkbox" class="bc" value="files" checked> Dosyalar</label><label class="tl"><input type="checkbox" class="bc" value="database" checked> Veritabanı</label>`,'Yedekle',false,async()=>{const c=$$('.bc:checked').map(i=>i.value);if(!c.length)return;$('#dok').disabled=true;try{const j=await api('/api/wpb/create',{method:'POST',body:JSON.stringify({server,domain,components:c})});$('#dlg').close();toast('Yedek başladı');await bkSite(server,domain);bkJob(server,domain,j.id)}catch(e){$('#dok').disabled=false;toast(e.message,1)}})}
+async function bkSite(server,domain){BS={server,domain};$('#bsite').hidden=false;$('#bst').textContent=domain+' · '+(server=='netcup'?'Netcup':'Hetzner');$('#bnew').onclick=()=>bkNew(server,domain);
+try{const r=await api('/api/wpb/list?server='+encodeURIComponent(server)+'&domain='+encodeURIComponent(domain));const st=b=>{const j=(b.jobs||[]).slice(-1)[0];if(!j)return b.ready?'<span class="st-done">hazır</span>':'—';return '<span class="st-'+({done:'done',failed:'failed',running:'running'}[j.status])+'">'+({backup:'Yedek',restore:'Geri yükleme'}[j.op])+' · '+({done:'tamam',failed:'hata',running:'sürüyor'+(j.percent!=null?' %'+j.percent:'')}[j.status])+'</span>'};
+$('#bbl').innerHTML=r.backups.map((b,i)=>`<tr><td>${esc(dt(b.created||b.id))}</td><td>${b.kind=='pre-restore'?'geri yükleme öncesi':'elle'}</td><td>${(b.components||[]).map(c=>COMP[c]||c).join(', ')}</td><td>${kb(b.size)}</td><td>${st(b)}</td><td style="text-align:right;white-space:nowrap"><button class="icon" data-bb="${i}" data-a="log">Günlük</button> ${b.ready?`<button class="icon rm" data-bb="${i}" data-a="restore">Geri yükle</button>`:''}</td></tr>`).join('')||'<tr><td colspan="6" class="dim">Yedek yok</td></tr>';
+$$('#bbl [data-bb]').forEach(x=>x.onclick=()=>{const b=r.backups[+x.dataset.bb];if(x.dataset.a=='log')bkJob(server,domain,b.id);else bkRestore(server,domain,b)});
+$('#bsite').scrollIntoView({behavior:'smooth',block:'start'})}catch(e){toast(e.message,1)}}
+function bkRestore(server,domain,b){dlg(domain+' · Geri yükle',`<p class="dim" style="margin:0 0 8px">${esc(dt(b.created||b.id))} · önce şimdiki hal yedeklenir</p>`+(b.components||[]).map(c=>`<label class="tl"><input type="checkbox" class="rc" value="${esc(c)}" checked> ${esc(COMP[c]||c)}</label>`).join('')+`<label style="display:block;margin-top:12px;font-weight:600">Onay için RESTORE yazın</label><input type="text" id="rcf" autocomplete="off" style="width:100%">`,'Geri yükle',true,async()=>{const c=$$('.rc:checked').map(i=>i.value);if(!c.length||$('#rcf').value!=='RESTORE'){toast('RESTORE yazın',1);return}$('#dok').disabled=true;try{await api('/api/wpb/restore',{method:'POST',body:JSON.stringify({server,domain,id:b.id,components:c,confirm:'RESTORE'})});$('#dlg').close();toast('Geri yükleme başladı');bkJob(server,domain,b.id)}catch(e){$('#dok').disabled=false;toast(e.message,1)}})}
+async function bkJob(server,domain,id){clearTimeout(BT);const pre=$('#blog');pre.hidden=false;try{const r=await api('/api/wpb/job?server='+encodeURIComponent(server)+'&domain='+encodeURIComponent(domain)+'&id='+encodeURIComponent(id));pre.textContent=(r.jobs||[]).map(j=>'== '+({backup:'Yedek',restore:'Geri yükleme'}[j.op])+' · '+({done:'tamam',failed:'hata (kod '+j.code+')',running:'sürüyor'}[j.status])+'\n'+(j.log||'')).join('\n\n')||'Günlük yok';pre.scrollTop=pre.scrollHeight;
+if((r.jobs||[]).some(j=>j.status=='running'))BT=setTimeout(()=>bkJob(server,domain,id),3000);else if(BS&&BS.domain==domain)bkSite(server,domain)}catch(e){toast(e.message,1)}}
+$('#hre').onclick=()=>V=='install'?wpv():V=='backup'?bkv():sites(true);
 $('#scan').onclick=async()=>{$('#scan').disabled=true;try{const j=await api('/api/scan',{method:'POST',body:'{}'});toast('Tarama başladı');view('jobs');openJob(j.job)}catch(e){toast(e.message,1)}finally{$('#scan').disabled=false}};
 async function upload(f){const o=$('#upout');o.innerHTML='<div class="card dim">Yükleniyor…</div>';try{const j=await api('/api/upload',{method:'POST',headers:{'X-Filename':encodeURIComponent(f.name)},body:f});o.innerHTML=`<div class="card"><b>${esc(j.name)}</b> <span class="tag">${esc(j.version)}</span> <span class="tag">${j.kind=='theme'?'Tema':'Eklenti'}</span> ${j.new?'':'<span class="tag pend">Arşivde vardı</span>'}<div style="margin-top:12px"><button class="btn" id="go">Dağıt</button></div></div>`;await load();$('#go').onclick=()=>{view(j.kind);deployDlg(j.slug,j.version)}}catch(e){o.innerHTML=`<div class="card" style="color:var(--err)">${esc(e.message)}</div>`}}
 $('#zip').onchange=e=>{if(e.target.files[0])upload(e.target.files[0])};const dr=$('#drop');['dragover','dragenter'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.add('over')}));['dragleave','drop'].forEach(t=>dr.addEventListener(t,e=>{e.preventDefault();dr.classList.remove('over')}));dr.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)upload(f)});
@@ -286,7 +311,10 @@ class H(BaseHTTPRequestHandler):
             if q.get("token") and tok and (c.get("auth") or {}).get("token_login") and hmac.compare_digest(q["token"], tok):
                 cookie = self.new_session()
                 dc.audit("login", ip=self.ip(), via="token")
-            body = PAGE.encode()
+            dcu = str(cfg().get("dc_url") or "https://agfo.net.tr").rstrip("/")
+            if not re.match(r"^https://[A-Za-z0-9.-]+(:[0-9]+)?$", dcu):
+                dcu = "https://agfo.net.tr"
+            body = PAGE.replace("__DCURL__", dcu).encode()
             self.send_response(302 if cookie else 200)
             if cookie:
                 self.send_header("Set-Cookie", cookie)
@@ -311,8 +339,14 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, dc.overview())
             if u.path == "/api/health":
                 return self.send_json(200, dc.health(False))
-            if u.path == "/api/tools":
-                return self.send_json(200, dc.tools(q.get("refresh") == "1"))
+            if u.path == "/api/wpb/sites":
+                return self.send_json(200, dc.wpb_sites())
+            if u.path == "/api/wp/free":
+                return self.send_json(200, dc.wp_free())
+            if u.path == "/api/wpb/list":
+                return self.send_json(200, dc.wpb(q.get("server", ""), "wpb_list", domain=q.get("domain", "")))
+            if u.path == "/api/wpb/job":
+                return self.send_json(200, dc.wpb(q.get("server", ""), "wpb_job", domain=q.get("domain", ""), id=q.get("id", "")))
             if u.path == "/api/plan":
                 p = dc.plan(q.get("slug", ""), q.get("version") or None, None, q.get("kind", "plugin"))
                 p["status"] = p["entry"]["status"]
@@ -376,6 +410,12 @@ class H(BaseHTTPRequestHandler):
                 res.pop("entry", None)
                 return self.send_json(200, res)
             data = json.loads(body or b"{}")
+            if path == "/api/wpb/create":
+                return self.send_json(200, dc.wpb(str(data.get("server", "")), "wpb_create", domain=data.get("domain"),
+                                                  components=data.get("components") or []))
+            if path == "/api/wpb/restore":
+                return self.send_json(200, dc.wpb(str(data.get("server", "")), "wpb_restore", domain=data.get("domain"),
+                                                  id=data.get("id"), components=data.get("components") or [], confirm=data.get("confirm")))
             if path == "/api/health/refresh":
                 return self.send_json(200, dc.health(True))
             if path == "/api/scan":
