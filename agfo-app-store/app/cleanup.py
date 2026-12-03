@@ -893,6 +893,16 @@ def apps():
         b = os.path.basename(p)
         slug = MODULE_SLUG.get(b) or "agfo-" + "-".join(w.lower() for w in re.findall(r"[A-Z]+(?=[A-Z][a-z]|$)|[A-Z]?[a-z0-9]+", b[4:]))
         g(slug)["cybercp"] = b
+    # bir uygulamanın yan servisleri (agfo-x-panel, agfo-x-dns...) /opt/agfo-x sahibine katılır
+    owners = sorted([k for k in groups if os.path.isdir("/opt/" + k)], key=len, reverse=True)
+    for slug in list(groups):
+        parent = next((o for o in owners if slug != o and slug.startswith(o + "-") and not os.path.isdir("/opt/" + slug)), None)
+        if parent:
+            child = groups.pop(slug)
+            groups[parent]["units"] += child["units"]
+            groups[parent]["running"] = groups[parent]["running"] or child["running"]
+            if child.get("cybercp") and not groups[parent].get("cybercp"):
+                groups[parent]["cybercp"] = child["cybercp"]
     for slug, a in groups.items():
         a["paths"] = traces(slug, units, a.get("cybercp"))
         a["size"] = sum(_size(p) for p in a["paths"] if os.path.exists(p))
@@ -929,7 +939,8 @@ def traces(slug, units=None, cybercp=None):
     try:
         m = json.load(open("/var/lib/agfo/installed/%s.json" % slug, encoding="utf-8"))
         for p in (m.get("paths") or []) + (m.get("files_added") or []):
-            if isinstance(p, str) and p.startswith("/") and os.path.lexists(p) and p not in out and "agfo" in p:
+            if isinstance(p, str) and p.startswith("/") and os.path.lexists(p) and p not in out and "agfo" in p \
+                    and not p.startswith(CYBERCP + "/") and not p.startswith(("/etc/systemd/", "/lib/systemd/")):
                 out.append(p)
     except (OSError, ValueError):
         pass
