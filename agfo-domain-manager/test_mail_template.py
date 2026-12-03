@@ -96,6 +96,9 @@ class MailTemplateTests(unittest.TestCase):
             self.counters['createEmail'] += 1
             if self.cp_error:
                 return json.dumps({'success': 1, 'errorMessage': 'account refused'})
+            # argparse reads a separate '-...' value as an option: require the '=' form
+            self.assertFalse('--password' in argv)
+            self.assertTrue(any(item.startswith('--password=') for item in argv))
             self.accounts.append(argv[argv.index('--userName') + 1] + '@' + self.name)
             if self.break_signer:
                 self.keytable.write_text('default._domainkey.' + self.name + ' ' + self.name + ':default:/unknown/default.private\n')

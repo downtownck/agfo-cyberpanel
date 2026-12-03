@@ -1278,8 +1278,10 @@ def _account(plan, state, root, checkpoint):
     # CyberPanel CLI documents this argument; it is never echoed or stored in
     # plan/job output. Parsing errorMessage is essential even with exit code0.
     try:
+        # '--password=' form: a generated password may start with '-', which
+        # argparse would read as an option and exit 2 without creating anything.
         output = command(['cyberpanel', 'createEmail', '--domainName', name, '--userName',
-                          address.split('@', 1)[0], '--password', secret['password']], 120)
+                          address.split('@', 1)[0], '--password=' + secret['password']], 120)
         cyberpanel_result(output)
     except MailError:
         # A failed CLI call may already have reset the signer. Protect existing

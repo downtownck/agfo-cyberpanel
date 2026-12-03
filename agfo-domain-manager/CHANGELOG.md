@@ -1,3 +1,8 @@
+## 0.8.1 — 2026-12-03
+
+- **Mail hesabı açılamıyordu (cyberpanel çıkış 2)**: üretilen şifre `-` ile başlayınca CyberPanel'in argparse'ı onu seçenek sanıp komutu reddediyordu. Mail kurulumu DNS'i yazdıktan sonra hesap adımında duruyordu (agfomail.com, 2026-12-03). Şifre artık `--password=<şifre>` biçiminde tek argüman olarak verilir; mail kurulumu ve Mail adresleri (ekle, şifre) aynı biçimi kullanır. Testler bunu denetler.
+- 0.8.0'ın tüm işlevleri korunur.
+
 ## 0.8.0 — 2026-12-03
 
 - **Mail adresleri**: yeni `mailboxes.py` ve `POST /mail/accounts` ucu (`op`: list, create, password, delete; `server`: netcup/hetzner). Hetzner'da aynı modül `mailbox` uzak eylemiyle çalışır.

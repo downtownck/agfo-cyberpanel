@@ -65,6 +65,13 @@ class MailboxTests(unittest.TestCase):
         self.assertFalse(result['generated'])
         self.assertEqual(result['password'], 'Uzun-Sifre-2026')
 
+    def test_dash_leading_password_passed_as_one_argument(self):
+        result = mailboxes.run({'op': 'create', 'email': 'satis@example.test', 'password': '-Uzun-Sifre-2026', 'confirm': 'CREATE-MAILBOX'})
+        argv = self.calls[-1]
+        self.assertIn('--password=-Uzun-Sifre-2026', argv)
+        self.assertNotIn('--password', argv)
+        self.assertEqual(result['password'], '-Uzun-Sifre-2026')
+
     def test_confirmation_required(self):
         with self.assertRaises(mail_template.MailError):
             mailboxes.run({'op': 'delete', 'email': 'info@example.test'})

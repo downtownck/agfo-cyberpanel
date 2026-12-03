@@ -122,7 +122,7 @@ def run(data):
         if email in current['accounts']:
             raise MailError('Bu adres zaten var')
         secret, generated = password(data.get('password'))
-        result['signer_restored'] = _cli(['createEmail', '--domainName', name, '--userName', user, '--password', secret])
+        result['signer_restored'] = _cli(['createEmail', '--domainName', name, '--userName', user, '--password=' + secret])
         if email not in mail_template.mailbox_list(name):
             raise MailError('CyberPanel adresi oluşturdu dediği halde adres listede yok')
         result.update(password=secret, generated=generated)
@@ -130,7 +130,7 @@ def run(data):
         if email not in current['accounts']:
             raise MailError('Adres bulunamadı')
         secret, generated = password(data.get('password'))
-        result['signer_restored'] = _cli(['changeEmailPassword', '--email', email, '--password', secret])
+        result['signer_restored'] = _cli(['changeEmailPassword', '--email', email, '--password=' + secret])
         result.update(password=secret, generated=generated)
     else:
         if email not in current['accounts']:

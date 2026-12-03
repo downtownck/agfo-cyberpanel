@@ -14,7 +14,7 @@ DNS='agfo-domain-manager-dns.service'
 TIMER='agfo-domain-manager-dns.timer'
 TIMER_PATH=Path('/etc/systemd/system')/TIMER
 DNS_PATH=Path('/etc/systemd/system')/DNS
-VERSION='0.8.0'
+VERSION='0.8.1'
 ROOT_UID=0
 UNSET=object()
 
