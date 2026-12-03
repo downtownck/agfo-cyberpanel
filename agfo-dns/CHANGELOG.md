@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 — 2026-12-03
+
+- SSH Terminal Domain Center içinde (çerçevesiz): `/agfo/term/open|read|write|resize|close`. Kapı, seçilen sunucunun AGFO SSH Terminal'ine sunucu tarafında WebSocket ile bağlanır (menü jetonu tarayıcıya gitmez); tarayıcı düz HTTPS ile uzun yoklama yapar. Oturum Domain Center oturumuna bağlıdır, kişi başı en çok 6 terminal, 15 dk hareketsizlikte kapanır.
+
 ## 1.1.3 — 2026-12-03
 
 - Menü bağlantısıyla (`?t=`) giriş, CyberPanel'den açılınca da oturumu korur: çerez açılış sayfasında yazılır, yönlendirmeyi sayfa yapar (SameSite=Strict çerez 302 zincirinde gönderilmiyordu).

@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import term_relay
 import html
 import http.client
 import json
@@ -35,7 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 APP_NAME = "AGFO DNS"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -374,7 +375,33 @@ class Handler(BaseHTTPRequestHandler):
         if self.command not in ("GET", "HEAD") and not self.same_origin():
             self.drain()
             return self.simple(403, "bad_origin")
+        if path.startswith("/agfo/term/"):
+            return self.term(parsed)
         return self.proxy()
+
+    def term(self, parsed):
+        body = {}
+        if self.command == "POST":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length > 256 * 1024:
+                self.drain()
+                return self.simple(413, "too_large")
+            raw = self.rfile.read(length) if length else b""
+            try:
+                body = json.loads(raw.decode("utf-8") or "{}")
+            except ValueError:
+                return self.simple(400, "bad_json")
+            if not isinstance(body, dict):
+                return self.simple(400, "bad_json")
+        elif self.command != "GET":
+            self.drain()
+            return self.simple(405, "method_not_allowed")
+        owner = hashlib.sha256((self.cookie(COOKIE_NAME) or "").encode()).hexdigest()
+        code, out = term_relay.handle(owner, parsed.path, body, parse_qs(parsed.query))
+        return self.simple(code, json.dumps(out, ensure_ascii=False), "application/json; charset=utf-8")
 
     def try_token(self, parsed):
         query = parse_qs(parsed.query)
