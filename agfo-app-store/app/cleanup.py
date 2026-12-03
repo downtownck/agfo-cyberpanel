@@ -25,7 +25,7 @@ TEXT_EXT = {".py", ".sh", ".php", ".json", ".conf", ".service", ".timer", ".path
             ".txt", ".cfg", ".yml", ".yaml", ".toml", ".js", ".socket", ""}
 SKIP_DIRS = {"vendor", "node_modules", ".git", "__pycache__", "venv", ".venv", "models", "cache", ".cache", "logs",
              "log", "work", "trash", "tmp", "backups", "spool", "inbox", "results", "static", "assets", "dist"}
-MANUAL_HINT = ("-update", "-deploy", "-retire", "-migrator", "-login", "-status", "-test", "-manage", "-dump", "-hide")
+MANUAL_HINT = ("-update", "-deploy", "-retire", "retire-", "-pkg", "-menu", "-trace", "-migrator", "-login", "-status", "-test", "-manage", "-dump", "-hide")
 STD_PORTS = {"20", "21", "22", "25", "53", "80", "110", "143", "443", "465", "587", "993", "995", "7080", "8090",
              "3306", "8888", "41641"}
 FRAMEWORK = {"/etc/agfo", "/var/lib/agfo", "/var/lib/agfo/installed", "/var/lib/agfo/menu.d", "/var/lib/agfo/packages",
@@ -527,10 +527,12 @@ def scan():
             found.append(_item("file", p, b, "Eski yedek kopya", "certain", _size(p)))
             continue
         users = corpus.refs([b], exclude=[p], skip=lambda x: is_sudo(x) or is_backup(x), limit=1)
+        if users:
+            continue
         if p in flagged:
             found.append(_item("file", p, b, "Yalnız kullanılmayan sudo izni çağırıyor", "possible", _size(p)))
-        elif not users:
-            hint = b.endswith(MANUAL_HINT)
+        else:
+            hint = any(h in b for h in MANUAL_HINT)
             found.append(_item("file", p, b, "Hiçbir servis, zamanlayıcı ya da uygulama çağırmıyor%s" %
                                (" (elle kullanılan komut olabilir)" if hint else ""), "info" if hint else "possible", _size(p)))
 
