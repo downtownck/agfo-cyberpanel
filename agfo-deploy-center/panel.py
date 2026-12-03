@@ -139,6 +139,13 @@ html.embed .brand{padding:0 12px 0 0;font-size:14px}html.embed .brand i{width:26
 html.embed .nav{width:auto;padding:7px 12px;color:#d9ddff}html.embed .nav.on{background:linear-gradient(90deg,#ff5f3d,#ff3d7f);color:#fff;box-shadow:0 4px 12px rgba(255,61,127,.3)}
 html.embed .nav b{margin-left:6px}html.embed .side-foot{margin:0 0 0 auto;color:#aab0e0}
 html.embed main{padding:20px 24px;max-width:none}
+@media(max-width:820px){#v-install table,#v-backup table,#v-install tbody,#v-backup tbody,#v-install tr,#v-backup tr,#v-install td,#v-backup td{display:block;width:100%}
+#v-install thead,#v-backup thead{display:none}#v-install tr,#v-backup tr{border-bottom:1px solid var(--line);padding:10px 14px}
+#v-install td,#v-backup td{border:0;padding:3px 0;text-align:left!important;white-space:normal!important}
+#v-install td:nth-child(2)::before,#bl td:nth-child(2)::before{content:'Sunucu: ';color:var(--fg-dim)}#bl td:nth-child(3)::before{content:'WP ';color:var(--fg-dim)}#bl td:nth-child(4)::before{content:'Yedek: ';color:var(--fg-dim)}#bl td:nth-child(5)::before{content:'Son: ';color:var(--fg-dim)}
+#bbl td:nth-child(4)::before{content:'Boyut: ';color:var(--fg-dim)}}
+html.embed main{overflow-x:hidden}
+
 </style><script>try{if(window.self!==window.top||/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed')}catch(e){document.documentElement.classList.add('embed')}</script></head><body>
 <div id="login" hidden><div class="login-card"><div class="brand" style="color:var(--fg);padding:0 0 16px"><i>↗</i>AGFO WP Control Center</div><div style="display:flex;gap:8px"><input id="pw" type="password" placeholder="Şifre" style="flex:1"><button class="btn" id="lg">Giriş</button></div><p id="lgerr" style="color:var(--err);margin:10px 0 0"></p></div></div>
 <div class="app" id="app" hidden>

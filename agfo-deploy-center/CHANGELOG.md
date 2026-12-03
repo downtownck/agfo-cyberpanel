@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.2.1 — 2026-12-03
+
+- WP kur ve Yedekler tabloları dar ekranda (Domain Center içinde) satır kartlarına dönüşür; yatay kaydırma çubuğu çıkmaz.
+
 ## 2.2.0 — 2026-12-03
 
 - Ad: AGFO WP Control Center (eski Site Center).
