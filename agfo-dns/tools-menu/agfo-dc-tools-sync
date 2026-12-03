@@ -81,12 +81,18 @@ def main():
     items += EXTRA
     tools, links, seen = [], {}, set()
     for server, label, icon, url in items:
+        if label in HIDE:
+            continue
         key = re.sub(r'[?&](t|token)=[^&]*', '', url).rstrip('/?&')
         if key in seen:
             continue
         seen.add(key)
         tid = hashlib.sha256(key.encode()).hexdigest()[:12]
-        tools.append({'id': tid, 'server': server, 'label': label, 'icon': icon})
+        parts = urlsplit(url)
+        embed = EMBED.get(parts.netloc)
+        if embed:
+            url = parts._replace(netloc=embed).geturl()
+        tools.append({'id': tid, 'server': server, 'label': label, 'icon': icon, 'embed': bool(embed)})
         links[tid] = url
     order = {'Netcup': 0, 'Hetzner': 1}
     tools.sort(key=lambda t: (order.get(t['server'], 9), t['label'].lower()))

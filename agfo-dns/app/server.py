@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
+import html
 import http.client
 import json
 import logging
@@ -308,7 +309,7 @@ class Handler(BaseHTTPRequestHandler):
                              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; "
                              "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                              "font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; "
-                             "media-src 'self' blob:; frame-src 'self'; object-src 'none'; "
+                             "media-src 'self' blob:; frame-src 'self' https://*.agfo.net.tr; object-src 'none'; "
                              "base-uri 'self'; form-action 'self'; frame-ancestors 'self'")
 
     def simple(self, code, body, ctype="text/plain; charset=utf-8", extra=None):
@@ -393,7 +394,10 @@ class Handler(BaseHTTPRequestHandler):
         audit("token_login", {"ip": ip})
         rest = {k: v for k, v in query.items() if k != "t"}
         target = "/" + ("?" + urlencode(rest, doseq=True) if rest else "")
-        self.redirect_cookies(target, [self.cookie_header(token, SESSIONS.ttl())] + self.pa_cookie())
+        # Menü bağlantısı başka siteden (CyberPanel) gelir: 302 zincirinde tarayıcı
+        # SameSite=Strict çerezi göndermez. Çerez bu yanıtta yazılır, yönlendirmeyi
+        # sayfanın kendisi yapar; sonraki istek aynı siteden sayılır.
+        self.landing_cookies(target, [self.cookie_header(token, SESSIONS.ttl())] + self.pa_cookie())
         return True
 
     def pa_cookie(self):
@@ -412,6 +416,25 @@ class Handler(BaseHTTPRequestHandler):
         for c in cookies:
             self.send_header("Set-Cookie", c)
         self.end_headers()
+
+    def landing_cookies(self, location, cookies):
+        safe = html.escape(location, quote=True)
+        body = ('<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">'
+                '<meta http-equiv="refresh" content="0;url=%s"><title>AGFO Domain Center</title></head>'
+                '<body style="font:15px system-ui,sans-serif;color:#17205c;background:#f2f4fb">'
+                '<p style="margin:40px auto;max-width:360px;text-align:center">Açılıyor… '
+                '<a href="%s" style="color:#1f63f0;text-decoration:none">Devam</a></p></body></html>') % (safe, safe)
+        data = body.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.security_headers(html=True)
+        for c in cookies:
+            self.send_header("Set-Cookie", c)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
 
     def login(self):
         if self.command == "GET":

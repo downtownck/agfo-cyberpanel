@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.3 — 2026-12-03
+
+- Menü bağlantısıyla (`?t=`) giriş, CyberPanel'den açılınca da oturumu korur: çerez açılış sayfasında yazılır, yönlendirmeyi sayfa yapar (SameSite=Strict çerez 302 zincirinde gönderilmiyordu).
+- Araç menüsü eşitleyicisi: Firewall AI `firewall.agfo.net.tr` üzerinden Domain Center içinde açılır; SafeGuard menüden kaldırıldı (AGFO Security'ye taşındı).
+
+## 1.1.2 — 2026-12-03
+
+- Domain Center sayfaları agfo.net.tr alt alan adlarındaki AGFO araçlarını sağ panelde (çerçeve) gösterebilir: CSP `frame-src 'self' https://*.agfo.net.tr`. Başka adresler çerçevede açılamaz.
+
 ## 1.1.1 — 2026-12-03
 
 - Kendi alan adıyla yayın: Domain Center https://agfo.net.tr üzerinden de açılır (OpenLiteSpeed vekili → https://127.0.0.1:8827; vhost'ta `# agfo-domain-center:start/end` işaretli blok). 8827 doğrudan erişim sürer.
