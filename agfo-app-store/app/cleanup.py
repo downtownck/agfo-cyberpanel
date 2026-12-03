@@ -76,7 +76,7 @@ def _size(path, older_days=None, files_only=False):
     return total
 
 
-def _read(path, limit=512 * 1024):
+def _read(path, limit=256 * 1024):
     try:
         if os.path.getsize(path) > limit:
             return ""
@@ -341,18 +341,34 @@ class Corpus(object):
                 if count > 25000:
                     break
 
-    def refs(self, patterns, exclude=(), skip=None):
-        """Paths of documents matching any regex, excluding docs under the given paths."""
+    def refs(self, needles, exclude=(), skip=None, limit=6):
+        """Paths of documents containing any needle as a whole name (not part of a longer name)."""
         res = []
-        rx = [re.compile(p) for p in patterns]
         for path, text in self.docs:
             if any(path == e or path.startswith(e.rstrip("/") + "/") for e in exclude if e):
                 continue
             if skip and skip(path):
                 continue
-            if any(r.search(text) for r in rx):
+            if any(_has(text, n) for n in needles):
                 res.append(path)
+                if len(res) >= limit:
+                    break
         return res
+
+
+NAMECH = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+
+
+def _has(text, needle):
+    """needle occurs in text and is not glued to a longer name on either side."""
+    i = text.find(needle)
+    while i >= 0:
+        before = text[i - 1] if i > 0 else " "
+        after = text[i + len(needle)] if i + len(needle) < len(text) else " "
+        if (needle[0] not in NAMECH or before not in NAMECH) and (needle[-1] not in NAMECH or after not in NAMECH):
+            return True
+        i = text.find(needle, i + 1)
+    return False
 
 
 def _name_rx(name):
@@ -473,7 +489,7 @@ def scan():
             continue
         if name.endswith(".service") and u.get("UnitFileState") == "disabled" and u.get("ActiveState") in ("inactive", "failed") \
                 and not u.get("TriggeredBy"):
-            refs = corpus.refs([_name_rx(name[:-8])], exclude=[frag, frag + ".d"], skip=lambda p: p.startswith(tuple(UNIT_DIRS)))
+            refs = corpus.refs([name[:-8]], exclude=[frag, frag + ".d"], skip=lambda p: p.startswith(tuple(UNIT_DIRS)))
             found.append(_item("unit", name, name, "Kapalı, hiçbir şey başlatmıyor", "possible", refs=refs,
                                extra={"unit": name, "fragment": frag}))
         elif u.get("ActiveState") == "failed":
@@ -495,7 +511,7 @@ def scan():
         if "cyberpanel" in t:
             unused = []
             for c in cmds:
-                users = corpus.refs([_name_rx(os.path.basename(c))], exclude=[c], skip=lambda x: is_sudo(x) or is_backup(x))
+                users = corpus.refs([os.path.basename(c)], exclude=[c], skip=lambda x: is_sudo(x) or is_backup(x) or not x.startswith(CYBERCP), limit=1)
                 if not [u for u in users if u.startswith(CYBERCP)]:
                     unused.append(c)
             if cmds and len(unused) == len(cmds):
@@ -510,7 +526,7 @@ def scan():
         if is_backup(p):
             found.append(_item("file", p, b, "Eski yedek kopya", "certain", _size(p)))
             continue
-        users = corpus.refs([_name_rx(b)], exclude=[p], skip=lambda x: is_sudo(x) or is_backup(x))
+        users = corpus.refs([b], exclude=[p], skip=lambda x: is_sudo(x) or is_backup(x), limit=1)
         if p in flagged:
             found.append(_item("file", p, b, "Yalnız kullanılmayan sudo izni çağırıyor", "possible", _size(p)))
         elif not users:
@@ -537,11 +553,9 @@ def scan():
         if p in FRAMEWORK or os.path.islink(p) or SELF in p or is_backup(p):
             continue
         b = os.path.basename(p)
-        pats = [_path_rx(p), r"[\"']" + re.escape(b) + r"[\"']"]
-        if b.startswith("agfo") and len(b) > 8:
-            stem = re.sub(r"\.(json|env|secret|conf)$", "", b)
-            pats.append(r"[\"'/]" + re.escape(stem) + r"[\"'/]")
-        users = corpus.refs(pats, exclude=[p], skip=is_backup)
+        stem = re.sub(r"\.(json|env|secret|conf)$", "", b)
+        users = corpus.refs([p, '"%s"' % b, "'%s'" % b, '"%s"' % stem, "'%s'" % stem, "/%s/" % stem, "/%s\"" % stem, "/%s'" % stem],
+                            exclude=[p], skip=is_backup, limit=1)
         if any(p in (u.get("ExecStart", "") + u.get("FragmentPath", "")) for u in live_units.values()):
             continue
         if not users:
