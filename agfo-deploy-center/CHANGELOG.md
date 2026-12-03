@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.1 — 2026-12-03
+
+- Mesh durum okuması düzeltildi (PHP ifadesinde fazla parantez; ağa bağlı siteler bulunamıyordu).
+
 ## 2.5.0 — 2026-12-03
 
 - Şablona "Mesh ve Fail-Safe" parçası eklendi (varsayılan seçili): arşivdeki onaylı AGFO Update Mesh kurulur, ağ ayarları (hub, ağ anahtarı, güvenilen siteler) aynı sunucudaki bir Mesh üyesinden sunucu içinde kopyalanır (anahtar hiçbir çıktıya yazılmaz), eklenti etkinleştirilir, Fail-Safe açılır ve mu-plugin yükleyicisi kurulur. Site hub'ın (agfo.app) güvenilen listesine alıcı olarak eklenir (itme/yönetim kapalı). Mesh sonrası site hata verirse Mesh kapatılır.

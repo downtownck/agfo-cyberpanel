@@ -1216,7 +1216,7 @@ def _mesh_info(s):
     """Version of the Mesh plugin on disk, whether it is active, whether it holds a network key. The key is never returned."""
     pdir = os.path.join(s["root"], "wp-content", "plugins", MESH)
     _, h = item_main("plugin", pdir) if os.path.isdir(pdir) else (None, {})
-    r = _wpr(s, "eval", 'echo json_encode(array("key"=>strlen((string)((array)get_option("%s",array()))["network_key"] ?? "")),'
+    r = _wpr(s, "eval", 'echo json_encode(array("key"=>strlen((string)((array)get_option("%s",array()))["network_key"] ?? ""),'
                         '"active"=>in_array("%s/%s.php",(array)get_option("active_plugins",array()),true)));' % (MESH_OPT, MESH, MESH))
     try:
         st = json.loads(r.stdout.decode("utf-8", "replace").strip().splitlines()[-1]) if r is not None and r.returncode == 0 else {}
