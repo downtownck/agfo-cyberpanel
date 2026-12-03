@@ -13,3 +13,9 @@ Hetzner: https://webmail.agfo.app (SnappyMail 3.2.1, site user webma4718, PHP 8.
   `snappymail-data/agfo-sso.json` (site user, 0600, outside the web root). CyberPanel upgrades may
   rewrite master-users with only its own user; re-add the line if Webmail buttons stop signing in.
 - Mail data lives outside the web root (`/home/webmail.agfo.app/snappymail-data`, set in include.php).
+- `application.ini` `[security] secfetch_allow = "mode=navigate,dest=document,site=cross-site;mode=navigate,dest=document,site=same-site"`:
+  the Webmail button opens SnappyMail from Domain Center (another site); without this SnappyMail answers
+  "Disallowed Sec-Fetch … Site: cross-site". Framing stays blocked (`X-Frame-Options: DENY`).
+- Domain Center asks for the link from the open page (fetch, same session) and only the webmail URL is
+  opened in the new tab; a form POST into a new tab lost the session (Invalid CSRF token) and a 303 to
+  another origin was blocked by the panel CSP (`form-action 'self'`).
