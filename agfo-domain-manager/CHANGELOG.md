@@ -1,3 +1,9 @@
+## 0.7.7 — 2026-12-03
+
+- **DKIM anahtar klasörü izni**: klasör 0o750 ile açılıyordu ama işlem umask 077 ile çalıştığı için 700 kalıyor, OpenDKIM grubu anahtarı okuyamıyordu. "can't load key … Permission denied" ile giden mail 4.7.1 olarak reddediliyordu. İzin açıkça 750 yapılır, eskiden 700 kalmış klasörler bir sonraki kurulumda onarılır.
+- **pdnsutil göreli adlar**: pdnsutil 4.8 kayıt kümesi adını bölgeye göre göreli bekliyor; mutlak ad verilince `alan.adi.alan.adi` gibi kayıt oluşuyordu. Ad bölgeye göre göreli yazılır (`@` = apex), bölge dışındaki ad reddedilir.
+- 0.7.6'nın tüm işlevleri korunur.
+
 ## 0.7.6 — 2026-11-30
 
 - Panel ve yerel planlayıcı başlığında sürüm sabit "0.7.1" yazılıydı; 0.7.2–0.7.5 kurulu olduğu halde başlık eski sürümü gösteriyordu. Başlık artık kurulu `VERSION` dosyasından doldurulur; sayfalarda sabit sürüm kalmadığını bir test denetler.

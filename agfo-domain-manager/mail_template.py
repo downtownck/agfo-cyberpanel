@@ -872,6 +872,11 @@ def _key(plan, state, root, checkpoint):
         _safe_path(folder.parent, directory=True)
         folder.mkdir(mode=0o750)
         os.chown(str(folder), user.pw_uid, group.gr_gid)
+    _safe_path(folder, directory=True)
+    # mkdir() honours the process umask (077 in the worker), which leaves the
+    # folder 0700 and OpenDKIM's group unable to read the key: set it explicitly.
+    if os.stat(str(folder)).st_mode & 0o750 != 0o750:
+        os.chmod(str(folder), 0o750)
     temporary = folder / ('.agfo-' + state['job_id'])
     interrupted_private = temporary / (selector + '.private')
     if private.exists() and state.get('key_generation_started') and interrupted_private.exists():
@@ -1108,7 +1113,19 @@ def _verify_dns_changes(plan, changes, field='after'):
         return {'ok': False, 'reason': 'Birincil veya ikincil DNS yanıtı doğrulanamadı'}
 
 
+def _pdns_rel(zone, owner):
+    # pdnsutil 4.x takes rrset names relative to the zone ('@' for the apex)
+    zone = zone.rstrip('.').lower()
+    owner = owner.rstrip('.').lower()
+    if owner == zone:
+        return '@'
+    if owner.endswith('.' + zone):
+        return owner[:-len(zone) - 1]
+    raise MailError('Kayıt adı bölgenin dışında: ' + owner)
+
+
 def _write_rrset(name, owner, kind, rows):
+    owner = _pdns_rel(name, owner)
     if not rows:
         command(['pdnsutil', 'delete-rrset', name, owner, kind])
         return

@@ -11,6 +11,11 @@ from unittest.mock import patch
 import mail_template as mail
 
 
+
+def _fake_abs(zone, owner):
+    # pdnsutil 4.x: rrset names are relative to the zone, '@' is the apex
+    return zone if owner == '@' else owner + '.' + zone
+
 class MailTemplateTests(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
@@ -110,11 +115,13 @@ class MailTemplateTests(unittest.TestCase):
             return 'primary=yes\ngmysql-password=hidden-secret\n'
         if argv[:2] == ['pdnsutil', 'replace-rrset']:
             owner, kind, ttl = argv[3:6]
+            owner = _fake_abs(argv[2], owner)
             self.rows = [row for row in self.rows if (row['owner'], row['type']) != (owner, kind)]
             self.rows.extend(self.rr(owner, kind, value, int(ttl)) for value in argv[6:])
             return ''
         if argv[:2] == ['pdnsutil', 'delete-rrset']:
             owner, kind = argv[3:5]
+            owner = _fake_abs(argv[2], owner)
             self.rows = [row for row in self.rows if (row['owner'], row['type']) != (owner, kind)]
             return ''
         if argv[:2] == ['pdnsutil', 'set-kind']:
@@ -331,6 +338,22 @@ class MailTemplateTests(unittest.TestCase):
         mail.execute_step(plan, 'dkim_key', state, self.root)
         self.assertEqual(self.counters['genkey'], 1)
 
+    def test_key_folder_group_readable_under_strict_umask(self):
+        old = os.umask(0o077)
+        try:
+            plan = self.plan()
+            self.execute(plan, end='dkim_key')
+        finally:
+            os.umask(old)
+        self.assertEqual(os.stat(str(self.keys / self.name)).st_mode & 0o777, 0o750)
+
+    def test_existing_0700_key_folder_is_repaired(self):
+        (self.keys / self.name).mkdir(mode=0o700)
+        os.chmod(str(self.keys / self.name), 0o700)
+        plan = self.plan()
+        self.execute(plan, end='dkim_key')
+        self.assertEqual(os.stat(str(self.keys / self.name)).st_mode & 0o750, 0o750)
+
     def test_existing_default_adopted_without_rotating(self):
         folder = self.keys / self.name
         folder.mkdir()
@@ -441,7 +464,8 @@ class MailTemplateTests(unittest.TestCase):
         writes = [call for call in self.calls if call[:2] == ['pdnsutil', 'replace-rrset']]
         self.assertTrue(writes)
         self.assertTrue(all(call[2] == parent for call in writes))
-        self.assertTrue(all(call[3] == self.name or call[3].endswith('.' + self.name) for call in writes))
+        rel = self.name[:-len(parent) - 1]  # pdnsutil names are relative to the zone
+        self.assertTrue(all(call[3] == rel or call[3].endswith('.' + rel) for call in writes))
         self.assertFalse(any(call[:2] == ['cyberpanel', 'createWebsite'] for call in self.calls))
 
     def test_delegated_child_does_not_write_parent_zone(self):
@@ -774,7 +798,7 @@ class MailTemplateTests(unittest.TestCase):
     def test_rollback_noop_dns_restore_is_not_marked_done(self):
         plan = self.plan()
         state, unused = self.execute(plan)
-        self.silent_noop = ['pdnsutil', 'replace-rrset', self.name, self.name, 'TXT']
+        self.silent_noop = ['pdnsutil', 'replace-rrset', self.name, '@', 'TXT']
         result = mail.rollback(plan, state, self.root)
         self.assertFalse(result['ok'])
         self.assertEqual(result['state'], 'rollback-blocked')
