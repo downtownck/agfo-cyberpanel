@@ -1,0 +1,8 @@
+[Unit]
+Description=Rebuild AGFO Domain Center tool menu when the CyberPanel menu changes
+
+[Path]
+PathChanged=/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html
+
+[Install]
+WantedBy=multi-user.target

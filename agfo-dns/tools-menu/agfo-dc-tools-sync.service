@@ -1,0 +1,7 @@
+[Unit]
+Description=AGFO Domain Center tool menu sync
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/agfo-dc-tools-sync

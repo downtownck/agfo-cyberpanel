@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Build AGFO Domain Center's tool menu from the CyberPanel AGFO TOOLS menus of Netcup and Hetzner.
+
+Writes /etc/agfo/dc-tools.json (labels, icons, no secrets; 0644) and /etc/agfo/dc-links.json
+(id -> sign-in URL incl. login token; 0640 root:agfo-dns, read only by Domain Center's /agfo/go).
+Hetzner's menu is read through Domain Manager's verified Tailscale SSH transport.
+"""
+import grp
+import hashlib
+import json
+import os
+import re
+import sys
+import tempfile
+from urllib.parse import urlsplit
+
+TEMPLATE = '/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html'
+OUT_DIR = '/etc/agfo'
+SERVERS = {'agfocert.net': 'Netcup', 'agfo.app': 'Hetzner'}
+PANEL = {'Netcup': 'https://agfocert.net:8090', 'Hetzner': 'https://agfo.app:8090'}
+EXTRA = [  # not in the CyberPanel menu, useful next to it
+    ('Netcup', 'CyberPanel', 'grid-1x2', 'https://agfocert.net:8090/'),
+    ('Hetzner', 'CyberPanel', 'grid-1x2', 'https://agfo.app:8090/'),
+    ('Hetzner', 'Webmail', 'envelope-open', 'https://webmail.agfo.app/'),
+]
+SELF = ('agfo.net.tr', 'agfocert.net:8827')
+ICONS = {'fa-box-archive': 'archive', 'fa-box-open': 'box-seam', 'fa-rocket': 'rocket-takeoff', 'fa-terminal': 'terminal',
+         'fa-folder-open': 'folder2-open', 'fa-store': 'shop', 'fa-shield-alt': 'shield-check', 'fa-shield-halved': 'shield-lock',
+         'fa-globe': 'globe', 'fa-list-check': 'list-check', 'fa-sitemap': 'diagram-3', 'fa-database': 'database'}
+
+
+def menu_items(html, server):
+    i = html.find('AGFO TOOLS')
+    if i < 0:
+        return []
+    j = html.find('{% trans "Websites" %}', i)
+    block = html[i:j if j > i else i + 20000]
+    out = []
+    for m in re.finditer(r'<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', block, re.S):
+        href, inner = m.group(1), m.group(2)
+        before = block[max(0, m.start() - 400):m.start()]
+        if before.rfind('{% comment "agfo-hidden" %}') > before.rfind('{% endcomment %}'):
+            continue  # hidden by agfo-menu-place
+        if '{{' in href or '{%' in href:
+            continue
+        label = ' '.join(re.sub(r'{%\s*trans\s+"([^"]+)"\s*%}', r'\1', re.sub(r'<[^>]+>', '', inner)).split())
+        label = re.sub(r'^AGFO\s+', '', label)
+        icon = re.search(r'fa-[\w-]+', inner)
+        if href.startswith('/'):
+            href = PANEL[server] + href
+        if not href.startswith('https://') or any(s in href for s in SELF):
+            continue
+        host = urlsplit(href).hostname or ''
+        out.append((SERVERS.get(host, server), label, ICONS.get(icon.group(0) if icon else '', 'box-arrow-up-right'), href))
+    return out
+
+
+def hetzner_template():
+    sys.path.insert(0, '/opt/agfo-domain-manager')
+    import ssh_transport
+    src = "import sys;sys.stdout.write(open(%r,encoding='utf-8').read())" % TEMPLATE
+    return ssh_transport.run_python(src, timeout=60, root='/var/lib/agfo/domain-manager')
+
+
+def write(path, data, mode, group=None):
+    fd, tmp = tempfile.mkstemp(dir=OUT_DIR, prefix='.dc-')
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, mode)
+    if group:
+        os.chown(tmp, 0, grp.getgrnam(group).gr_gid)
+    os.replace(tmp, path)
+
+
+def main():
+    items = menu_items(open(TEMPLATE, encoding='utf-8').read(), 'Netcup')
+    try:
+        items += menu_items(hetzner_template(), 'Hetzner')
+    except Exception as exc:  # keep Netcup working when Hetzner is unreachable
+        print('Hetzner menüsü okunamadı: %s' % type(exc).__name__, file=sys.stderr)
+    items += EXTRA
+    tools, links, seen = [], {}, set()
+    for server, label, icon, url in items:
+        key = re.sub(r'[?&](t|token)=[^&]*', '', url).rstrip('/?&')
+        if key in seen:
+            continue
+        seen.add(key)
+        tid = hashlib.sha256(key.encode()).hexdigest()[:12]
+        tools.append({'id': tid, 'server': server, 'label': label, 'icon': icon})
+        links[tid] = url
+    order = {'Netcup': 0, 'Hetzner': 1}
+    tools.sort(key=lambda t: (order.get(t['server'], 9), t['label'].lower()))
+    os.makedirs(OUT_DIR, exist_ok=True)
+    write(os.path.join(OUT_DIR, 'dc-tools.json'), {'tools': tools}, 0o644)
+    write(os.path.join(OUT_DIR, 'dc-links.json'), links, 0o640, 'agfo-dns')
+    print('%d araç' % len(tools))
+
+
+if __name__ == '__main__':
+    main()

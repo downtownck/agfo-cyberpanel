@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily AGFO Domain Center tool menu sync (Hetzner menu)
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1d
+Persistent=true
+
+[Install]
+WantedBy=timers.target
