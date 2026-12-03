@@ -757,26 +757,29 @@ def template_site():
 
 
 def template_info():
-    inv = jload(INVENTORY, {"sites": {}})
+    """Live list of WordPress sites on both servers (a site installed a minute ago is included)."""
     src = template_site()
-    rec = inv["sites"].get(src) or {}
-    targets = sorted(d for d in inv["sites"] if d != src)
-    return {"source": src, "source_server": rec.get("server", ""), "targets": [
-        {"domain": d, "server": inv["sites"][d].get("server", ""), "server_label": SERVER_LABELS.get(inv["sites"][d].get("server", ""), "")} for d in targets]}
+    live = wpb_sites()
+    source = next((r for r in live["rows"] if r["domain"] == src), None)
+    return {"source": src, "source_server": source["server"] if source else "", "errors": live["errors"],
+            "targets": [{"domain": r["domain"], "server": r["server"], "server_label": r["server_label"]}
+                        for r in live["rows"] if r["domain"] != src]}
 
 
-def apply_template(target, parts, job, actor="panel"):
+def apply_template(target, server, parts, job, actor="panel"):
     parts = [p for p in parts if p in ("theme", "pages", "plugins")]
     if not parts:
         raise ValueError("En az bir parça seçin")
-    inv = jload(INVENTORY, {"sites": {}})
+    info = template_info()
     src = template_site()
     if target == src:
         raise ValueError("Şablon site kendisine uygulanamaz")
-    s_srv = (inv["sites"].get(src) or {}).get("server")
-    t_srv = (inv["sites"].get(target) or {}).get("server")
-    if not s_srv or not t_srv:
-        raise ValueError("Site envanterde yok; önce Tara")
+    s_srv = info["source_server"]
+    t_srv = server if any(t["domain"] == target and t["server"] == server for t in info["targets"]) else ""
+    if not s_srv:
+        raise ValueError("Şablon site %s bulunamadı" % src)
+    if not t_srv:
+        raise ValueError("%s bu sunucuda WordPress sitesi olarak bulunamadı" % target)
     say = lambda m: job_log(job, m)
     skip = ["wordpress-importer"] + (["agfo-safeguard"] if t_srv == "netcup" else [])  # netcup: SafeGuard kurulmaz
     say("şablon: %s (%s) → %s (%s) · %s" % (src, s_srv, target, t_srv, ", ".join(parts)))
