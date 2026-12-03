@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.5.0 — 2026-12-03
+
+- Şablona "Mesh ve Fail-Safe" parçası eklendi (varsayılan seçili): arşivdeki onaylı AGFO Update Mesh kurulur, ağ ayarları (hub, ağ anahtarı, güvenilen siteler) aynı sunucudaki bir Mesh üyesinden sunucu içinde kopyalanır (anahtar hiçbir çıktıya yazılmaz), eklenti etkinleştirilir, Fail-Safe açılır ve mu-plugin yükleyicisi kurulur. Site hub'ın (agfo.app) güvenilen listesine alıcı olarak eklenir (itme/yönetim kapalı). Mesh sonrası site hata verirse Mesh kapatılır.
+- Kurtarma sekmesi: "koruma yok" satırlarında Mesh kur düğmesi (aynı adımlar, şablonsuz).
+
 ## 2.4.0 — 2026-12-03
 
 - Kurtarma sekmesi: iki sunucudaki tüm WordPress sitelerinin durumu (açılmıyor, kurtarma modu, son 24 saat hataları). Site ayrıntısında son hata, Fail-Safe şüphelileri, son etkinleştirilen eklenti, etkin eklentiler, günlük.

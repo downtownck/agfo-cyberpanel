@@ -33,7 +33,7 @@ import time
 import urllib.error
 import urllib.request
 
-AGENT_VERSION = "2.0.0"
+AGENT_VERSION = "2.5.0"
 STATE = "/var/lib/agfo/deploy-center-agent"
 BACKUPS = os.path.join(STATE, "backups")
 SG_SOCK = "/run/agfo-safeguard-console.sock"
@@ -1206,11 +1206,135 @@ def act_rec_action(req):
     st, ms, fatal = http_probe(domain)
     return {"ok": True, "done": done, "http": st, "ms": ms, "fatal_page": fatal}
 
+# ------------------------------------------------------------------ 2.5.0: Mesh + Fail-Safe kurulumu
+MESH = "agfo-update-mesh"
+MESH_OPT = "agfo_um_settings"
+MESH_FS = "includes/class-agfo-update-mesh-failsafe.php"
+
+
+def _mesh_info(s):
+    """Version of the Mesh plugin on disk, whether it is active, whether it holds a network key. The key is never returned."""
+    pdir = os.path.join(s["root"], "wp-content", "plugins", MESH)
+    _, h = item_main("plugin", pdir) if os.path.isdir(pdir) else (None, {})
+    r = _wpr(s, "eval", 'echo json_encode(array("key"=>strlen((string)((array)get_option("%s",array()))["network_key"] ?? "")),'
+                        '"active"=>in_array("%s/%s.php",(array)get_option("active_plugins",array()),true)));' % (MESH_OPT, MESH, MESH))
+    try:
+        st = json.loads(r.stdout.decode("utf-8", "replace").strip().splitlines()[-1]) if r is not None and r.returncode == 0 else {}
+    except (ValueError, IndexError):
+        st = {}
+    loader = os.path.isfile(os.path.join(s["root"], "wp-content", "mu-plugins", "agfo-mesh-failsafe-loader.php"))
+    return {"version": (h or {}).get("version", ""), "active": bool(st.get("active")), "joined": st.get("key") == 64, "loader": loader}
+
+
+def act_mesh_state(req):
+    domain, s = site_of(req.get("site"))
+    return dict(_mesh_info(s), ok=True, site=domain)
+
+
+def _mesh_ref(exclude):
+    """A site on this server that is already in the Mesh network (agfo.app first)."""
+    for d, s in sorted(discover_sites().items(), key=lambda kv: (kv[0] != "agfo.app", kv[0])):
+        if d != exclude and s["user"] and os.path.isdir(os.path.join(s["root"], "wp-content", "plugins", MESH)) and _mesh_info(s)["joined"]:
+            return d, s
+    return None, None
+
+
+def act_mesh_join(req):
+    """Join a site to the Mesh network: copy hub/key/trusted list from a member on this server (server side only),
+    activate the plugin, enable Fail-Safe and install its mu-plugin loader."""
+    domain, s = site_of(req.get("site"))
+    if not s["user"]:
+        raise ValueError("site owner unknown")
+    content = os.path.join(s["root"], "wp-content")
+    if not os.path.isfile(os.path.join(content, "plugins", MESH, MESH + ".php")):
+        raise ValueError("Mesh eklentisi sitede yok")
+    log = []
+    st0 = http_probe(domain)
+    info = _mesh_info(s)
+    if info["joined"]:
+        log.append("Mesh ağ ayarları zaten var")
+    else:
+        ref, rs = _mesh_ref(domain)
+        if not ref:
+            raise ValueError("bu sunucuda Mesh ağına bağlı başka site yok")
+        r = _wpr(rs, "option", "get", MESH_OPT, "--format=json")
+        try:
+            src = json.loads(r.stdout.decode("utf-8", "replace")) if r is not None and r.returncode == 0 else None
+        except ValueError:
+            src = None
+        if not isinstance(src, dict) or len(str(src.get("network_key") or "")) != 64:
+            raise ValueError("örnek sitenin Mesh ayarları okunamadı")
+        cfg = {"hub_url": src.get("hub_url") or "https://agfo.app", "network_key": src["network_key"],
+               "trusted_sites": src.get("trusted_sites") or {}, "auto_updates": 0, "sync_interval": int(src.get("sync_interval") or 30),
+               "prune_guard": 1}
+        src = None
+        tmp = os.path.join(content, ".agfo-mesh-%s.json" % hashlib.sha1(os.urandom(8)).hexdigest()[:10])
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "w") as fh:
+                json.dump(cfg, fh)
+            os.chown(tmp, pwd.getpwnam(s["user"]).pw_uid, -1)
+            w = _wpr(s, "eval", 'update_option("%s", json_decode(file_get_contents(%s), true), false); echo "ok";' % (MESH_OPT, json.dumps(tmp)))
+        finally:
+            cfg = None
+            try:
+                os.remove(tmp)
+            except OSError:
+                pass
+        if w is None or w.returncode != 0 or b"ok" not in w.stdout:
+            raise ValueError("Mesh ağ ayarları yazılamadı")
+        log.append("Mesh ağ ayarları %s sitesinden alındı" % ref)
+    if not info["active"]:
+        r = wp_cli(s, "plugin", "activate", MESH, timeout=120)
+        stt, _, fatal = http_probe(domain)
+        if r is None or r.returncode != 0 or fatal or (stt >= 500 and st0[0] < 500):
+            wp_cli(s, "plugin", "deactivate", MESH)
+            raise ValueError("Mesh etkinleştirilemedi, kapatıldı")
+        log.append("Mesh etkin (%s)" % _mesh_info(s)["version"])
+    _wpr(s, "option", "update", "agfo_um_failsafe_enabled", "1")
+    r = _wpr(s, "eval", 'require_once WP_PLUGIN_DIR . "/%s/%s"; $r = AGFO_Update_Mesh_Failsafe::instance()->install_loader();'
+                        ' echo is_wp_error($r) ? "ERR " . $r->get_error_message() : "ok";' % (MESH, MESH_FS))
+    out = r.stdout.decode("utf-8", "replace").strip() if r is not None else ""
+    if r is None or r.returncode != 0 or not out.endswith("ok"):
+        log.append("Fail-Safe yükleyicisi kurulamadı: %s" % (out[-160:] or "wp-cli hatası"))
+    else:
+        log.append("Fail-Safe etkin, yükleyici kuruldu")
+    purge_cache(domain, s["user"])
+    stt, ms, fatal = http_probe(domain)
+    if fatal or (stt >= 500 and st0[0] < 500):
+        wp_cli(s, "plugin", "deactivate", MESH)
+        loader = os.path.join(content, "mu-plugins", "agfo-mesh-failsafe-loader.php")
+        if os.path.isfile(loader):
+            os.remove(loader)
+        raise ValueError("Mesh sonrası site hata verdi; Mesh kapatıldı")
+    log.append("site: HTTP %s, %d ms" % (stt, ms))
+    return dict(_mesh_info(s), ok=True, site=domain, log=log, http=stt)
+
+
+def act_mesh_trust(req):
+    """On the hub site (agfo.app) add a Mesh member to the trusted list if it is missing."""
+    hub, hs = site_of(req.get("hub") or "agfo.app")
+    host = str(req.get("host") or "").lower()
+    if not DOMAIN_RE.match(host) or "." not in host:
+        raise ValueError("invalid host")
+    entry = {"host": host, "url": "https://" + host, "label": host, "role": "sender_receiver", "enabled": 1,
+             "auto_update": 0, "can_push": 0, "can_admin": 0}
+    r = _wpr(hs, "eval", '$o = get_option("%s"); if (!is_array($o) || empty($o["network_key"])) { echo "nohub"; return; }'
+                         ' $e = json_decode(%s, true); if (isset($o["trusted_sites"][$e["host"]])) { echo "exists"; return; }'
+                         ' $o["trusted_sites"][$e["host"]] = $e; update_option("%s", $o, false); echo "added";'
+                         % (MESH_OPT, json.dumps(json.dumps(entry)), MESH_OPT))
+    out = r.stdout.decode("utf-8", "replace").strip() if r is not None else ""
+    if out not in ("added", "exists"):
+        raise ValueError("hub güncellenemedi (%s)" % (out[-80:] or "wp-cli hatası"))
+    return {"ok": True, "hub": hub, "host": host, "result": out}
+
+
 ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,
-           "rec_sites": act_rec_sites, "rec_status": act_rec_status, "rec_action": act_rec_action}
+           "rec_sites": act_rec_sites, "rec_status": act_rec_status, "rec_action": act_rec_action,
+           "mesh_state": act_mesh_state, "mesh_join": act_mesh_join, "mesh_trust": act_mesh_trust}
 
 
 def main():

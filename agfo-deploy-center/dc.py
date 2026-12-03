@@ -767,8 +767,9 @@ def template_info():
 
 
 def apply_template(target, server, parts, job, actor="panel"):
+    mesh = "mesh" in parts
     parts = [p for p in parts if p in ("theme", "pages", "plugins")]
-    if not parts:
+    if not parts and not mesh:
         raise ValueError("En az bir parça seçin")
     info = template_info()
     src = template_site()
@@ -781,8 +782,26 @@ def apply_template(target, server, parts, job, actor="panel"):
     if not t_srv:
         raise ValueError("%s bu sunucuda WordPress sitesi olarak bulunamadı" % target)
     say = lambda m: job_log(job, m)
-    skip = ["wordpress-importer"] + (["agfo-safeguard"] if t_srv == "netcup" else [])  # netcup: SafeGuard kurulmaz
-    say("şablon: %s (%s) → %s (%s) · %s" % (src, s_srv, target, t_srv, ", ".join(parts)))
+    skip = ["wordpress-importer", MESH] + (["agfo-safeguard"] if t_srv == "netcup" else [])  # netcup: SafeGuard kurulmaz
+    say("şablon: %s (%s) → %s (%s) · %s" % (src, s_srv, target, t_srv, ", ".join(parts + (["mesh"] if mesh else []))))
+    res = {}
+    if parts:
+        res = _tpl_copy(src, s_srv, target, t_srv, parts, skip, say)
+    mesh_err = ""
+    if mesh:
+        try:
+            mesh_setup(target, t_srv, say, actor)
+        except Exception as exc:
+            mesh_err = str(exc)[:300]
+            say("Mesh: HATA — %s" % mesh_err)
+    failed = (res.get("failed") or []) + (["mesh"] if mesh_err else [])
+    job["state"] = "partial" if failed else "done"
+    job["results"] = [{"site": target, "failed": failed, "http": res.get("http")}]
+    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
+    audit("template", source=src, target=target, parts=parts + (["mesh"] if mesh else []), failed=failed, actor=actor)
+
+
+def _tpl_copy(src, s_srv, target, t_srv, parts, skip, say):
     push_agent(s_srv)
     r = agent(s_srv, {"action": "tpl_export", "site": src, "parts": parts, "skip_plugins": skip}, timeout=900)
     if not r.get("ok"):
@@ -797,11 +816,59 @@ def apply_template(target, server, parts, job, actor="panel"):
         raise RuntimeError("uygulama: %s" % res.get("error"))
     if res.get("backup"):
         say("eski tema/eklentiler: %s:%s" % (t_srv, res["backup"]))
-    job["state"] = "partial" if res.get("failed") else "done"
-    job["results"] = [{"site": target, "failed": res.get("failed") or [], "http": res.get("http")}]
-    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
-    audit("template", source=src, target=target, parts=parts, failed=res.get("failed"), actor=actor)
+    return res
 
+
+
+# ------------------------------------------------------------------ 2.5.0: Mesh + Fail-Safe
+MESH = "agfo-update-mesh"
+MESH_HUB = "agfo.app"
+
+
+def mesh_setup(target, server, say, actor="panel"):
+    """Install AGFO Update Mesh (with Fail-Safe) on a WordPress site, join it to the network and list it on the hub."""
+    if server not in config()["servers"]:
+        raise ValueError("Geçersiz sunucu")
+    push_agent(server)
+    st = agent(server, {"action": "mesh_state", "site": target}, timeout=120)
+    if not st.get("ok"):
+        raise RuntimeError("Mesh durumu: %s" % st.get("error"))
+    vkey_, e = latest_approved(MESH)
+    if not e:
+        raise RuntimeError("arşivde onaylı Mesh sürümü yok")
+    if not st.get("version") or vcmp(st["version"], e["version"]) < 0:
+        say("Mesh %s kuruluyor%s" % (e["version"], " (sitede %s)" % st["version"] if st.get("version") else ""))
+        r = agent(server, {"action": "deploy", "site": target, "slug": MESH, "version": e["version"], "expect_hash": e["hash"],
+                           "kind": "plugin", "backup": True}, data=zip_to_targz(os.path.join(ZIPS, e["zip"]), MESH))
+        for line in r.get("log") or []:
+            say("  " + line)
+        if not r.get("ok"):
+            raise RuntimeError("Mesh kurulamadı: %s" % (r.get("error") or "; ".join((r.get("health") or {}).get("problems", []))))
+    else:
+        say("Mesh %s sitede var" % st["version"])
+    r = agent(server, {"action": "mesh_join", "site": target}, timeout=600)
+    for line in r.get("log") or []:
+        say("  " + line)
+    if not r.get("ok"):
+        raise RuntimeError("Mesh ağa katılamadı: %s" % r.get("error"))
+    hub_srv = next((x["server"] for x in wpb_sites()["rows"] if x["domain"] == MESH_HUB), "")
+    if hub_srv and target != MESH_HUB:
+        push_agent(hub_srv)
+        h = agent(hub_srv, {"action": "mesh_trust", "hub": MESH_HUB, "host": target}, timeout=120)
+        say("hub (%s): %s" % (MESH_HUB, {"added": "site eklendi", "exists": "site zaten listede"}.get(h.get("result"), h.get("error") or "?")))
+    else:
+        say("hub bulunamadı, site hub listesine eklenmedi")
+    audit("mesh_setup", site=target, server=server, version=r.get("version"), loader=r.get("loader"), actor=actor)
+    return r
+
+
+def mesh_install(target, server, job, actor="panel"):
+    say = lambda m: job_log(job, m)
+    r = mesh_setup(target, server, say, actor)
+    job["state"] = "done" if r.get("loader") else "partial"
+    job["results"] = [{"site": target, "http": r.get("http")}]
+    job["finished"] = now()
+    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
 
 # ------------------------------------------------------------------ 2.4.0: kurtarma
 def rec_sites():
