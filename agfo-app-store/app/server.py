@@ -36,9 +36,10 @@ import tools
 import health
 import suggest
 import store
+import runner
 
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.2.3"
+APP_VERSION = "1.3.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -315,6 +316,20 @@ class Handler(BaseHTTPRequestHandler):
                                         "overrides": store.load_overrides()})
             if path == "/api/audit":
                 return self.reply(200, {"ok": True, "entries": store.read_audit(300)})
+            if path == "/api/runner/jobs":
+                try:
+                    return self.reply(200, {"ok": True, "jobs": runner.jobs()})
+                except runner.RunnerError as exc:
+                    return self.fail(400, str(exc))
+            if path.startswith("/api/runner/job/"):
+                try:
+                    off = int((query.get("offset") or ["0"])[0])
+                except ValueError:
+                    off = 0
+                try:
+                    return self.reply(200, dict(ok=True, **runner.job(path.rsplit("/", 1)[-1], off)))
+                except runner.RunnerError as exc:
+                    return self.fail(400, str(exc))
             if path.startswith("/api/job/"):
                 job_id = path.rsplit("/", 1)[-1]
                 if not re.match(r"^[a-f0-9]{8,32}$", job_id):
@@ -344,6 +359,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self._body_cache = None
+        if urlparse(self.path).path == "/api/runner/upload":
+            return self.api_runner_upload()
         self.body_json()          # govdeyi her durumda tuket (keep-alive guvenligi)
         if not self.ip_allowed():
             return self.fail(403, "ip_not_allowed")
@@ -366,6 +383,11 @@ class Handler(BaseHTTPRequestHandler):
                         COOKIE_NAME, same_site, "; Secure" if self.secure_cookie() else "")})
             if path == "/api/password":
                 return self.api_password()
+            if path == "/api/runner/run":
+                d = self.body_json()
+                res = runner.run(str(d.get("job", "")), d.get("confirm"))
+                store.audit("runner_run", {"job": res["id"]})
+                return self.reply(200, dict(ok=True, **res))
             if path == "/api/install":
                 return self.api_install()
             if path == "/api/uninstall":
@@ -448,7 +470,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"ok": True, "results": installer.verify_catalog()})
             if path == "/api/settings":
                 return self.api_settings()
-        except (installer.InstallError, ai.AIError, tools.ToolError, menu.MenuError) as exc:
+        except (installer.InstallError, ai.AIError, tools.ToolError, menu.MenuError, runner.RunnerError) as exc:
             return self.fail(400, str(exc))
         except ValueError as exc:
             return self.fail(400, str(exc))
@@ -456,6 +478,35 @@ class Handler(BaseHTTPRequestHandler):
             log.exception("POST %s", path)
             return self.fail(500, str(exc))
         return self.fail(404, "not_found")
+
+    # --- Package Runner yukleme (ham govde, en cok 25 MB) ---
+    def api_runner_upload(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > runner.MAX_SIZE:
+            self.close_connection = True
+            return self.fail(400, "Paket boş ya da 25 MB sınırını aşıyor")
+        data = self.rfile.read(length)
+        self._body_cache = {}
+        if not self.ip_allowed():
+            return self.fail(403, "ip_not_allowed")
+        if not self.same_origin():
+            return self.fail(403, "bad_origin")
+        sess = self.require_session()
+        if not sess or not self.check_csrf(sess):
+            return
+        name = (parse_qs(urlparse(self.path).query).get("name") or [""])[0]
+        try:
+            res = runner.upload(name, data)
+        except runner.RunnerError as exc:
+            return self.fail(400, str(exc))
+        except Exception as exc:
+            log.exception("runner upload")
+            return self.fail(500, str(exc))
+        store.audit("runner_upload", {"name": res["name"], "job": res["id"], "size": res["size"]})
+        return self.reply(200, dict(ok=True, **res))
 
     # --- otomatik giris jetonu ---
     def try_token_login(self, parsed):

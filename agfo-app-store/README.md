@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.2.3.zip && cd agfo-app-store-1.2.3 && bash install.sh
+unzip agfo-app-store-1.3.0.zip && cd agfo-app-store-1.3.0 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -206,6 +206,12 @@ Firewall AI ile aynı ilke geçerlidir: **AI yalnızca öneri üretir.**
 AI'nın önerdiği adresler de yanlış olabilir; yoklama yalnızca adresin
 indirilebildiğini gösterir, doğru paket olduğunu değil. İlk kurulumda dosya
 yine arşiv olarak doğrulanır, değilse hiçbir şey oluşturulmadan durur.
+
+## Package Runner köprüsü (1.3.0)
+
+Domain Center'ın Package Runner sayfası bu servis üzerinden çalışır: `/api/runner/jobs`, `/api/runner/job/<id>`,
+`/api/runner/upload?name=` (ham gövde, en çok 25 MB), `/api/runner/run` (`confirm: "YES"`). CyberPanel Package Runner ile
+aynı gelen kutusunu, kuyruk yardımcısını (`agfo-package-runner-exec`) ve günlükleri kullanır; iki taraf aynı işleri görür.
 
 ## Sunucu araçları
 
