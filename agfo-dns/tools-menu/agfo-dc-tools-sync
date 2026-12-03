@@ -23,7 +23,11 @@ EXTRA = [  # not in the CyberPanel menu, useful next to it
     ('Hetzner', 'CyberPanel', 'grid-1x2', 'https://agfo.app:8090/'),
     ('Hetzner', 'Webmail', 'envelope-open', 'https://webmail.agfo.app/'),
 ]
-SELF = ('agfo.net.tr', 'agfocert.net:8827')
+SELF = ('//agfo.net.tr', 'agfocert.net:8827')
+# Tools served on an agfo.net.tr subdomain (same site as Domain Center): opened inside Domain Center.
+EMBED = {'agfocert.net:8829': 'sites.agfo.net.tr', 'agfocert.net:8823': 'firewall.agfo.net.tr'}
+# Retired from the Domain Center menu (merged into AGFO Security / Firewall AI).
+HIDE = {'SafeGuard'}
 ICONS = {'fa-box-archive': 'archive', 'fa-box-open': 'box-seam', 'fa-rocket': 'rocket-takeoff', 'fa-terminal': 'terminal',
          'fa-folder-open': 'folder2-open', 'fa-store': 'shop', 'fa-shield-alt': 'shield-check', 'fa-shield-halved': 'shield-lock',
          'fa-globe': 'globe', 'fa-list-check': 'list-check', 'fa-sitemap': 'diagram-3', 'fa-database': 'database'}
