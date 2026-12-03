@@ -10,6 +10,7 @@ import web_executor
 import dns_adopt
 import re
 import dns_sync
+import mail_template
 import dns_jobs
 import token_auth
 import mail_dns
@@ -201,6 +202,20 @@ class Handler(BaseHTTPRequestHandler):
                 if data.get('confirm')!=expected:raise ValueError('Mail kurtarma işlemi için açık onay gerekir')
                 with maintenance_gate():job=getattr(mail_jobs,action)(data.get('job_id'),ROOT)
                 return self.send(202 if action!='abandon' else 200,{'accepted':True,'job':job})
+            if path=='/mail/accounts':
+                server=data.get('server','netcup')
+                if server not in ('netcup','hetzner'):raise ValueError('Sunucu seçimi geçersiz')
+                request={k:data.get(k) for k in ('op','domain','email','password','confirm') if data.get(k) is not None}
+                with maintenance_gate():
+                    if server=='hetzner':
+                        import mail_remote
+                        return self.send(200,mail_remote.call('mailbox',request,root=ROOT))
+                    import mailboxes
+                    if request.get('op')=='list':return self.send(200,mailboxes.run(request))
+                    try:
+                        with mail_jobs._lock(ROOT/'mail-signer.lock',fcntl.LOCK_EX|fcntl.LOCK_NB):
+                            return self.send(200,mailboxes.run(request))
+                    except BlockingIOError:raise ValueError('Bir mail işi sürüyor; biraz sonra yeniden deneyin')
             if path=='/mail/credentials':
                 if data.get('confirm')!='SHOW-MAIL-CREDENTIAL':raise ValueError('Hesap şifresini göstermek için açık istek gerekir')
                 return self.send(200,mail_jobs.credentials(data.get('job_id'),ROOT))
@@ -367,6 +382,7 @@ class Handler(BaseHTTPRequestHandler):
         except web_executor.Blocked as e:return self.send(409,{'error':str(e)[:300]})
         except dns_jobs.JobError as e:return self.send(500,{'error':str(e)[:300]})
         except mail_jobs.JobError as e:return self.send(409,{'error':str(e)[:400]})
+        except mail_template.MailError as e:return self.send(409,{'error':str(e)[:400]})
         except Exception as e:return self.send(500,{'error':type(e).__name__})
 
 def serve(cfg):

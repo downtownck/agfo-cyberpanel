@@ -1,3 +1,12 @@
+## 0.8.0 — 2026-12-03
+
+- **Mail adresleri**: yeni `mailboxes.py` ve `POST /mail/accounts` ucu (`op`: list, create, password, delete; `server`: netcup/hetzner). Hetzner'da aynı modül `mailbox` uzak eylemiyle çalışır.
+- Şifre formda yazılabilir (en az 12 karakter, ASCII, boşluksuz) ya da boş bırakılırsa üretilir. Şifre yanıtta bir kez döner; iş kaydına, dosyaya veya loga yazılmaz. Uzak çağrıda yalnız `mailbox` ve `credential` eylemleri şifre taşıyabilir.
+- Ekleme, şifre ve silme açık onay ister (CREATE-MAILBOX, CHANGE-MAILBOX-PASSWORD, DELETE-MAILBOX). Netcup'ta mail işleriyle aynı imzalayıcı kilidini kullanır.
+- CyberPanel komutu OpenDKIM KeyTable/SigningTable dosyalarını değiştirirse önceki hali geri yazılır ve OpenDKIM yeniden yüklenir.
+- Silme CyberPanel'in kendi davranışıyla Maildir'i diskte bırakır; adres yeniden açılırsa mailler geri gelir.
+- 0.7.7'nin tüm işlevleri korunur.
+
 ## 0.7.7 — 2026-12-03
 
 - **DKIM anahtar klasörü izni**: klasör 0o750 ile açılıyordu ama işlem umask 077 ile çalıştığı için 700 kalıyor, OpenDKIM grubu anahtarı okuyamıyordu. "can't load key … Permission denied" ile giden mail 4.7.1 olarak reddediliyordu. İzin açıkça 750 yapılır, eskiden 700 kalmış klasörler bir sonraki kurulumda onarılır.

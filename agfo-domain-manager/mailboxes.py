@@ -1,0 +1,142 @@
+"""Mailbox accounts on one server through the CyberPanel CLI.
+
+list, create, password and delete. Netcup runs these locally; Hetzner runs the
+same module through mail_remote. Passwords are never stored or logged: a
+generated or typed password is returned once to the caller and forgotten.
+CyberPanel's delete keeps the Maildir on disk, so a deleted address can be
+recreated with its mail intact.
+"""
+
+import os
+import re
+import secrets
+import stat
+import subprocess
+from pathlib import Path
+
+import mail_config
+import mail_template
+from mail_template import MailError, domain
+
+LOCAL_PART = re.compile(r'^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$')
+VMAIL = Path('/home/vmail')
+MIN_PASSWORD = 12
+OPS = ('list', 'create', 'password', 'delete')
+CONFIRM = {'create': 'CREATE-MAILBOX', 'password': 'CHANGE-MAILBOX-PASSWORD', 'delete': 'DELETE-MAILBOX'}
+
+
+def address(value):
+    value = str(value or '').strip().lower()
+    if value.count('@') != 1:
+        raise MailError('Mail adresi geçersiz')
+    user, name = value.split('@')
+    name = domain(name)
+    if not LOCAL_PART.fullmatch(user) or '..' in user:
+        raise MailError('Kullanıcı adı geçersiz: küçük harf, rakam, nokta, tire ve alt çizgi kullanılır')
+    return user + '@' + name, user, name
+
+
+def password(value):
+    if value in (None, ''):
+        return secrets.token_urlsafe(18), True
+    if (not isinstance(value, str) or not MIN_PASSWORD <= len(value) <= 128
+            or any(ord(char) < 33 or ord(char) > 126 for char in value)):
+        raise MailError('Şifre en az 12 karakter olmalı; boşluk ve Türkçe karakter kullanılmaz')
+    return value, False
+
+
+def _size(path):
+    total, seen = 0, 0
+    for folder, unused, files in os.walk(str(path)):
+        for item in files:
+            seen += 1
+            if seen > 200000:
+                return None
+            try:
+                total += os.lstat(os.path.join(folder, item)).st_size
+            except OSError:
+                pass
+    return total
+
+
+def _signer_snapshot():
+    settings = mail_config.signer_settings()
+    snapshot = {}
+    for key in ('keytable', 'signingtable'):
+        path = Path(settings[key])
+        if path.is_file() and not path.is_symlink():
+            info = path.stat()
+            snapshot[str(path)] = (path.read_text(encoding='utf-8'), stat.S_IMODE(info.st_mode), (info.st_uid, info.st_gid))
+    return snapshot
+
+
+def _signer_restore(snapshot):
+    """CyberPanel mail calls may rewrite OpenDKIM tables; put ours back."""
+    changed = []
+    for name, (text, mode, owner) in snapshot.items():
+        path = Path(name)
+        if not path.is_file() or path.read_text(encoding='utf-8') != text:
+            mail_template._atomic_text(path, text, mode, owner)
+            changed.append(path.name)
+    if changed:
+        subprocess.run(['systemctl', 'reload-or-restart', 'opendkim'], timeout=60, check=False,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return changed
+
+
+def _cli(arguments):
+    snapshot = _signer_snapshot()
+    try:
+        output = mail_template.command(['cyberpanel'] + arguments, 120)
+        mail_template.cyberpanel_result(output)
+    finally:
+        restored = _signer_restore(snapshot)
+    return restored
+
+
+def listing(name):
+    name = domain(name)
+    state = mail_template.cyberpanel_domain(name)
+    rows = []
+    for email in state['accounts']:
+        user = email.split('@', 1)[0]
+        folder = VMAIL / name / user
+        rows.append({'email': email, 'size': _size(folder) if folder.is_dir() and not folder.is_symlink() else 0})
+    return {'domain': name, 'registered': bool(state['registered']), 'accounts': rows}
+
+
+def run(data):
+    if not isinstance(data, dict) or data.get('op') not in OPS:
+        raise MailError('Mail adresi işlemi geçersiz')
+    op = data['op']
+    if op == 'list':
+        return listing(data.get('domain', ''))
+    if data.get('confirm') != CONFIRM[op]:
+        raise MailError('Bu işlem için açık onay gerekir')
+    email, user, name = address(data.get('email'))
+    current = mail_template.cyberpanel_domain(name)
+    if not current['registered']:
+        raise MailError('Alan adı bu sunucuda CyberPanel sitesi olarak kayıtlı değil')
+    result = {'email': email, 'op': op}
+    if op == 'create':
+        if email in current['accounts']:
+            raise MailError('Bu adres zaten var')
+        secret, generated = password(data.get('password'))
+        result['signer_restored'] = _cli(['createEmail', '--domainName', name, '--userName', user, '--password', secret])
+        if email not in mail_template.mailbox_list(name):
+            raise MailError('CyberPanel adresi oluşturdu dediği halde adres listede yok')
+        result.update(password=secret, generated=generated)
+    elif op == 'password':
+        if email not in current['accounts']:
+            raise MailError('Adres bulunamadı')
+        secret, generated = password(data.get('password'))
+        result['signer_restored'] = _cli(['changeEmailPassword', '--email', email, '--password', secret])
+        result.update(password=secret, generated=generated)
+    else:
+        if email not in current['accounts']:
+            raise MailError('Adres bulunamadı')
+        result['signer_restored'] = _cli(['deleteEmail', '--email', email])
+        if email in mail_template.mailbox_list(name):
+            raise MailError('CyberPanel adresi silmedi')
+        result['maildir_kept'] = str(VMAIL / name / user)
+    return result

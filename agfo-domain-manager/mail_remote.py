@@ -33,12 +33,15 @@ MAX_JOBS = 2000
 JOB_ID = re.compile(r'[0-9a-f]{16}')
 HASH = re.compile(r'[0-9a-f]{64}')
 ACTIONS = frozenset(('preview', 'step', 'rollback', 'health', 'audit', 'status',
-                     'config', 'capabilities', 'credential', 'inspect', 'inventory'))
+                     'config', 'capabilities', 'credential', 'inspect', 'inventory', 'mailbox'))
+# Actions whose request or answer may carry an account password. They are
+# never written to a job record; the password travels once and is forgotten.
+SECRET_ACTIONS = frozenset(('credential', 'mailbox'))
 VERIFICATION = frozenset(('propagation', 'local_signature', 'result'))
 CENTRAL_FIELDS = frozenset(('propagation', 'ns2', 'records', 'external_records', 'warnings'))
 SECRET_FIELDS = frozenset(('password', 'passwd', 'secret', 'token', 'private_key', 'private_pem'))
 MODULES = ('domain_manager', 'dns_sync', 'primary_dns', 'mail_config',
-           'mail_template', 'mail_monitor', 'mail_remote')
+           'mail_template', 'mail_monitor', 'mail_remote', 'mailboxes')
 
 
 class RemoteError(mail_template.MailError):
@@ -442,9 +445,10 @@ def worker(request, root=None):
         data = request.get('data', {})
         if not isinstance(data, dict) or len(_json(data).encode('utf-8')) > MAX_BYTES:
             raise RemoteError('Uzak mail çağrısı boyutu veya biçimi geçersiz')
-        _no_secrets(data)
-        _identity(root)
         action = request['action']
+        if action != 'mailbox':
+            _no_secrets(data)
+        _identity(root)
         with _locked(root), _external_settings():
             if action in ('step', 'rollback'):
                 result = _step(root, data, request['source_fingerprint'], action == 'rollback')
@@ -471,10 +475,13 @@ def worker(request, root=None):
                 result = mail_template.health_check(_plan(data.get('plan')), root=root)
             elif action == 'audit':
                 result = mail_monitor.audit(root=root, retire=False)
+            elif action == 'mailbox':
+                import mailboxes
+                result = mailboxes.run(data)
             else:
                 result = {'server': 'hetzner', 'settings': mail_config.public_settings(root=root),
                           'domains': mail_monitor.status(root=root)}
-            if action != 'credential':
+            if action not in SECRET_ACTIONS:
                 _no_secrets(result)
             response = {'ok': True, 'result': result}
             if len(_json(response).encode('utf-8')) > MAX_BYTES:
@@ -516,7 +523,8 @@ def payload(action, data=None):
     data = {} if data is None else data
     if not isinstance(data, dict) or len(_json(data).encode('utf-8')) > MAX_BYTES:
         raise RemoteError('Uzak mail çağrısı biçimi veya boyutu geçersiz')
-    _no_secrets(data)
+    if action != 'mailbox':
+        _no_secrets(data)
     files = sources()
     request = {'protocol': PROTOCOL, 'target': 'hetzner', 'action': action,
                'data': data, 'source_fingerprint': _hash(files)}
@@ -562,6 +570,6 @@ def call(action, data=None, root=None, timeout=None):
         _no_secrets(response)
         raise RemoteError(str(response.get('error') or 'Uzak mail işlemi tamamlanamadı')[:400], response.get('state'))
     result = response.get('result')
-    if action != 'credential':
+    if action not in SECRET_ACTIONS:
         _no_secrets(result)
     return result
