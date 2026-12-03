@@ -132,7 +132,13 @@ select,input[type=text],input[type=password]{font:inherit;padding:8px 10px;borde
 #login{max-width:360px;margin:14vh auto}.login-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:var(--sh)}
 @media(max-width:980px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.side-foot{display:none}.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-</style></head><body>
+html.embed .app{grid-template-columns:1fr;min-height:0}
+html.embed aside{position:sticky;top:0;z-index:20;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px;padding:8px 16px;background:linear-gradient(90deg,#17205c,#2b1a6b 60%,#3d1773);box-shadow:0 2px 10px rgba(23,32,92,.25)}
+html.embed .brand{padding:0 12px 0 0;font-size:14px}html.embed .brand i{width:26px;height:26px;background:linear-gradient(135deg,#ff5f3d,#ff3d7f)}
+html.embed .nav{width:auto;padding:7px 12px;color:#d9ddff}html.embed .nav.on{background:linear-gradient(90deg,#ff5f3d,#ff3d7f);color:#fff;box-shadow:0 4px 12px rgba(255,61,127,.3)}
+html.embed .nav b{margin-left:6px}html.embed .side-foot{margin:0 0 0 auto;color:#aab0e0}
+html.embed main{padding:20px 24px;max-width:none}
+</style><script>try{if(window.self!==window.top||/[?&]embed=1/.test(location.search))document.documentElement.classList.add('embed')}catch(e){document.documentElement.classList.add('embed')}</script></head><body>
 <div id="login" hidden><div class="login-card"><div class="brand" style="color:var(--fg);padding:0 0 16px"><i>↗</i>AGFO Site Center</div><div style="display:flex;gap:8px"><input id="pw" type="password" placeholder="Şifre" style="flex:1"><button class="btn" id="lg">Giriş</button></div><p id="lgerr" style="color:var(--err);margin:10px 0 0"></p></div></div>
 <div class="app" id="app" hidden>
 <aside><div class="brand"><i>↗</i>Site Center</div>
@@ -231,7 +237,13 @@ class H(BaseHTTPRequestHandler):
         pass
 
     def ip(self):
-        return self.client_address[0]
+        peer = self.client_address[0]
+        # Behind the web server's reverse proxy (sites.agfo.net.tr) requests come from this host itself.
+        if peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1", self.server.server_address[0]):
+            fwd = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+            if fwd:
+                return fwd
+        return peer
 
     def send_json(self, code, obj, cookie=None):
         body = json.dumps(obj, ensure_ascii=False).encode()
@@ -284,8 +296,11 @@ class H(BaseHTTPRequestHandler):
                 return
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'")
-            self.send_header("X-Frame-Options", "DENY")
+            # Embedding only by the panels listed in panel-config "frame_ancestors" (e.g. AGFO Domain Center).
+            anc = [a for a in (cfg().get("frame_ancestors") or []) if isinstance(a, str) and a.startswith("https://") and " " not in a and ";" not in a]
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors " + (" ".join(anc) if anc else "'none'"))
+            if not anc:
+                self.send_header("X-Frame-Options", "DENY")
             self.end_headers()
             self.wfile.write(body)
             return

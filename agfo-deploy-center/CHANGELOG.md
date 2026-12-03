@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.1.0
+- AGFO Domain Center içinde açılır: `panel-config.json` → `"frame_ancestors": ["https://agfo.net.tr"]` verilen paneller Site Center'ı çerçevede gösterebilir (liste boşsa eskisi gibi tamamen kapalı, X-Frame-Options DENY).
+- Çerçeve içinde (ya da `?embed=1`) sol menü ekranın üstüne yatay dizilir.
+- Kendi alan adıyla yayın: https://sites.agfo.net.tr (OpenLiteSpeed vekili → 127.0.0.1:8829). Vekil arkasında istemci adresi X-Forwarded-For'un son değerinden alınır (yalnız sunucunun kendisinden gelen isteklerde).
+
 ## 2.0.0
 - Ad: AGFO Site Center (klasör ve servis adları değişmedi).
 - Siteler: iki sunucudaki tüm WordPress siteleri için sağlık kartları — HTTP, yanıt süresi, SSL kalan gün, WordPress ve PHP sürümü, disk, son 24 saatteki fatal hatalar; sorunlu olanlar üstte.

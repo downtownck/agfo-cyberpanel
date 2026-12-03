@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AGFO Deploy Center installer (Netcup). Idempotent; keeps panel config, archive and jobs.
 set -euo pipefail
-APP_VERSION="2.0.0"
+APP_VERSION="2.1.0"
 SLUG="agfo-deploy-center"
 APP="/opt/$SLUG"
 STATE="/var/lib/agfo/deploy-center"
