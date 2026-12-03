@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.3.0.zip && cd agfo-app-store-1.3.0 && bash install.sh
+unzip agfo-app-store-1.4.0.zip && cd agfo-app-store-1.4.0 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -212,6 +212,22 @@ yine arşiv olarak doğrulanır, değilse hiçbir şey oluşturulmadan durur.
 Domain Center'ın Package Runner sayfası bu servis üzerinden çalışır: `/api/runner/jobs`, `/api/runner/job/<id>`,
 `/api/runner/upload?name=` (ham gövde, en çok 25 MB), `/api/runner/run` (`confirm: "YES"`). CyberPanel Package Runner ile
 aynı gelen kutusunu, kuyruk yardımcısını (`agfo-package-runner-exec`) ve günlükleri kullanır; iki taraf aynı işleri görür.
+
+## Temizlik (1.4.0)
+
+Domain Center → Temizlik sayfası bu servisi kullanır (`/api/clean/*`):
+
+- **Disk:** sistem günlükleri (500 MB'a), paket önbelleği, 7 günden eski geçici dosyalar, File Manager indirmeleri,
+  Package Runner çalışma klasörleri, 14 günden eski döndürülmüş günlükler, Docker imaj/derleme önbelleği. İsteğe bağlı
+  haftalık otomatik temizlik (`agfo-app-store-clean.timer`, Pazar 04:20; Docker öğeleri otomatik çalışmaz).
+- **Kalıntılar:** silinmiş ama yüklü servisler, çalıştırdığı dosyası olmayan servis/zamanlayıcı/cron, komutu olmayan ya da
+  CyberPanel'de kullanan ekranı kalmamış sudo izinleri, hiçbir yerden çağrılmayan komutlar ve klasörler, eski yedek
+  kopyalar, aracı olmayan menü/kurulum kayıtları, dinleyeni olmayan açık portlar, yarım kalmış WordPress dağıtım klasörleri.
+  Seviyeler: kesin / olası / bilgi.
+- **Uygulamalar:** bir AGFO uygulamasının bütün izleri (servisler, klasörler, komutlar, sudo, cron, menü, kurulum kaydı,
+  port, CyberPanel modül kaydı) tek seferde kaldırılır. CyberPanel ayarı değişirse `manage.py check` geçmezse geri alınır.
+- **Arşiv:** kaldırılan her şey `/root/agfo-retired/clean-<zaman>-<ad>/` altına taşınır ve geri alınabilir. Kalıcı silme
+  yalnız Arşiv'den, `SİL` onayıyla.
 
 ## Sunucu araçları
 

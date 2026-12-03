@@ -13,7 +13,8 @@ PORT="$(python3 -c "import json;print(json.load(open('${INSTALL_DIR}/config/conf
 systemctl stop "${APP_SLUG}.service" 2>/dev/null || true
 systemctl disable "${APP_SLUG}.service" 2>/dev/null || true
 systemctl disable --now "${APP_SLUG}-certwatch.timer" 2>/dev/null || true
-rm -f "/etc/systemd/system/${APP_SLUG}.service" "/etc/systemd/system/${APP_SLUG}-certwatch."*
+systemctl disable --now "${APP_SLUG}-clean.timer" 2>/dev/null || true
+rm -f "/etc/systemd/system/${APP_SLUG}.service" "/etc/systemd/system/${APP_SLUG}-certwatch."* "/etc/systemd/system/${APP_SLUG}-clean."*
 systemctl daemon-reload 2>/dev/null || true
 say "panel servisi kaldirildi"
 

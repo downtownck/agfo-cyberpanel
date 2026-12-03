@@ -37,9 +37,11 @@ import health
 import suggest
 import store
 import runner
+import cleanup
 
+CLEAN_LOCK = threading.Lock()
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -316,6 +318,15 @@ class Handler(BaseHTTPRequestHandler):
                                         "overrides": store.load_overrides()})
             if path == "/api/audit":
                 return self.reply(200, {"ok": True, "entries": store.read_audit(300)})
+            if path.startswith("/api/clean/"):
+                fn = {"/api/clean/disk": cleanup.disk_status, "/api/clean/scan": cleanup.scan,
+                      "/api/clean/apps": lambda: {"apps": cleanup.apps()},
+                      "/api/clean/archive": lambda: {"entries": cleanup.archive()}}.get(path)
+                if fn:
+                    try:
+                        return self.reply(200, dict(ok=True, **fn()))
+                    except cleanup.CleanError as exc:
+                        return self.fail(400, str(exc))
             if path == "/api/runner/jobs":
                 try:
                     return self.reply(200, {"ok": True, "jobs": runner.jobs()})
@@ -383,6 +394,28 @@ class Handler(BaseHTTPRequestHandler):
                         COOKIE_NAME, same_site, "; Secure" if self.secure_cookie() else "")})
             if path == "/api/password":
                 return self.api_password()
+            if path.startswith("/api/clean/"):
+                d = self.body_json()
+                if not CLEAN_LOCK.acquire(False):
+                    return self.fail(409, "Başka bir temizlik işlemi sürüyor")
+                try:
+                    if path == "/api/clean/disk":
+                        res = cleanup.disk_clean(d.get("items"))
+                    elif path == "/api/clean/schedule":
+                        res = cleanup.schedule_set(bool(d.get("enabled")), d.get("items"))
+                    elif path == "/api/clean/retire":
+                        res = cleanup.retire(d.get("ids"), d.get("confirm"))
+                    elif path == "/api/clean/app":
+                        res = cleanup.remove_app(str(d.get("slug", "")), d.get("confirm"))
+                    elif path == "/api/clean/restore":
+                        res = cleanup.restore(str(d.get("name", "")))
+                    elif path == "/api/clean/purge":
+                        res = cleanup.purge(d.get("names"), d.get("confirm"))
+                    else:
+                        return self.fail(404, "not_found")
+                finally:
+                    CLEAN_LOCK.release()
+                return self.reply(200, dict(ok=True, **res))
             if path == "/api/runner/run":
                 d = self.body_json()
                 res = runner.run(str(d.get("job", "")), d.get("confirm"))
@@ -470,7 +503,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, {"ok": True, "results": installer.verify_catalog()})
             if path == "/api/settings":
                 return self.api_settings()
-        except (installer.InstallError, ai.AIError, tools.ToolError, menu.MenuError, runner.RunnerError) as exc:
+        except (installer.InstallError, ai.AIError, tools.ToolError, menu.MenuError, runner.RunnerError, cleanup.CleanError) as exc:
             return self.fail(400, str(exc))
         except ValueError as exc:
             return self.fail(400, str(exc))
