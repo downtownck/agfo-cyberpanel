@@ -1,7 +1,7 @@
 #!/bin/bash
 # AGFO Package Runner — CyberPanel ici uygulama (agfoPackageRunner). Iki sunucuda ayni kod.
 set -euo pipefail
-APP_VERSION="3.1.1"
+APP_VERSION="3.1.2"
 SLUG="agfo-package-runner"
 APP="agfoPackageRunner"
 URL_PREFIX="package-runner/"

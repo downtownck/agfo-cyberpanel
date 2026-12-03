@@ -107,9 +107,19 @@ Run Package
 {% if status == "Running" %}
 
 <p>
-Package is running.
-Refresh this page to see progress.
+Package is running. <span id="agfo-pr-auto" style="color:#667085">Sayfa 3 sn'de bir kendiliğinden yenilenir.</span>
 </p>
+<script>
+(function () {
+  // AGFO 3.1.2: keep the log moving while the package runs; stop once it is no longer "Running".
+  var y = sessionStorage.getItem('agfo-pr-scroll');
+  if (y !== null) { window.scrollTo(0, parseInt(y, 10) || 0); sessionStorage.removeItem('agfo-pr-scroll'); }
+  setTimeout(function () {
+    sessionStorage.setItem('agfo-pr-scroll', String(window.scrollY || 0));
+    location.reload();
+  }, 3000);
+})();
+</script>
 
 <button
     onclick="location.reload()"
