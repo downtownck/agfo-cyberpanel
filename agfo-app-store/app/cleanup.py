@@ -76,6 +76,20 @@ def _size(path, older_days=None, files_only=False):
     return total
 
 
+def _newest(path, cap=5000):
+    newest, n = 0, 0
+    for root, dirs, files in os.walk(path):
+        for f in files:
+            try:
+                newest = max(newest, os.lstat(os.path.join(root, f)).st_mtime)
+            except OSError:
+                pass
+            n += 1
+            if n > cap:
+                return newest
+    return newest
+
+
 def _read(path, limit=256 * 1024):
     try:
         if os.path.getsize(path) > limit:
@@ -625,6 +639,29 @@ def scan():
             found.append(_item("file", loader, loader.split("/")[2] + " · Mesh yükleyici", "Yüklediği Mesh eklentisi sitede yok", "certain", _size(loader)))
     for d in glob.glob("/home/*/public_html.agfo-old-*") + glob.glob("/home/*/public_html.old*"):
         found.append(_item("path", d, d.replace("/home/", ""), "Eski site kopyası", "possible", _size(d)))
+
+    # WordPress kodunda anılanlar ve son günlerde değişmiş klasörler kalıntı sayılmaz
+    cand = [f for f in found if f["level"] == "possible" and f["kind"] in ("path", "file") and not f["path"].startswith("/home/")]
+    needles = {}
+    for f in cand:
+        needles[f["path"]] = f
+        b = os.path.basename(f["path"])
+        if len(b) > 8 and b.startswith("agfo"):
+            needles[b] = f
+    if needles and glob.glob("/home/*/public_html/wp-content"):
+        argv = ["grep", "-rhoIsF", "--include=*.php"]
+        for n in needles:
+            argv += ["-e", n]
+        rc, out = _run(argv + glob.glob("/home/*/public_html/wp-content"), 60)
+        hit = set(out.splitlines()) if rc in (0, 1) else set()
+        for n in hit:
+            f = needles.get(n.strip())
+            if f and f in found:
+                found.remove(f)
+    week = time.time() - 3 * 86400
+    for f in found:
+        if f["level"] == "possible" and f["kind"] == "path" and os.path.isdir(f["path"]) and _newest(f["path"]) > week:
+            f["level"], f["reason"] = "info", f["reason"] + " · son 3 günde değişmiş, kullanımda olabilir"
 
     order = {"certain": 0, "possible": 1, "info": 2}
     found.sort(key=lambda f: (order.get(f["level"], 3), f["kind"], f["path"]))
