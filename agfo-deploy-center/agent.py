@@ -905,9 +905,149 @@ def act_wp_free(req):
             out.append({"domain": name, "items": items})
     return {"ok": True, "sites": out}
 
+
+# ------------------------------------------------------------------ şablon site (agfo.site → yeni site)
+def _wpout(s, *args, timeout=120):
+    r = wp_cli(s, *args, timeout=timeout)
+    if r is None:
+        raise RuntimeError("wp-cli yok")
+    if r.returncode != 0:
+        raise RuntimeError("wp %s: %s" % (args[0], (r.stderr or r.stdout).decode("utf-8", "replace").strip()[-300:]))
+    return r.stdout.decode("utf-8", "replace")
+
+
+def act_tpl_export(req):
+    domain, s = site_of(req.get("site"))
+    parts = set(req.get("parts") or [])
+    skip = set(req.get("skip_plugins") or [])
+    man = {"source": domain, "theme": "", "parent": "", "plugins": [], "pages": 0, "front": ""}
+    buf = io.BytesIO()
+    nofollow = lambda ti: None if ti.issym() or ti.islnk() else ti
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        if "theme" in parts:
+            man["theme"] = _wpout(s, "option", "get", "stylesheet").strip()
+            man["parent"] = _wpout(s, "option", "get", "template").strip()
+            for slug in dict.fromkeys([man["parent"], man["theme"]]):
+                if SLUG_RE.match(slug or ""):
+                    tf.add(os.path.join(s["root"], "wp-content", "themes", slug), arcname="themes/" + slug, filter=nofollow)
+            mods = wp_cli(s, "option", "get", "theme_mods_" + man["theme"], "--format=json")
+            data = mods.stdout if mods is not None and mods.returncode == 0 else b"{}"
+            ti = tarfile.TarInfo("theme_mods.json"); ti.size = len(data); tf.addfile(ti, io.BytesIO(data))
+        if "plugins" in parts:
+            names = [n.strip() for n in _wpout(s, "plugin", "list", "--status=active", "--field=name").splitlines() if n.strip()]
+            for slug in names:
+                d = os.path.join(s["root"], "wp-content", "plugins", slug)
+                if SLUG_RE.match(slug) and slug not in skip and os.path.isdir(d):
+                    tf.add(d, arcname="plugins/" + slug, filter=nofollow)
+                    man["plugins"].append(slug)
+        if "pages" in parts:
+            xml = _wpout(s, "export", "--post_type=page", "--stdout", timeout=300).encode("utf-8")
+            ti = tarfile.TarInfo("pages.xml"); ti.size = len(xml); tf.addfile(ti, io.BytesIO(xml))
+            man["pages"] = int(_wpout(s, "post", "list", "--post_type=page", "--post_status=publish", "--format=count").strip() or 0)
+            if _wpout(s, "option", "get", "show_on_front").strip() == "page":
+                pid = _wpout(s, "option", "get", "page_on_front").strip()
+                if pid.isdigit() and pid != "0":
+                    man["front"] = _wpout(s, "post", "get", pid, "--field=post_name").strip()
+        data = json.dumps(man).encode()
+        ti = tarfile.TarInfo("manifest.json"); ti.size = len(data); tf.addfile(ti, io.BytesIO(data))
+    raw = buf.getvalue()
+    if len(raw) > 300 * 1024 * 1024:
+        raise ValueError("şablon çok büyük")
+    return {"ok": True, "manifest": man, "size": len(raw), "tar_b64": base64.b64encode(raw).decode()}
+
+
+def act_tpl_import(req):
+    domain, s = site_of(req.get("site"))
+    if not s["user"]:
+        raise ValueError("site owner unknown")
+    data = sys.stdin.buffer.read()
+    if not data:
+        raise ValueError("şablon yok")
+    log = []
+    say = log.append
+    content = os.path.join(s["root"], "wp-content")
+    stage = tempfile.mkdtemp(prefix=".agfo-tpl-", dir=content)
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    bdir = os.path.join(BACKUPS, domain, "template-" + stamp)
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tf:
+            for m in tf.getmembers():
+                name = os.path.normpath(m.name)
+                if name.startswith("..") or os.path.isabs(name) or m.issym() or m.islnk() or m.isdev():
+                    raise ValueError("şablonda güvensiz yol: %s" % m.name)
+            tf.extractall(stage)
+        man = json.load(open(os.path.join(stage, "manifest.json")))
+        st0 = http_probe(domain)
+        # 1) dosyalar: aynı adlı tema/eklenti yedeklenir, sonra yerine konur
+        for kind in ("themes", "plugins"):
+            src = os.path.join(stage, kind)
+            if not os.path.isdir(src):
+                continue
+            for slug in sorted(os.listdir(src)):
+                if not SLUG_RE.match(slug):
+                    continue
+                dst = os.path.join(content, kind, slug)
+                if os.path.exists(dst):
+                    os.makedirs(os.path.join(bdir, kind), mode=0o700, exist_ok=True)
+                    shutil.move(dst, os.path.join(bdir, kind, slug))
+                    say("yedeklendi: %s/%s" % (kind, slug))
+                shutil.move(os.path.join(src, slug), dst)
+                chown_tree(dst, s["user"])
+                say("kopyalandı: %s/%s" % (kind, slug))
+        # 2) tema
+        if man.get("theme"):
+            _wpout(s, "theme", "activate", man["theme"])
+            say("tema etkin: %s" % man["theme"])
+            mods = os.path.join(stage, "theme_mods.json")
+            if os.path.isfile(mods) and os.path.getsize(mods) > 2:
+                tmp = os.path.join(content, ".agfo-mods-%s.json" % stamp)
+                shutil.copy(mods, tmp)
+                os.chown(tmp, pwd.getpwnam(s["user"]).pw_uid, -1)
+                r = wp_cli(s, "eval", "update_option('theme_mods_' . get_stylesheet(), json_decode(file_get_contents('%s'), true));" % tmp)
+                os.remove(tmp)
+                say("tema ayarları aktarıldı" if r is not None and r.returncode == 0 else "tema ayarları aktarılamadı")
+        # 3) eklentiler: tek tek etkinleştir, site bozulursa o eklentiyi kapat
+        failed = []
+        for slug in man.get("plugins") or []:
+            r = wp_cli(s, "plugin", "activate", slug, timeout=120)
+            st, _, fatal = http_probe(domain)
+            if r is None or r.returncode != 0 or fatal or (st >= 500 and st0[0] < 500):
+                wp_cli(s, "plugin", "deactivate", slug)
+                failed.append(slug)
+                say("etkinleştirilemedi, kapatıldı: %s" % slug)
+            else:
+                say("eklenti etkin: %s" % slug)
+        # 4) sayfalar
+        pages = os.path.join(stage, "pages.xml")
+        if os.path.isfile(pages):
+            chk = wp_cli(s, "plugin", "is-installed", "wordpress-importer")
+            if chk is None or chk.returncode != 0:
+                _wpout(s, "plugin", "install", "wordpress-importer", timeout=300)
+            wp_cli(s, "plugin", "activate", "wordpress-importer")
+            tmp = os.path.join(content, ".agfo-pages-%s.xml" % stamp)
+            shutil.copy(pages, tmp); os.chown(tmp, pwd.getpwnam(s["user"]).pw_uid, -1)
+            try:
+                _wpout(s, "import", tmp, "--authors=skip", timeout=900)
+            finally:
+                os.remove(tmp)
+            say("sayfalar aktarıldı")
+            if man.get("front"):
+                pid = _wpout(s, "post", "list", "--post_type=page", "--name=" + man["front"], "--field=ID").strip().splitlines()
+                if pid and pid[0].isdigit():
+                    _wpout(s, "option", "update", "show_on_front", "page")
+                    _wpout(s, "option", "update", "page_on_front", pid[0])
+                    say("ana sayfa: %s" % man["front"])
+        purge_cache(domain, s["user"])
+        st, ms, fatal = http_probe(domain)
+        say("site: HTTP %s, %d ms%s" % (st, ms, ", HATA SAYFASI" if fatal else ""))
+        return {"ok": True, "log": log, "failed": failed, "backup": bdir if os.path.isdir(bdir) else "", "http": st}
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
 ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
-           "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free}
+           "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
+           "tpl_export": act_tpl_export, "tpl_import": act_tpl_import}
 
 
 def main():

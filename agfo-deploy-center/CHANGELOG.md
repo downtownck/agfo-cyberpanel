@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0 — 2026-12-03
+
+- WP kur → Şablon: agfo.site'ın teması (tema ayarlarıyla), sayfaları ve etkin eklentileri seçilen WordPress sitesine uygulanır. Aynı adlı tema/eklentiler önce yedeklenir; eklentiler tek tek etkinleştirilir, siteyi bozan kapatılır; sayfalar WordPress Importer ile eklenir, ana sayfa ayarı taşınır. Onay için alan adı yazılır. Netcup hedefinde agfo-safeguard atlanır. Şablon site `config.json` → `template_site` ile değişir.
+
 ## 2.2.1 — 2026-12-03
 
 - WP kur ve Yedekler tabloları dar ekranda (Domain Center içinde) satır kartlarına dönüşür; yatay kaydırma çubuğu çıkmaz.

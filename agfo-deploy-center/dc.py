@@ -752,6 +752,54 @@ def wpb(server, action, **kw):
     return r
 
 
+def template_site():
+    return str(config().get("template_site") or "agfo.site")
+
+
+def template_info():
+    inv = jload(INVENTORY, {"sites": {}})
+    src = template_site()
+    rec = inv["sites"].get(src) or {}
+    targets = sorted(d for d in inv["sites"] if d != src)
+    return {"source": src, "source_server": rec.get("server", ""), "targets": [
+        {"domain": d, "server": inv["sites"][d].get("server", ""), "server_label": SERVER_LABELS.get(inv["sites"][d].get("server", ""), "")} for d in targets]}
+
+
+def apply_template(target, parts, job, actor="panel"):
+    parts = [p for p in parts if p in ("theme", "pages", "plugins")]
+    if not parts:
+        raise ValueError("En az bir parça seçin")
+    inv = jload(INVENTORY, {"sites": {}})
+    src = template_site()
+    if target == src:
+        raise ValueError("Şablon site kendisine uygulanamaz")
+    s_srv = (inv["sites"].get(src) or {}).get("server")
+    t_srv = (inv["sites"].get(target) or {}).get("server")
+    if not s_srv or not t_srv:
+        raise ValueError("Site envanterde yok; önce Tara")
+    say = lambda m: job_log(job, m)
+    skip = ["wordpress-importer"] + (["agfo-safeguard"] if t_srv == "netcup" else [])  # netcup: SafeGuard kurulmaz
+    say("şablon: %s (%s) → %s (%s) · %s" % (src, s_srv, target, t_srv, ", ".join(parts)))
+    push_agent(s_srv)
+    r = agent(s_srv, {"action": "tpl_export", "site": src, "parts": parts, "skip_plugins": skip}, timeout=900)
+    if not r.get("ok"):
+        raise RuntimeError("dışa aktarma: %s" % r.get("error"))
+    man = r["manifest"]
+    say("alındı: tema %s · %d eklenti · %d sayfa · %.1f MB" % (man.get("theme") or "—", len(man.get("plugins") or []), man.get("pages") or 0, r["size"] / 1048576.0))
+    push_agent(t_srv)
+    res = agent(t_srv, {"action": "tpl_import", "site": target}, data=base64.b64decode(r["tar_b64"]), timeout=1800)
+    for line in res.get("log") or []:
+        say(line)
+    if not res.get("ok"):
+        raise RuntimeError("uygulama: %s" % res.get("error"))
+    if res.get("backup"):
+        say("eski tema/eklentiler: %s:%s" % (t_srv, res["backup"]))
+    job["state"] = "partial" if res.get("failed") else "done"
+    job["results"] = [{"site": target, "failed": res.get("failed") or [], "http": res.get("http")}]
+    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
+    audit("template", source=src, target=target, parts=parts, failed=res.get("failed"), actor=actor)
+
+
 # ---------------------------------------------------------------------- CLI
 def cli(argv=None):
     ap = argparse.ArgumentParser(prog="agfo-deploy", description="AGFO Deploy Center")
