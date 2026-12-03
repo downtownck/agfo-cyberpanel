@@ -10,7 +10,7 @@
 #   AGFO_DNS_PHP=8.4            lsphp surumu (verilmezse 8.2+ en yenisi)
 #   AGFO_DNS_NS1/NS2/HOSTMASTER yeni bolgeler icin varsayilanlar
 set -euo pipefail
-APP_VERSION="1.1.0"
+APP_VERSION="1.1.1"
 SLUG="agfo-dns"
 PA_VER="4.4.3"
 PA_SHA="7ac0bf019dc183ba1790ec9dafa54bce124e251dda1a5e96f24fc965896262a9"
@@ -176,7 +176,8 @@ if os.path.exists(path):
     cfg = json.load(open(path))
 cfg.setdefault("bind", "0.0.0.0")
 cfg["port"] = int(port)
-cfg["public_url"] = "https://%s:%s/" % (host, port)
+# keep a public address set later (own domain behind the web server); AGFO_DNS_PUBLIC_URL overrides
+cfg["public_url"] = os.environ.get("AGFO_DNS_PUBLIC_URL") or cfg.get("public_url") or "https://%s:%s/" % (host, port)
 cfg.setdefault("tls", {})
 cfg["tls"].update({"enabled": True, "cert": cert, "key": key})
 a = cfg.setdefault("auth", {})

@@ -252,7 +252,14 @@ class Handler(BaseHTTPRequestHandler):
 
     # --- yardimcilar ---
     def ip(self):
-        return self.client_address[0]
+        peer = self.client_address[0]
+        # Behind the web server's reverse proxy (own domain, e.g. https://agfo.net.tr) every
+        # request comes from loopback: take the client address the proxy appended last.
+        if peer in ("127.0.0.1", "::1", "::ffff:127.0.0.1"):
+            forwarded = (self.headers.get("X-Forwarded-For") or "").split(",")[-1].strip()
+            if forwarded:
+                return forwarded
+        return peer
 
     def ip_allowed(self):
         allow = [str(a).strip() for a in (CFG.get("allow_ips") or []) if str(a).strip()]
