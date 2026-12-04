@@ -1074,6 +1074,16 @@ def run_job(job):
         if store.CFG.get("cyberpanel", "issue_ssl", default=True) and created_site:
             cp.issue_ssl(domain)
 
+        # 6) kurulan adres gercekten aciliyor mu? (404 / 5xx / PHP hatasi = kurulum geri alinir)
+        import health
+        probe_path = (clean["path"].rstrip("/") or "") + "/"
+        ok_http, code, final, reason, snippet = health.http_check(domain, probe_path)
+        if not ok_http and (code in (0, 403, 404) or code >= 500 or "hata" in reason):
+            job.log("adres denetimi: %s -> %s %s" % (probe_path, reason, snippet[:120]))
+            raise InstallError("Kurulan adres acilmiyor (%s). Uygulama bu paketle calismiyor; "
+                               "yapilan her sey geri alindi." % reason)
+        job.log("adres denetimi: %s -> HTTP %s" % (probe_path, code))
+
         finish = app.get("finish", {}) or {}
         result = {
             "url": variables["url"] + (finish.get("path", "") or ""),
@@ -1273,6 +1283,8 @@ def start_install(app_id, params):
     app = catalog.get(app_id)
     if not app:
         raise InstallError("Uygulama bulunamadi: %s" % app_id)
+    if app.get("draft"):
+        raise InstallError("%s henuz taslak; once Kesif'te testleri gecip magazaya eklenmeli." % app["name"])
     # Girdiler ise baslamadan ONCE dogrulanir: hatali istek aninda ve anlasilir
     # bir mesajla reddedilir, bos yere "kurulum basladi" denmez.
     clean = validate_params(app, params)

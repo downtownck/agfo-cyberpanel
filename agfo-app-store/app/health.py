@@ -143,6 +143,9 @@ def package_check(app, log=lambda m: None):
                 add(True, "kokte PHP giris dosyasi var (%s)" % ", ".join(php_root[:3]))
             elif len(entries) == 1 and os.path.isdir(os.path.join(root, entries[0])):
                 add(False, "kokte tek klasor var (%s): strip 1 olmali" % entries[0])
+            elif os.path.isfile(os.path.join(root, "public", "index.php")):
+                result["suggest"] = {"web_root": "public"}
+                add(False, "uygulama public/ klasorunden calisiyor (web_root: public gerekli)")
             else:
                 add(False, "kokte PHP dosyasi yok; ilk ogeler: %s" % ", ".join(entries[:6]))
 

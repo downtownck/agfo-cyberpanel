@@ -439,12 +439,26 @@ def make_draft(key):
     except Exception:
         pass
     catalog._validate(dict(entry), app_id + ".json")
-    os.makedirs(LOCAL_DIR, exist_ok=True)
-    with open(os.path.join(LOCAL_DIR, app_id + ".json"), "w", encoding="utf-8") as fh:
-        json.dump(entry, fh, ensure_ascii=False, indent=2)
+    import health
+    res = health.package_check(entry)
+    if res.get("suggest"):
+        entry.update(res["suggest"])
+        res = health.package_check(entry)
+    _write(app_id, entry)
+    health._save_entry(app_id, "package", res)
     catalog.load(force=True)
-    store.audit("discover_draft", {"key": key, "app": app_id})
-    return _draft_view(entry)
+    store.audit("discover_draft", {"key": key, "app": app_id, "package": res.get("status")})
+    view = _draft_view(entry)
+    view["checks"] = res.get("checks", [])
+    return view
+
+
+def _write(app_id, entry):
+    os.makedirs(LOCAL_DIR, exist_ok=True)
+    tmp = os.path.join(LOCAL_DIR, ".%s.tmp" % app_id)
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(entry, fh, ensure_ascii=False, indent=2)
+    os.replace(tmp, os.path.join(LOCAL_DIR, app_id + ".json"))
 
 
 DRAFT_SYSTEM = ("Bir web uygulaması kataloğu için kayıt hazırlıyorsun. Yalnızca JSON döndür: "
@@ -468,6 +482,17 @@ def _entry_path(app_id):
 
 def publish(app_id, on=True):
     p, e = _entry_path(app_id)
+    if on:
+        import health
+        entry = health.load().get(app_id) or {}
+        pkg, trial = entry.get("package") or {}, entry.get("trial") or {}
+        if pkg.get("status") not in ("ok", "warn"):
+            raise DiscoverError("Paket denetimi geçmeden mağazaya eklenemez")
+        if health.test_domain() and trial.get("status") != "ok":
+            raise DiscoverError("Deneme kurulumu geçmeden mağazaya eklenemez")
+        changed = (e.get("discovered") or {}).get("changed", 0)
+        if max(pkg.get("tested", 0), trial.get("tested", 0) if health.test_domain() else pkg.get("tested", 0)) < changed:
+            raise DiscoverError("Kayıt testten sonra değişti; testleri yeniden çalıştırın")
     e["draft"] = not on
     with open(p, "w", encoding="utf-8") as fh:
         json.dump(e, fh, ensure_ascii=False, indent=2)
