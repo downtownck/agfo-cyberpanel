@@ -1058,7 +1058,8 @@ def run_job(job):
         # 4b) public/ isteyen uygulamalar: istekleri public/ klasorune yonlendir,
         # geri kalan her sey (.env, vendor, storage) disaridan erisilemez olur.
         if (app.get("web_root") or "").strip("/"):
-            write_public_redirect(docroot, clean["path"], job.log, app["web_root"].strip("/"))
+            write_public_redirect(docroot, clean["path"], job.log, app["web_root"].strip("/"),
+                                  front=app.get("front") == "shim")
         if app.get("deny"):
             write_deny_rules(docroot, app["deny"], job.log)
 
@@ -1142,7 +1143,31 @@ RewriteRule ^(.*)$ {folder}/$1 [L]
 """
 
 
-def write_public_redirect(docroot, path, logger, folder="public"):
+FRONT_HTACCESS = """# AGFO App Store: bu uygulama {folder}/ klasorunden, kok index.php ara katmaniyla sunulur.
+# {folder}/ altindaki gercek dosyalar dogrudan, gerisi uygulamanin on denetleyicisine gider;
+# kok dizindeki .env, vendor, config, storage ... hicbir zaman dogrudan sunulmaz.
+RewriteEngine On
+RewriteBase {base}
+RewriteRule ^index\\.php$ - [L]
+RewriteRule ^{folder}/ - [L]
+RewriteCond %{{DOCUMENT_ROOT}}{base}{folder}/$1 -f
+RewriteRule ^(.+)$ {folder}/$1 [L]
+RewriteRule ^ index.php [L]
+"""
+
+FRONT_SHIM = """<?php
+// AGFO App Store: uygulama {folder}/ klasorunden calisir; alt klasore kurulumda adresler dogru cozulsun diye
+// istek bu ara katmandan {folder}/index.php'ye verilir.
+$agfo_base = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/');
+$_SERVER['SCRIPT_NAME'] = $agfo_base . '/index.php';
+$_SERVER['PHP_SELF'] = $_SERVER['SCRIPT_NAME'];
+$_SERVER['SCRIPT_FILENAME'] = __DIR__ . '/{folder}/index.php';
+chdir(__DIR__ . '/{folder}');
+require __DIR__ . '/{folder}/index.php';
+"""
+
+
+def write_public_redirect(docroot, path, logger, folder="public", front=False):
     if not re.match(r"^[A-Za-z0-9_-]{1,40}$", folder):
         raise InstallError("Gecersiz web koku klasoru: %s" % folder)
     if not os.path.isdir(os.path.join(docroot, folder)):
@@ -1152,6 +1177,16 @@ def write_public_redirect(docroot, path, logger, folder="public"):
         shutil.move(target, target + ".orig")
         logger("paketin kok .htaccess dosyasi .htaccess.orig olarak saklandi")
     base = "/" if path == "/" else path.rstrip("/") + "/"
+    if front:
+        shim = os.path.join(docroot, "index.php")
+        if os.path.exists(shim):
+            shutil.move(shim, shim + ".orig")
+        with open(shim, "w", encoding="utf-8") as fh:
+            fh.write(FRONT_SHIM.replace("{folder}", folder))
+        with open(target, "w", encoding="utf-8") as fh:
+            fh.write(FRONT_HTACCESS.format(base=base, folder=folder))
+        logger("web koku %s/ (on denetleyici ara katmani ve gizli dosya korumasi yazildi)" % folder)
+        return
     with open(target, "w", encoding="utf-8") as fh:
         fh.write(PUBLIC_HTACCESS.format(base=base, folder=folder))
     logger("web koku %s/ (yonlendirme ve gizli dosya korumasi yazildi)" % folder)

@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.7.1.zip && cd agfo-app-store-1.7.1 && bash install.sh
+unzip agfo-app-store-1.7.2.zip && cd agfo-app-store-1.7.2 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -224,7 +224,7 @@ kurulumu ile sınanır, "Mağazaya ekle" ile yayına girer. Yerel kayıtlar yük
 
 Kurulum tarifi paketin kendisinden çıkarılır (1.7.0, `recipe.py`): web kökü (`public/`, `web/`, `htdocs/`), composer.json'dan
 PHP sürümü ve eklentiler, `vendor/` yoksa kurulumda `composer install`, Laravel ise `.env` (MySQL ya da SQLite),
-`key:generate`, `migrate`, `storage:link`, kurulum sihirbazı varsa bitiş adresi. PHP sitesi olarak çalışamayan projeler
+`key:generate`, `migrate`, `storage:link`, kurulum sihirbazı varsa bitiş adresi. Laravel ve Symfony gibi `public/` ön denetleyicili uygulamalar alt klasöre kurulduğunda kökte küçük bir `index.php` ara katmanı yazılır; adresler doğru çözülür, kökteki `.env` gibi dosyalar yine sunulmaz. PHP sitesi olarak çalışamayan projeler
 (Node.js, yalnız Docker) nedeniyle birlikte reddedilir. Taslak hazırlanınca paket denetimi, test alan adı varsa deneme kurulumu
 kendiliğinden başlar; "Tarifi yeniden çıkar" var olan taslağı yeniden inceler.
 

@@ -118,6 +118,9 @@ def build(entry, facts):
     if facts.get("web_root"):
         entry["web_root"] = facts["web_root"]
         notes.append("web kökü %s/" % facts["web_root"])
+        if facts.get("kind") in ("laravel", "symfony"):
+            entry["front"] = "shim"           # alt klasöre kurulumda adresler doğru çözülsün
+            notes.append("alt klasör için ön denetleyici ara katmanı")
     req = entry.setdefault("requires", {})
     if facts.get("php_min") and _ver(facts["php_min"]) > _ver(req.get("php", "0")):
         req["php"] = facts["php_min"]
