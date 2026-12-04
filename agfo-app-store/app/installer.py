@@ -816,6 +816,7 @@ def build_variables(app, clean, cp_info):
     variables["app_id"] = app["id"]
     variables["app_name"] = app["name"]
     variables["php_bin"] = php_binary(clean["php"])
+    variables["composer"] = shutil.which("composer") or "/usr/local/bin/composer"
     variables["site_home"] = HOME_BASE + "/%s" % clean["domain"]
     variables["now"] = time.strftime("%Y-%m-%d %H:%M:%S")
     # Tariflerin config dosyalarina yazacagi rastgele anahtarlar (yalnizca harf/rakam).
@@ -1283,7 +1284,7 @@ def start_install(app_id, params):
     app = catalog.get(app_id)
     if not app:
         raise InstallError("Uygulama bulunamadi: %s" % app_id)
-    if app.get("draft"):
+    if app.get("draft") and not params.get("_health_trial"):
         raise InstallError("%s henuz taslak; once Kesif'te testleri gecip magazaya eklenmeli." % app["name"])
     # Girdiler ise baslamadan ONCE dogrulanir: hatali istek aninda ve anlasilir
     # bir mesajla reddedilir, bos yere "kurulum basladi" denmez.

@@ -174,8 +174,13 @@ def package_check(app, log=lambda m: None):
             deps = [k for k in req if k != "php" and not k.startswith("ext-") and not k.startswith("lib-")]
             if deps:
                 vend = os.path.isfile(os.path.join(root, "vendor", "autoload.php"))
-                add(vend, "Composer bagimliliklari paketle geliyor (vendor/)" if vend else
-                    "vendor/ YOK: bu paket 'composer install' ister, derlenmeden calismaz")
+                by_recipe = any("{composer}" in json.dumps(st) for st in app.get("steps") or [])
+                if vend:
+                    add(True, "Composer bagimliliklari paketle geliyor (vendor/)")
+                elif by_recipe:
+                    add(True, "Composer bagimliliklari kurulumda indirilecek (tarifte composer install var)")
+                else:
+                    add(False, "vendor/ YOK: bu paket 'composer install' ister, derlenmeden calismaz")
             pmin = composer_php_min(req.get("php", ""))
             if pmin:
                 result["php_detected"] = pmin
@@ -322,7 +327,7 @@ def trial_install(app, log):
             restore_php = current
             log("test sitesi gecici olarak PHP %s yapildi" % target)
         result["stage"] = "kurulum"
-        job_id = _start_with_retry(installer.start_install, app["id"], _params_for(app, domain, path))
+        job_id = _start_with_retry(installer.start_install, app["id"], dict(_params_for(app, domain, path), _health_trial=True))
         log("deneme kurulumu basladi: %s%s (is %s)" % (domain, path, job_id))
         rec = _wait_job(job_id)
         result["job"] = job_id

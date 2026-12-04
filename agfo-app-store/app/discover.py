@@ -351,7 +351,8 @@ def _draft_view(e):
     import health
     return {"id": e["id"], "name": e["name"], "draft": bool(e.get("draft")), "homepage": e.get("homepage", ""),
             "download": e.get("download", {}), "category": e.get("category"), "discovered": e.get("discovered", {}),
-            "health": health.badge(e["id"]), "tagline": e.get("tagline", "")}
+            "health": health.badge(e["id"]), "tagline": e.get("tagline", ""),
+            "recipe": (e.get("discovered") or {}).get("recipe", [])}
 
 
 def _category(tags, desc):
@@ -440,6 +441,15 @@ def make_draft(key):
         pass
     catalog._validate(dict(entry), app_id + ".json")
     import health
+    import recipe
+    try:
+        facts = recipe.inspect(entry)
+        entry, notes = recipe.build(entry, facts)
+        entry["discovered"]["recipe"] = notes
+    except ValueError as exc:
+        raise DiscoverError(str(exc))
+    except Exception as exc:
+        raise DiscoverError("Paket incelenemedi: %s" % str(exc)[:200])
     res = health.package_check(entry)
     for _ in range(2):                    # denetimin bulduğu ayarları uygula, yeniden dene
         fix = dict(res.get("suggest") or {})
@@ -456,6 +466,12 @@ def make_draft(key):
     store.audit("discover_draft", {"key": key, "app": app_id, "package": res.get("status")})
     view = _draft_view(entry)
     view["checks"] = res.get("checks", [])
+    view["recipe"] = entry["discovered"].get("recipe", [])
+    if res.get("status") in ("ok", "warn") and health.test_domain():
+        try:
+            view["trial_job"] = health.start("trial", [app_id])   # deneme kurulumu kendiliğinden başlar
+        except Exception as exc:
+            view["trial_error"] = str(exc)[:200]
     return view
 
 
@@ -514,3 +530,31 @@ def remove(app_id):
     catalog.load(force=True)
     store.audit("discover_remove", {"app": app_id})
     return {"removed": app_id}
+
+
+def rebuild(app_id):
+    """Re-inspect a draft's package and rewrite its install recipe (then package check, trial if possible)."""
+    import health
+    import recipe
+    p, e = _entry_path(app_id)
+    e.pop("web_root", None)
+    e["steps"] = []
+    try:
+        e, notes = recipe.build(e, recipe.inspect(e))
+    except ValueError as exc:
+        raise DiscoverError(str(exc))
+    e["discovered"]["recipe"] = notes
+    e["draft"] = True
+    res = health.package_check(e)
+    _write(app_id, e)
+    health._save_entry(app_id, "package", res)
+    catalog.load(force=True)
+    store.audit("discover_rebuild", {"app": app_id, "package": res.get("status")})
+    view = _draft_view(e)
+    view["checks"] = res.get("checks", [])
+    if res.get("status") in ("ok", "warn") and health.test_domain():
+        try:
+            view["trial_job"] = health.start("trial", [app_id])
+        except Exception as exc:
+            view["trial_error"] = str(exc)[:200]
+    return view

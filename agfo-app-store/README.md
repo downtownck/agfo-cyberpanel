@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.6.2.zip && cd agfo-app-store-1.6.2 && bash install.sh
+unzip agfo-app-store-1.7.0.zip && cd agfo-app-store-1.7.0 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -221,6 +221,12 @@ depolar. Ölçütler (en az yıldız, son güncelleme, yalnız PHP, yalnız özg
 tarama her gün kendiliğinden yapılır, yeni adaylar "yeni" olarak işaretlenir. Aday "Taslak hazırla" ile
 `config/catalog-local/` altına taslak kayıt olur (GitHub sürüm paketi ya da son etiket arşivi), paket denetimi ve deneme
 kurulumu ile sınanır, "Mağazaya ekle" ile yayına girer. Yerel kayıtlar yükseltmede korunur.
+
+Kurulum tarifi paketin kendisinden çıkarılır (1.7.0, `recipe.py`): web kökü (`public/`, `web/`, `htdocs/`), composer.json'dan
+PHP sürümü ve eklentiler, `vendor/` yoksa kurulumda `composer install`, Laravel ise `.env` (MySQL ya da SQLite),
+`key:generate`, `migrate`, `storage:link`, kurulum sihirbazı varsa bitiş adresi. PHP sitesi olarak çalışamayan projeler
+(Node.js, yalnız Docker) nedeniyle birlikte reddedilir. Taslak hazırlanınca paket denetimi, test alan adı varsa deneme kurulumu
+kendiliğinden başlar; "Tarifi yeniden çıkar" var olan taslağı yeniden inceler.
 
 Bozuk kurulumu önleyen kurallar (1.6.1):
 - Taslak hazırlanırken paket denetimi kendiliğinden çalışır; uygulama `public/` klasöründen çalışıyorsa `web_root` ayarlanır.

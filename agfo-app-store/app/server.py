@@ -43,7 +43,7 @@ import discover
 
 CLEAN_LOCK = threading.Lock()
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.7.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -445,6 +445,8 @@ class Handler(BaseHTTPRequestHandler):
                         res = discover.dismiss(str(d.get("key", "")), bool(d.get("undo")))
                     elif path == "/api/discover/publish":
                         res = {"draft": discover.publish(str(d.get("app", "")), bool(d.get("on", True)))}
+                    elif path == "/api/discover/rebuild":
+                        res = {"draft": discover.rebuild(str(d.get("app", "")))}
                     elif path == "/api/discover/remove":
                         res = discover.remove(str(d.get("app", "")))
                     else:
@@ -742,6 +744,7 @@ class Handler(BaseHTTPRequestHandler):
         params = data.get("params") or {}
         if not isinstance(params, dict):
             return self.fail(400, "gecersiz parametreler")
+        params = {k: v for k, v in params.items() if not str(k).startswith("_")}
         app = catalog.get(app_id)
         if not app:
             return self.fail(404, "uygulama bulunamadi")
