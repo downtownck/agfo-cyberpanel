@@ -10,6 +10,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use UnitEnum;
 
@@ -37,6 +38,9 @@ class AiEditor extends Page
     public array $templates = [];
 
     /** @var array<string, string> */
+    public array $templateCategories = [];
+
+    /** @var array<string, string> */
     public array $models = [];
 
     public bool $ready = false;
@@ -58,6 +62,7 @@ class AiEditor extends Page
                 $info = AiManager::info();
                 foreach ((array) ($info['templates'] ?? []) as $key => $row) {
                     $this->templates[(string) $key] = (string) ($row['label'] ?? $key);
+                    $this->templateCategories[(string) $key] = (string) ($row['category'] ?? '');
                 }
                 $list = AiManager::models();
                 foreach ((array) ($list['models'] ?? []) as $m) {
@@ -90,6 +95,7 @@ class AiEditor extends Page
                     Select::make('template')
                         ->label('İşlem')
                         ->options(fn () => $this->templates)
+                        ->live()
                         ->required(),
                     Select::make('language')
                         ->label('Dil')
@@ -109,7 +115,8 @@ class AiEditor extends Page
                         ->label('Ton')
                         ->maxLength(120),
                     Select::make('model')
-                        ->label('Model')
+                        ->label('Çeviri modeli')
+                        ->visible(fn (Get $get): bool => $this->isTranslation((string) $get('template')))
                         ->options(fn () => $this->models)
                         ->placeholder('AI Manager varsayılanı')
                         ->searchable(),
@@ -146,7 +153,7 @@ class AiEditor extends Page
                 'tone' => (string) ($data['tone'] ?? ''),
                 'length' => (string) $data['length'],
                 'extra' => (string) ($data['extra'] ?? ''),
-                'model' => (string) ($data['model'] ?? ''),
+                'model' => $this->isTranslation((string) $data['template']) ? (string) ($data['model'] ?? '') : '',
                 'preserve_facts' => true,
             ]);
             $this->result = trim((string) ($res['text'] ?? $res['plain_text'] ?? strip_tags((string) ($res['html'] ?? ''))));
@@ -157,6 +164,12 @@ class AiEditor extends Page
         } catch (\Throwable $e) {
             Notification::make()->danger()->title('Dönüştürülemedi')->body($e->getMessage())->send();
         }
+    }
+
+    /** AI Manager seçilen modeli yalnızca çeviri işlemlerinde kullanır. */
+    public function isTranslation(string $template): bool
+    {
+        return ($this->templateCategories[$template] ?? '') === 'language';
     }
 
     public function useResult(): void
