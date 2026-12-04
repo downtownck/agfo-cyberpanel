@@ -42,7 +42,7 @@ import icons
 
 CLEAN_LOCK = threading.Lock()
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")

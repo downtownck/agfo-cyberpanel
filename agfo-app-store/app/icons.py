@@ -25,7 +25,8 @@ UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, 
 MIME = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "ico": "image/x-icon",
         "svg": "image/svg+xml"}
 # sitesi ikon vermeyen projeler için resmi GitHub kuruluşu
-FALLBACK = {"dokuwiki": "https://github.com/dokuwiki.png?size=128", "phpbb": "https://github.com/phpbb.png?size=128"}
+FALLBACK = {"dokuwiki": "https://github.com/dokuwiki.png?size=128", "phpbb": "https://github.com/phpbb.png?size=128",
+            "drupal": "https://github.com/drupal.png?size=128"}
 ID_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
 _STATE = {"running": False, "started": 0, "done": 0, "total": 0, "error": ""}
 _LOCK = threading.Lock()
