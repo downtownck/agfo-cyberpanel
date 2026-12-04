@@ -27,7 +27,7 @@ Ortak tasarım kuralları:
 | [agfo-wp-backup](agfo-wp-backup/) | 1.1.1 | CyberPanel içi WordPress site yedeği (`/wp-backup/`), ilerleme çubuğu |
 | [agfo-dns](agfo-dns/) | 1.1.0 | Poweradmin 4.4 LTS ile PowerDNS bölge düzenleme (port 8827) |
 | [agfo-domains](agfo-domains/) | 1.0.1 | DomainMOD ile alan adı portföyü: kayıt firması, bitiş tarihi, SSL (port 8830) |
-| [agfo-mail-gate](agfo-mail-gate/) | 1.1.0 | Purelymail anahtarını sunucuda saklar; WordPress sitelerine ve AGFO Panel'e yalnız izin verilen (ya da tüm) alan adlarında hesap ekleme/kapatma/şifre izni verir (yalnız 127.0.0.1:18127) |
+| [agfo-mail-gate](agfo-mail-gate/) | 1.1.0 | Purelymail anahtarını sunucuda saklar; WordPress sitelerine ve Domain Center'a yalnız izin verilen (ya da tüm) alan adlarında hesap ekleme/kapatma/şifre izni verir (yalnız 127.0.0.1:18127) |
 | [agfo-deploy-center](agfo-deploy-center/) | 2.0.0 | **AGFO Site Center** — Netcup: site sağlığı, iki sunucunun araçları tek ekranda, iki sunucudaki WordPress eklentilerinin envanteri, git + ZIP arşivi ve kurulu sitelere sıralı dağıtım (önce agfo.dev, sağlık kontrolü, otomatik geri alma) — port 8829 |
 | [agfo-domain-manager](agfo-domain-manager/) | 0.6.2 | Netcup üzerinden iki sunucu yönetimi, doğrulanmış Tailscale SSH geçişi, mail şablonu, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
 
