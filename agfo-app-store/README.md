@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.4.1.zip && cd agfo-app-store-1.4.1 && bash install.sh
+unzip agfo-app-store-1.5.0.zip && cd agfo-app-store-1.5.0 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -212,6 +212,14 @@ yine arşiv olarak doğrulanır, değilse hiçbir şey oluşturulmadan durur.
 Domain Center'ın Package Runner sayfası bu servis üzerinden çalışır: `/api/runner/jobs`, `/api/runner/job/<id>`,
 `/api/runner/upload?name=` (ham gövde, en çok 25 MB), `/api/runner/run` (`confirm: "YES"`). CyberPanel Package Runner ile
 aynı gelen kutusunu, kuyruk yardımcısını (`agfo-package-runner-exec`) ve günlükleri kullanır; iki taraf aynı işleri görür.
+
+## Uygulama ikonları (1.5.0)
+
+Katalogdaki her uygulamanın ikonu kendi sitesinden indirilir (sitenin ikon bağlantıları, sonra `/apple-touch-icon.png`,
+`/favicon.svg`, `/favicon.ico`, en son projenin GitHub kuruluş görseli) ve `config/icons/` altında saklanır; yükseltmede
+korunur. Servis ilk açılışta eksik ikonları arka planda indirir; `POST /api/icons/refresh` (`force: true`) hepsini
+yeniden indirir. SVG'lerden betik ve dış bağlantılar ayıklanır; ikonlar `sandbox` CSP ile sunulur. İkonu bulunamayan
+uygulama harf rozetiyle görünür.
 
 ## Temizlik (1.4.0)
 

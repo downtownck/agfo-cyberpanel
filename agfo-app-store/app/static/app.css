@@ -206,3 +206,6 @@ select { width: 100%; background: #0b1016; color: inherit; border: 1px solid #26
 .warn.small { margin-top: 4px; padding: 3px 7px; font-size: 12px; }
 .menu-restore { margin-top: 6px; align-items: center; }
 .menu-restore select { max-width: 280px; }
+
+.tile.has-icon { background: #fff; border: 1px solid var(--line, #d9e0ea); }
+.tile.has-icon img { width: 34px; height: 34px; object-fit: contain; display: block; }

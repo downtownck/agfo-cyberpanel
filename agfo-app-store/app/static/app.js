@@ -72,6 +72,10 @@
       var card = el('div', 'appcard');
       var head = el('div', 'appcard-head');
       var tile = el('div', 'tile t-' + (app.category || 'tools'), app.badge);
+      if (app.icon) {
+        var img = new Image(); img.alt = ''; img.loading = 'lazy'; img.src = '/api/icon/' + app.id + '?v=' + app.icon;
+        img.onload = function () { tile.textContent = ''; tile.classList.add('has-icon'); tile.appendChild(img); };
+      }
       var box = el('div');
       box.appendChild(el('h4', '', app.name));
       box.appendChild(el('div', 'cat', app.category_label || ''));

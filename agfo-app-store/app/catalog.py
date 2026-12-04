@@ -127,6 +127,11 @@ def public_list():
     """Arayuze gonderilecek sade liste (adimlar haric)."""
     import health
     report = health.load()
+    try:
+        import icons
+        have = icons.load_index()
+    except Exception:
+        have = {}
     out = []
     for item in load():
         out.append({
@@ -149,6 +154,7 @@ def public_list():
             "web_root": item.get("web_root", ""),
             "health": health.badge(item["id"], report),
             "health_detail": _health_line(report.get(item["id"]) or {}),
+            "icon": str(have[item["id"]].get("time", 1)) if item["id"] in have else "",
         })
     return out
 

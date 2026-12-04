@@ -38,10 +38,11 @@ import suggest
 import store
 import runner
 import cleanup
+import icons
 
 CLEAN_LOCK = threading.Lock()
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.5.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -289,6 +290,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/catalog":
                 return self.reply(200, {"ok": True, "apps": catalog.public_list(),
                                         "categories": catalog.categories()})
+            m = re.match(r"^/api/icon/([a-z0-9_-]{1,64})$", path)
+            if m:
+                return self.serve_icon(m.group(1))
+            if path == "/api/icons":
+                return self.reply(200, dict(ok=True, **icons.status()))
             if path == "/api/jobs":
                 return self.reply(200, {"ok": True, "jobs": store.load_jobs()[::-1][:50]})
             if path == "/api/installs":
@@ -416,6 +422,9 @@ class Handler(BaseHTTPRequestHandler):
                 finally:
                     CLEAN_LOCK.release()
                 return self.reply(200, dict(ok=True, **res))
+            if path == "/api/icons/refresh":
+                d = self.body_json()
+                return self.reply(200, dict(ok=True, **icons.refresh(force=bool(d.get("force")))))
             if path == "/api/runner/run":
                 d = self.body_json()
                 res = runner.run(str(d.get("job", "")), d.get("confirm"))
@@ -606,6 +615,22 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             pass
 
+    def serve_icon(self, app_id):
+        data, mime = icons.get(app_id)
+        if not data:
+            return self.fail(404, "ikon yok")
+        self.send_response(200)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "private, max-age=86400")
+        self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except Exception:
+            pass
+
     # --- kimlik ---
     def api_state(self):
         sess = self.session()
@@ -785,6 +810,11 @@ def main():
         except Exception:
             log.exception("baslangic kurtarmasi")
     threading.Thread(target=_recover, daemon=True, name="recover").start()
+    try:
+        if not icons.load_index():
+            icons.refresh()          # ilk açılışta uygulama ikonlarını arka planda indir
+    except Exception:
+        log.exception("ikon indirme")
     try:
         installer.CyberPanel(lambda m: None).cli()
     except Exception:
