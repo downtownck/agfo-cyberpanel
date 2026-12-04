@@ -8,3 +8,6 @@ Tailscale SSH bağlantısıyla) ve yazar:
 
 Kurulum: betik `/usr/local/sbin/`, birimler `/etc/systemd/system/`; `systemctl enable --now agfo-dc-tools-sync.path agfo-dc-tools-sync.timer`.
 Path birimi Netcup menü şablonu değişince, timer günde bir (Hetzner menüsü için) çalışır.
+
+CyberPanel menüsünde olmayan araçlar `/etc/agfo/dc-extra-links.json` dosyasından eklenir (0600 root):
+`[{"server": "Netcup", "label": "AGFO Panel", "icon": "window-sidebar", "url": "https://…/agfo/go?t=…"}]`.

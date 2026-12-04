@@ -23,6 +23,7 @@ EXTRA = [  # not in the CyberPanel menu, useful next to it
     ('Hetzner', 'CyberPanel', 'grid-1x2', 'https://agfo.app:8090/'),
     ('Hetzner', 'Webmail', 'envelope-open', 'https://webmail.agfo.app/'),
 ]
+EXTRA_FILE = '/etc/agfo/dc-extra-links.json'  # elle eklenen araçlar (giriş anahtarlı adres içerir; 0600 root)
 SELF = ('//agfo.net.tr', 'agfocert.net:8827')
 # Tools served on an agfo.net.tr subdomain (same site as Domain Center): opened inside Domain Center.
 EMBED = {'agfocert.net:8829': 'sites.agfo.net.tr', 'agfocert.net:8823': 'firewall.agfo.net.tr'}
@@ -84,6 +85,15 @@ def main():
     except Exception as exc:  # keep Netcup working when Hetzner is unreachable
         print('Hetzner menüsü okunamadı: %s' % type(exc).__name__, file=sys.stderr)
     items += EXTRA
+    try:
+        with open(EXTRA_FILE, encoding='utf-8') as f:
+            for e in json.load(f):
+                if str(e.get('url', '')).startswith('https://') and e.get('label'):
+                    items.append((e.get('server', 'Netcup'), e['label'], e.get('icon', 'box-arrow-up-right'), e['url']))
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
+        print('%s okunamadı: %s' % (EXTRA_FILE, type(exc).__name__), file=sys.stderr)
     tools, links, seen = [], {}, set()
     for server, label, icon, url in items:
         label = RENAME.get(label, label)

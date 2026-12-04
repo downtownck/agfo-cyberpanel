@@ -13,6 +13,13 @@ Laravel + Filament 5 üzerine kurulu yönetim paneli. Temeli App Store'daki
   dönüştürme (şablon, dil, uzunluk, ton, model) ve metin üzerine sohbet.
   Sağlayıcılar, API anahtarları ve modeller AI Manager'da kalır.
 
+## Şifresiz giriş (Domain Center)
+
+Domain Center menüsündeki **AGFO Panel** bağlantısı `/agfo/go?t=…` ile açar. Anahtar yalnız Domain Center
+sunucusunda (`/etc/agfo/dc-extra-links.json`, 0600) durur; panel `.env` dosyasında yalnız SHA-256 özetini tutar
+(`AGFO_SSO_HASH`, `AGFO_SSO_EMAIL`). Hatalı denemeler IP başına sınırlanır. `routes/web.php` sonuna
+`require __DIR__.'/agfo.php';` eklenir.
+
 ## Uygulama
 
 ```bash
