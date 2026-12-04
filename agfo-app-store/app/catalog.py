@@ -84,15 +84,21 @@ def load(force=False):
         newest = max(newest, os.path.getmtime(store.OVERRIDES_PATH))
     except OSError:
         pass
+    local = store.LOCAL_CATALOG_DIR
+    local_files = sorted(n for n in os.listdir(local) if n.endswith(".json")) if os.path.isdir(local) else []
+    for name in local_files + [""]:
+        try:
+            newest = max(newest, os.path.getmtime(os.path.join(local, name)))
+        except OSError:
+            pass
     if not force and _cache["items"] is not None and newest <= _cache["mtime"]:
         return _cache["items"]
     overrides = store.load_overrides()
 
-    items, errors = [], []
-    for name in sorted(os.listdir(directory)):
-        if not name.endswith(".json"):
-            continue
-        path = os.path.join(directory, name)
+    items, errors, ids = [], [], set()
+    paths = [os.path.join(directory, n) for n in sorted(os.listdir(directory)) if n.endswith(".json")]
+    paths += [os.path.join(local, n) for n in local_files]
+    for path in paths:
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 data = json.load(fh)
@@ -105,6 +111,9 @@ def load(force=False):
                     data["download_override"] = True
                 except ValueError as exc:
                     errors.append("duzeltme gecersiz (%s): %s" % (data["id"], exc))
+            if data["id"] in ids:
+                continue                  # yerel kayıt hazır katalogdakini ezmez
+            ids.add(data["id"])
             items.append(data)
         except Exception as exc:
             errors.append(str(exc))
@@ -134,6 +143,8 @@ def public_list():
         have = {}
     out = []
     for item in load():
+        if item.get("draft"):
+            continue
         out.append({
             "id": item["id"],
             "name": item["name"],
@@ -155,6 +166,7 @@ def public_list():
             "health": health.badge(item["id"], report),
             "health_detail": _health_line(report.get(item["id"]) or {}),
             "icon": str(have[item["id"]].get("time", 1)) if item["id"] in have else "",
+            "discovered": bool(item.get("discovered")),
         })
     return out
 

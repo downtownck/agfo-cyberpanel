@@ -540,9 +540,30 @@ def _safe_members_tar(archive, strip):
         yield member
 
 
+def _auto_strip(archive_path, fmt):
+    """1 if every entry sits under one top-level folder, else 0 (used by discovered apps: strip "auto")."""
+    try:
+        if fmt == "zip":
+            with zipfile.ZipFile(archive_path) as z:
+                names = [n for n in z.namelist() if n.strip("/")]
+        elif fmt in ("tar.gz", "tgz", "tar.bz2"):
+            with tarfile.open(archive_path, "r:bz2" if fmt == "tar.bz2" else "r:gz") as t:
+                names = [m.name for m in t.getmembers() if m.name.strip("/") and m.name != "pax_global_header"]
+        else:
+            return 0
+    except Exception:
+        return 0
+    tops = {n.lstrip("./").split("/", 1)[0] for n in names if n.lstrip("./")}
+    nested = any("/" in n.lstrip("./").strip("/") for n in names)
+    return 1 if len(tops) == 1 and nested else 0
+
+
 def extract(archive_path, fmt, dest, strip, logger, only="", strip_name=""):
     """only: arsivin (strip sonrasi) yalnizca bu alt klasorunu belge kokune koy.
     Ornek: Dolibarr kaynak arsivinde uygulama 'htdocs/' altindadir."""
+    if strip == "auto":
+        strip = _auto_strip(archive_path, fmt)
+        logger("arsiv kokundeki klasor %s" % ("atlaniyor" if strip else "yok"))
     if only:
         import tempfile
         staging = tempfile.mkdtemp(prefix="agfo-x-", dir=store.WORK_DIR)
@@ -1023,7 +1044,7 @@ def run_job(job):
 
         # 3) dosyalar
         extract(archive, download_spec.get("format", "tar.gz"), docroot,
-                int(download_spec.get("strip", 0)), job.log, download_spec.get("only", ""),
+                (download_spec.get("strip") if download_spec.get("strip") == "auto" else int(download_spec.get("strip", 0))), job.log, download_spec.get("only", ""),
                 download_spec.get("target", ""))
         try:
             os.unlink(archive)

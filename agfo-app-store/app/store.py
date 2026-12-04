@@ -25,6 +25,7 @@ AUDIT_PATH = os.path.join(CONFIG_DIR, "audit.log")
 KEYS_PATH = os.path.join(CONFIG_DIR, "providers.json")
 OVERRIDES_PATH = os.path.join(CONFIG_DIR, "catalog-overrides.json")
 PROPOSALS_PATH = os.path.join(CONFIG_DIR, "catalog-proposals.json")
+LOCAL_CATALOG_DIR = os.path.join(CONFIG_DIR, "catalog-local")   # keşiften eklenen uygulamalar (yükseltmede korunur)
 # Firewall AI'ya girilmis anahtarlar burada da kullanilir (yeniden girmeye gerek yok).
 SHARED_KEYS_PATHS = [p for p in os.environ.get(
     "AGFO_STORE_SHARED_KEYS", "/opt/agfo-firewall-ai/config/providers.json").split(",") if p]

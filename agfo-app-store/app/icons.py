@@ -20,6 +20,8 @@ import store
 
 ICON_DIR = os.path.join(store.CONFIG_DIR, "icons")
 INDEX = os.path.join(ICON_DIR, "index.json")
+SCHEME_FILE = os.path.join(ICON_DIR, "scheme")
+SCHEME = "2"
 MAX = 200 * 1024
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
 MIME = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "ico": "image/x-icon",
@@ -80,9 +82,53 @@ def _score(rel, sizes, typ, href):
     return s
 
 
+DASH = "https://cdn.jsdelivr.net/gh/homarr-labs/dashboard-icons/%s/%s.%s"
+# uygulamanın resmi GitHub kuruluşu (kişisel hesaplar değil); site ikonu küçükse buradan alınır
+GH_ORG = {"mybb": "mybb", "opencart": "opencart", "omeka": "omeka", "concrete": "concretecms", "espocrm": "espocrm",
+          "invoiceplane": "InvoicePlane", "nextcloud": "nextcloud", "suitecrm": "salesagility", "shaarli": "shaarli",
+          "moodle": "moodle", "roundcube": "roundcube", "phpmyadmin": "phpmyadmin", "limesurvey": "LimeSurvey",
+          "gibbon": "GibbonEdu", "akaunting": "akaunting", "piwigo": "Piwigo", "matomo": "matomo-org",
+          "mautic": "mautic", "joomla": "joomla", "drupal": "drupal", "wordpress": "WordPress", "osticket": "osTicket",
+          "mediawiki": "wikimedia", "chamilo": "chamilo", "humhub": "humhub", "friendica": "friendica",
+          "prestashop": "PrestaShop", "thirtybees": "thirtybees", "typemill": "typemill", "wondercms": "WonderCMS",
+          "leantime": "Leantime", "invoiceninja": "invoiceninja", "revive": "revive-adserver", "backdrop": "backdrop",
+          "textpattern": "textpattern", "serendipity": "s9y", "zenphoto": "zenphoto", "phplist": "phpList",
+          "qloapps": "Qloapps", "abantecart": "abantecart", "dokuwiki": "dokuwiki", "phpbb": "phpbb", "lychee": "LycheeOrg",
+          "freshrss": "FreshRSS", "kanboard": "kanboard", "freescout": "freescout-help-desk", "filegator": "filegator",
+          "yourls": "YOURLS", "grav": "getgrav", "expressionengine": "ExpressionEngine", "dolibarr": "Dolibarr",
+          "processwire": "processwire", "xoops": "XOOPS", "e107": "e107inc", "bludit": "bludit", "zencart": "zencart",
+          "woocommerce": "woocommerce", "adminer": "vrana", "dotclear": "dotclear", "pmwiki": "pmwiki"}
+GOOD = 96
+
+
+def _pixels(data, kind):
+    """Rough icon edge in pixels (0 = unknown). SVG counts as large."""
+    try:
+        if kind == "svg":
+            return 1024
+        if kind == "png" and len(data) > 24:
+            return min(int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big"))
+        if kind == "ico" and len(data) > 6:
+            n, best = int.from_bytes(data[4:6], "little"), 0
+            for i in range(min(n, 20)):
+                w = data[6 + 16 * i] or 256
+                best = max(best, w)
+            return best
+        if kind == "gif" and len(data) > 10:
+            return min(int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little"))
+        if kind in ("webp", "jpg"):
+            return GOOD
+    except Exception:
+        pass
+    return 0
+
+
 def _candidates(entry):
     home = entry.get("homepage", "")
+    slug = re.sub(r"[^a-z0-9]+", "-", entry.get("name", "").lower()).strip("-")
     urls = []
+    for name in dict.fromkeys([entry["id"], slug]):
+        urls += [DASH % ("svg", name, "svg"), DASH % ("png", name, "png")]
     base = ""
     if home:
         try:
@@ -95,6 +141,8 @@ def _candidates(entry):
             base = "{0.scheme}://{0.netloc}".format(urlparse(home))
     if base:
         urls += [base + "/apple-touch-icon.png", base + "/favicon.svg", base + "/favicon.ico"]
+    if entry["id"] in GH_ORG:
+        urls.append("https://github.com/%s.png?size=160" % GH_ORG[entry["id"]])
     if entry["id"] in FALLBACK:
         urls.append(FALLBACK[entry["id"]])
     gh = re.match(r"https://(?:github\.com|raw\.githubusercontent\.com)/([^/]+)/", (entry.get("download") or {}).get("url", ""))
@@ -123,6 +171,7 @@ def load_index():
 
 
 def _fetch_one(entry):
+    best = None                          # (pixels, url, kind, data)
     for url in _candidates(entry):
         try:
             _, data = _get(url, MAX)
@@ -133,6 +182,13 @@ def _fetch_one(entry):
         k = _kind(data)
         if not k:
             continue
+        px = _pixels(data, k)
+        if best is None or px > best[0]:
+            best = (px, url, k, data)
+        if px >= GOOD:
+            break
+    if best:
+        _, url, k, data = best
         if k == "svg":
             data = _clean_svg(data)
         for old in glob.glob(os.path.join(ICON_DIR, entry["id"] + ".*")):
@@ -140,7 +196,7 @@ def _fetch_one(entry):
         name = "%s.%s" % (entry["id"], k)
         with open(os.path.join(ICON_DIR, name), "wb") as fh:
             fh.write(data)
-        return {"file": name, "source": url, "bytes": len(data), "time": int(time.time())}
+        return {"file": name, "source": url, "bytes": len(data), "time": int(time.time()), "px": best[0]}
     return None
 
 
@@ -163,9 +219,10 @@ def refresh(force=False, only=None):
                     got = _fetch_one(a)
                     if got:
                         idx[a["id"]] = got
-                    elif force:
-                        idx.pop(a["id"], None)
                 _STATE["done"] += 1
+            if force:
+                with open(SCHEME_FILE, "w") as fh:
+                    fh.write(SCHEME)
             tmp = INDEX + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump(idx, fh, indent=1)
@@ -203,3 +260,10 @@ def get(app_id):
     except OSError:
         return None, None
     return data, MIME.get(path.rsplit(".", 1)[-1], "application/octet-stream")
+
+
+def outdated():
+    try:
+        return open(SCHEME_FILE).read().strip() != SCHEME
+    except OSError:
+        return True

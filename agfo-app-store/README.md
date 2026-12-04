@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.5.1.zip && cd agfo-app-store-1.5.1 && bash install.sh
+unzip agfo-app-store-1.6.0.zip && cd agfo-app-store-1.6.0 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -213,9 +213,19 @@ Domain Center'ın Package Runner sayfası bu servis üzerinden çalışır: `/ap
 `/api/runner/upload?name=` (ham gövde, en çok 25 MB), `/api/runner/run` (`confirm: "YES"`). CyberPanel Package Runner ile
 aynı gelen kutusunu, kuyruk yardımcısını (`agfo-package-runner-exec`) ve günlükleri kullanır; iki taraf aynı işleri görür.
 
+## Keşif (1.6.0)
+
+Mağazaya eklenebilecek yeni uygulamaları bulur: [awesome-selfhosted-data](https://github.com/awesome-selfhosted/awesome-selfhosted-data)
+(GitHub yıldızı, son güncelleme, lisans ve platform bilgisiyle) ve GitHub'da son günlerde açılmış `self-hosted` etiketli
+depolar. Ölçütler (en az yıldız, son güncelleme, yalnız PHP, yalnız özgür lisans, dış hizmete bağlı olmama) ayarlanabilir;
+tarama her gün kendiliğinden yapılır, yeni adaylar "yeni" olarak işaretlenir. Aday "Taslak hazırla" ile
+`config/catalog-local/` altına taslak kayıt olur (GitHub sürüm paketi ya da son etiket arşivi), paket denetimi ve deneme
+kurulumu ile sınanır, "Mağazaya ekle" ile yayına girer. Yerel kayıtlar yükseltmede korunur.
+
 ## Uygulama ikonları (1.5.0)
 
-Katalogdaki her uygulamanın ikonu kendi sitesinden indirilir (sitenin ikon bağlantıları, sonra `/apple-touch-icon.png`,
+Katalogdaki her uygulamanın ikonu indirilir: önce [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) (SVG/PNG),
+sonra uygulamanın kendi sitesi (sitenin ikon bağlantıları, `/apple-touch-icon.png`,
 `/favicon.svg`, `/favicon.ico`, en son projenin GitHub kuruluş görseli) ve `config/icons/` altında saklanır; yükseltmede
 korunur. Servis ilk açılışta eksik ikonları arka planda indirir; `POST /api/icons/refresh` (`force: true`) hepsini
 yeniden indirir. SVG'lerden betik ve dış bağlantılar ayıklanır; ikonlar `sandbox` CSP ile sunulur. İkonu bulunamayan

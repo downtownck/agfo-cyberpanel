@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T06:33:37Z",
+  "generated_at": "2026-12-04T06:45:18Z",
   "tools": {
     "agfo-domain-manager": {
       "latest": "0.8.2",
@@ -275,7 +275,7 @@
       }
     },
     "agfo-app-store": {
-      "latest": "1.5.1",
+      "latest": "1.6.0",
       "versions": {
         "1.2.3": {
           "file": "agfo-app-store/agfo-app-store-1.2.3.zip",
@@ -312,6 +312,12 @@
           "file": "agfo-app-store/agfo-app-store-1.5.1.zip",
           "sha256": "29de10f0fd8c8b3b92963a7e87f841d854d79c99d366a48ec24841cb4ccda47b",
           "size": 165327,
+          "date": "2026-12-04"
+        },
+        "1.6.0": {
+          "file": "agfo-app-store/agfo-app-store-1.6.0.zip",
+          "sha256": "e1961e8c4370e1cb3559aa7694541525a3548fdefd937271dc01eef1515df80e",
+          "size": 174767,
           "date": "2026-12-04"
         }
       }

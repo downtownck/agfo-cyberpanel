@@ -39,10 +39,11 @@ import store
 import runner
 import cleanup
 import icons
+import discover
 
 CLEAN_LOCK = threading.Lock()
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -293,6 +294,8 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/api/icon/([a-z0-9_-]{1,64})$", path)
             if m:
                 return self.serve_icon(m.group(1))
+            if path == "/api/discover":
+                return self.reply(200, dict(ok=True, **discover.status()))
             if path == "/api/icons":
                 return self.reply(200, dict(ok=True, **icons.status()))
             if path == "/api/jobs":
@@ -421,6 +424,33 @@ class Handler(BaseHTTPRequestHandler):
                         return self.fail(404, "not_found")
                 finally:
                     CLEAN_LOCK.release()
+                return self.reply(200, dict(ok=True, **res))
+            if path.startswith("/api/discover/"):
+                d = self.body_json()
+                try:
+                    if path == "/api/discover/run":
+                        def _bg():
+                            try:
+                                discover.run(log.info)
+                            except Exception as exc:
+                                log.warning("keşif: %s", exc)
+                        threading.Thread(target=_bg, daemon=True, name="discover-run").start()
+                        time.sleep(0.3)
+                        res = discover.status()
+                    elif path == "/api/discover/settings":
+                        res = {"settings": discover.settings_set(d.get("settings") or {})}
+                    elif path == "/api/discover/draft":
+                        res = {"draft": discover.make_draft(str(d.get("key", "")))}
+                    elif path == "/api/discover/dismiss":
+                        res = discover.dismiss(str(d.get("key", "")), bool(d.get("undo")))
+                    elif path == "/api/discover/publish":
+                        res = {"draft": discover.publish(str(d.get("app", "")), bool(d.get("on", True)))}
+                    elif path == "/api/discover/remove":
+                        res = discover.remove(str(d.get("app", "")))
+                    else:
+                        return self.fail(404, "not_found")
+                except discover.DiscoverError as exc:
+                    return self.fail(400, str(exc))
                 return self.reply(200, dict(ok=True, **res))
             if path == "/api/icons/refresh":
                 d = self.body_json()
@@ -810,9 +840,10 @@ def main():
         except Exception:
             log.exception("baslangic kurtarmasi")
     threading.Thread(target=_recover, daemon=True, name="recover").start()
+    discover.background_loop(log.warning)
     try:
-        if not icons.load_index():
-            icons.refresh()          # ilk açılışta uygulama ikonlarını arka planda indir
+        if not icons.load_index() or icons.outdated():
+            icons.refresh(force=icons.outdated())   # ikonları arka planda indir / yeni kaynaklarla yenile
     except Exception:
         log.exception("ikon indirme")
     try:

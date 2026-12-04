@@ -120,7 +120,7 @@ def package_check(app, log=lambda m: None):
         add(True, "indirildi ve gecerli %s (%.1f MB)" % (fmt, result["size_mb"]))
         root = os.path.join(work, "kok")
         os.makedirs(root)
-        installer.extract(archive, fmt, root, int(spec.get("strip", 0)), log,
+        installer.extract(archive, fmt, root, (spec.get("strip") if spec.get("strip") == "auto" else int(spec.get("strip", 0))), log,
                           spec.get("only", ""), spec.get("target", ""))
         count = sum(len(f) for _, _, f in os.walk(root))
         result["files"] = count
