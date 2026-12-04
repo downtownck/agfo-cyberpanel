@@ -4,7 +4,7 @@
 set -euo pipefail
 exec 2>&1
 umask 022
-APP_VERSION=1.1.0
+APP_VERSION=1.2.0
 SLUG=agfo-mail-gate
 APP=/opt/$SLUG
 STATE=/var/lib/agfo/mail-gate

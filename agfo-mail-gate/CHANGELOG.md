@@ -1,5 +1,9 @@
 # Changelog — agfo-mail-gate
 
+## 1.2.0 — 2026-12-04
+- Alan adı işlemleri: `domain_status` (Purelymail DNS denetimi: MX/SPF/DKIM/DMARC), `recheck` (DNS'i yeniden denetlet), `ownership_code`, `add_domain` (yalnız tüm alan adları yetkili istemci).
+- Yönlendirme kuralları: `rules`, `rule_create` (takma ad, önek, catch-all), `rule_delete` (kuralın alan adına ait olduğu doğrulanır).
+
 ## 1.1.0 — 2026-12-04
 - `client-add --all-domains`: istemci hesaptaki tüm Purelymail alan adlarında çalışır (listDomains, 5 dk önbellek); yeni alan adı eklenince otomatik kapsama girer.
 - Yeni işlem `domains`: istemcinin yönetebildiği alan adları.

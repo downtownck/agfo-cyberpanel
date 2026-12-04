@@ -26,7 +26,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 STATE_DIR = os.environ.get("AGFO_MAILGATE_STATE", "/var/lib/agfo/mail-gate")
 CONFIG = os.path.join(STATE_DIR, "config.json")
 AUDIT = os.path.join(STATE_DIR, "audit.log")
@@ -227,7 +227,108 @@ def op_domains(token, client, body):
     return {"domains": _domains(client, token)}
 
 
-OPS = {"domains": op_domains, "list": op_list, "create": op_create, "delete": op_delete, "password": op_password}
+def _domain_arg(token, client, body, must_exist=True):
+    domain = (body.get("domain") or "").strip().lower()
+    if not DOMAIN_RE.match(domain):
+        raise GateError("Geçersiz alan adı.")
+    if must_exist and domain not in _domains(client, token):
+        raise GateError("Bu alan adı için yetkiniz yok ya da Purelymail'de kayıtlı değil.", 403)
+    return domain
+
+
+def op_domain_status(token, client, body):
+    domain = (body.get("domain") or "").strip().lower()
+    if not DOMAIN_RE.match(domain):
+        raise GateError("Geçersiz alan adı.")
+    if not client.get("all_domains") and domain not in _domains(client, token):
+        raise GateError("Bu alan adı için yetkiniz yok.", 403)
+    res = pm_call(token, "listDomains", {})
+    for r in (res.get("domains", []) if isinstance(res, dict) else []):
+        if isinstance(r, dict) and str(r.get("name", "")).lower() == domain:
+            dns = r.get("dnsSummary") or {}
+            return {"registered": True, "domain": domain,
+                    "dns": {k: bool(dns.get(k)) for k in ("passesMx", "passesSpf", "passesDkim", "passesDmarc")},
+                    "allowAccountReset": bool(r.get("allowAccountReset")),
+                    "symbolicSubaddressing": bool(r.get("symbolicSubaddressing"))}
+    return {"registered": False, "domain": domain}
+
+
+def op_recheck(token, client, body):
+    domain = _domain_arg(token, client, body)
+    pm_call(token, "updateDomainSettings", {"name": domain, "recheckDns": True})
+    with _lock:
+        _dom_cache["t"] = 0.0
+    return op_domain_status(token, client, {"domain": domain})
+
+
+def op_ownership_code(token, client, body):
+    if not client.get("all_domains"):
+        raise GateError("Bu işlem için tüm alan adları yetkisi gerekir.", 403)
+    res = pm_call(token, "getOwnershipCode", {})
+    return {"code": res.get("code", "") if isinstance(res, dict) else ""}
+
+
+def op_add_domain(token, client, body):
+    if not client.get("all_domains"):
+        raise GateError("Bu işlem için tüm alan adları yetkisi gerekir.", 403)
+    domain = _domain_arg(token, client, body, must_exist=False)
+    pm_call(token, "addDomain", {"domainName": domain})
+    with _lock:
+        _dom_cache["t"] = 0.0
+    return {"domain": domain}
+
+
+def _rules(token, domain):
+    res = pm_call(token, "listRoutingRules", {})
+    out = []
+    for r in (res.get("rules", []) if isinstance(res, dict) else []):
+        if isinstance(r, dict) and str(r.get("domainName", "")).lower() == domain:
+            out.append({"id": r.get("id"), "matchUser": r.get("matchUser", ""), "prefix": bool(r.get("prefix")),
+                        "catchall": bool(r.get("catchall")), "targets": list(r.get("targetAddresses") or [])})
+    return out
+
+
+def op_rules(token, client, body):
+    domain = _domain_arg(token, client, body)
+    return {"rules": _rules(token, domain)}
+
+
+EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[a-z0-9.-]{3,253}$", re.I)
+
+
+def op_rule_create(token, client, body):
+    domain = _domain_arg(token, client, body)
+    catchall = bool(body.get("catchall"))
+    prefix = bool(body.get("prefix")) and not catchall
+    match = "" if catchall else (body.get("matchUser") or "").strip().lower()
+    if not catchall and not LOCAL_RE.match(match):
+        raise GateError("Geçersiz adres adı.")
+    targets = [t.strip().lower() for t in (body.get("targets") or []) if isinstance(t, str) and t.strip()]
+    if not targets or len(targets) > 20 or not all(EMAIL_RE.match(t) for t in targets):
+        raise GateError("Hedef adres(ler) geçersiz.")
+    pm_call(token, "createRoutingRule", {"domainName": domain, "prefix": prefix, "matchUser": match,
+                                         "targetAddresses": targets, "catchall": catchall})
+    return {"domain": domain, "matchUser": match, "targets": targets}
+
+
+def op_rule_delete(token, client, body):
+    domain = _domain_arg(token, client, body)
+    try:
+        rid = int(body.get("id"))
+    except (TypeError, ValueError):
+        raise GateError("Geçersiz kural.")
+    if rid not in [r["id"] for r in _rules(token, domain)]:
+        raise GateError("Kural bu alan adına ait değil.", 403)
+    pm_call(token, "deleteRoutingRule", {"routingRuleId": rid})
+    return {"id": rid}
+
+
+OPS = {"domain_status": op_domain_status, "recheck": op_recheck, "ownership_code": op_ownership_code,
+       "add_domain": op_add_domain, "rules": op_rules, "rule_create": op_rule_create, "rule_delete": op_rule_delete,
+       "domains": op_domains, "list": op_list, "create": op_create, "delete": op_delete, "password": op_password}
+
+
+READ_OPS = ("list", "domains", "domain_status", "rules", "ownership_code")
 
 
 # ------------------------------------------------------------------- server
@@ -258,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(404, {"ok": False, "error": "not found"})
 
     def do_POST(self):
-        m = re.match(r"^/v1/([a-z]+)$", self.path)
+        m = re.match(r"^/v1/([a-z_]+)$", self.path)
         if not m or m.group(1) not in OPS:
             return self._send(404, {"ok": False, "error": "Bilinmeyen işlem."})
         ip = self.client_address[0]
@@ -292,14 +393,14 @@ class Handler(BaseHTTPRequestHandler):
         try:
             result = OPS[op](cfg["token"], client, body)
         except GateError as exc:
-            if op not in ("list", "domains"):
+            if op not in READ_OPS:
                 audit(name, actor, op, target, False, exc)
             return self._send(exc.status, {"ok": False, "error": str(exc)})
         except Exception as exc:  # never leak internals or the token
             audit(name, actor, op, target, False, type(exc).__name__)
             return self._send(500, {"ok": False, "error": "Beklenmeyen hata."})
-        if op not in ("list", "domains"):
-            audit(name, actor, op, target, True)
+        if op not in READ_OPS:
+            audit(name, actor, op, target or body.get("domain", ""), True)
         return self._send(200, {"ok": True, "result": result})
 
 

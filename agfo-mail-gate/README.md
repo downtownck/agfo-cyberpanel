@@ -28,6 +28,12 @@ Tüm alan adları için: `agfo-mail-gate client-add panel --all-domains --key-fi
 | İşlem | Gövde |
 |---|---|
 | domains | `{}` |
+| domain_status / recheck | `{"domain":"gcts.com.tr"}` |
+| ownership_code | `{}` (tüm alan adları) |
+| add_domain | `{"domain":"yeni.com"}` (tüm alan adları) |
+| rules | `{"domain":"gcts.com.tr"}` |
+| rule_create | `{"domain":"…","matchUser":"info","targets":["ekara@gcts.com.tr"],"prefix":false,"catchall":false}` |
+| rule_delete | `{"domain":"…","id":123}` |
 | list | `{}` |
 | create | `{"local":"ali","domain":"gcts.com.tr","password":"…"}` |
 | delete | `{"address":"ali@gcts.com.tr"}` |
