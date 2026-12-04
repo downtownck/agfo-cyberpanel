@@ -138,12 +138,14 @@ def build(entry, facts):
             entry["database"] = True
         elif facts.get("db") == "sqlite":
             entry["database"] = False
-            db = facts.get("sqlite_file") or "database/database.sqlite"
-            rel = db if not db.startswith("/") else "database/database.sqlite"
-            if not rel.startswith("database/"):
-                rel = "database/" + os.path.basename(rel)
-            values["DB_DATABASE"] = "{docroot}/" + rel
-            steps.append({"write": {"path": rel, "content": "", "mode": "0664"}})
+            db = facts.get("sqlite_file") or ""
+            if db and "/" not in db:
+                # uygulama adı database/ klasörüne göre çözüyor (örnek .env'deki gibi bırak)
+                steps.append({"write": {"path": "database/" + db, "content": "", "mode": "0664"}})
+            else:
+                rel = "database/database.sqlite"
+                values["DB_DATABASE"] = "{docroot}/" + rel
+                steps.append({"write": {"path": rel, "content": "", "mode": "0664"}})
         steps.append({"env": {"set": values}})
         steps.append({"run": {"argv": ["{php_bin}", "artisan", "key:generate", "--force"]}})
         steps.append({"run": {"argv": ["{php_bin}", "artisan", "migrate", "--force"], "timeout": 900}})
