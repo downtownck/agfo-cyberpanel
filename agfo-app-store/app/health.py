@@ -138,14 +138,17 @@ def package_check(app, log=lambda m: None):
             add(ok, "%s/ altinda PHP giris dosyasi var" % folder if ok else
                 "%s/ klasoru ya da icinde PHP dosyasi YOK (web_root ya da strip hatali)" % folder)
         else:
-            php_root = [e for e in entries if e.endswith(".php")]
-            if php_root:
-                add(True, "kokte PHP giris dosyasi var (%s)" % ", ".join(php_root[:3]))
-            elif len(entries) == 1 and os.path.isdir(os.path.join(root, entries[0])):
-                add(False, "kokte tek klasor var (%s): strip 1 olmali" % entries[0])
+            php_root = [e for e in entries if e.endswith(".php") and not e.startswith((".", "_"))
+                        and e not in ("server.php", "artisan.php")]
+            if "index.php" in php_root:
+                add(True, "kokte PHP giris dosyasi var (index.php)")
             elif os.path.isfile(os.path.join(root, "public", "index.php")):
                 result["suggest"] = {"web_root": "public"}
                 add(False, "uygulama public/ klasorunden calisiyor (web_root: public gerekli)")
+            elif php_root:
+                add(True, "kokte PHP dosyasi var (%s); index.php yok" % ", ".join(php_root[:3]), "warn")
+            elif len(entries) == 1 and os.path.isdir(os.path.join(root, entries[0])):
+                add(False, "kokte tek klasor var (%s): strip 1 olmali" % entries[0])
             else:
                 add(False, "kokte PHP dosyasi yok; ilk ogeler: %s" % ", ".join(entries[:6]))
 

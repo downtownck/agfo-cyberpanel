@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.6.1.zip && cd agfo-app-store-1.6.1 && bash install.sh
+unzip agfo-app-store-1.6.2.zip && cd agfo-app-store-1.6.2 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -224,7 +224,8 @@ kurulumu ile sınanır, "Mağazaya ekle" ile yayına girer. Yerel kayıtlar yük
 
 Bozuk kurulumu önleyen kurallar (1.6.1):
 - Taslak hazırlanırken paket denetimi kendiliğinden çalışır; uygulama `public/` klasöründen çalışıyorsa `web_root` ayarlanır.
-- Paket denetimi (test alan adı tanımlıysa deneme kurulumu da) geçmeyen taslak mağazaya eklenemez; taslak kurulamaz.
+- Paket denetimi ve deneme kurulumu geçmeyen taslak mağazaya eklenemez (test alan adı gerekir); taslak kurulamaz.
+- Paket denetimi giriş dosyası olarak `index.php` arar; yardımcı PHP dosyaları (`_ide_helper.php` gibi) sayılmaz.
 - Her kurulumun sonunda kurulan adres yerelden açılır; 404, 403, 5xx ya da PHP hatası görülürse kurulum geri alınır.
 
 ## Uygulama ikonları (1.5.0)

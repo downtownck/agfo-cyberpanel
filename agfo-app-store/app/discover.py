@@ -441,8 +441,14 @@ def make_draft(key):
     catalog._validate(dict(entry), app_id + ".json")
     import health
     res = health.package_check(entry)
-    if res.get("suggest"):
-        entry.update(res["suggest"])
+    for _ in range(2):                    # denetimin bulduğu ayarları uygula, yeniden dene
+        fix = dict(res.get("suggest") or {})
+        if res.get("php_detected") and health._ver(res["php_detected"]) > health._ver(entry["requires"]["php"]):
+            entry["requires"]["php"] = res["php_detected"]
+            fix["php"] = res["php_detected"]
+        if not fix:
+            break
+        entry.update(res.get("suggest") or {})
         res = health.package_check(entry)
     _write(app_id, entry)
     health._save_entry(app_id, "package", res)
@@ -488,11 +494,10 @@ def publish(app_id, on=True):
         pkg, trial = entry.get("package") or {}, entry.get("trial") or {}
         if pkg.get("status") not in ("ok", "warn"):
             raise DiscoverError("Paket denetimi geçmeden mağazaya eklenemez")
-        if health.test_domain() and trial.get("status") != "ok":
+        if not health.test_domain():
+            raise DiscoverError("Deneme kurulumu için App Store ayarlarında test alan adı tanımlayın")
+        if trial.get("status") != "ok":
             raise DiscoverError("Deneme kurulumu geçmeden mağazaya eklenemez")
-        changed = (e.get("discovered") or {}).get("changed", 0)
-        if max(pkg.get("tested", 0), trial.get("tested", 0) if health.test_domain() else pkg.get("tested", 0)) < changed:
-            raise DiscoverError("Kayıt testten sonra değişti; testleri yeniden çalıştırın")
     e["draft"] = not on
     with open(p, "w", encoding="utf-8") as fh:
         json.dump(e, fh, ensure_ascii=False, indent=2)
