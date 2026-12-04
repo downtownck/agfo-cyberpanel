@@ -43,7 +43,7 @@ import discover
 
 CLEAN_LOCK = threading.Lock()
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.7.3"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")

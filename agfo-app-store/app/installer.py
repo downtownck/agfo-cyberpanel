@@ -397,6 +397,27 @@ def _curl_text(url, timeout=30, head=False):
     return proc.stdout.decode("utf-8", "replace")
 
 
+def _github_latest_tag(repo):
+    """Son kararli surumun etiketi -- once API, olmazsa surum sayfasinin yonlendirmesi."""
+    token = (store.CFG.get("network", "github_token", default="") or "").strip()
+    try:
+        headers = {"User-Agent": "AGFO-App-Store", "Accept": "application/vnd.github+json"}
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        req = urllib.request.Request("%s/repos/%s/releases/latest" % (GITHUB_API, repo), headers=headers)
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            tag = json.loads(resp.read().decode("utf-8")).get("tag_name") or ""
+        if tag:
+            return tag
+    except Exception:
+        pass
+    final = _curl_text("https://github.com/%s/releases/latest" % repo, head=True)
+    m = re.search(r"/releases/tag/([^/?#]+)", final or "")
+    if not m:
+        raise InstallError("%s son surum etiketi bulunamadi" % repo)
+    return urllib.parse.unquote(m.group(1))
+
+
 def _github_latest(repo, pattern, logger):
     """(indirme_adresi, surum) -- once API, olmazsa surum sayfasindan."""
     token = (store.CFG.get("network", "github_token", default="") or "").strip()
@@ -442,7 +463,7 @@ def resolve_download(spec, logger, use_cache=True):
     {"page": "https://...", "regex": re}  resmi indirme sayfasindan regex ile
     """
     out = dict(spec)
-    key = json.dumps({k: spec.get(k) for k in ("url", "github", "asset", "page", "regex")}, sort_keys=True)
+    key = json.dumps({k: spec.get(k) for k in ("url", "github", "asset", "page", "regex", "source")}, sort_keys=True)
     hit = _RESOLVE_CACHE.get(key)
     if use_cache and hit and time.time() - hit[0] < RESOLVE_TTL:
         out.update(hit[1])
@@ -456,7 +477,12 @@ def resolve_download(spec, logger, use_cache=True):
     if repo:
         if not re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", repo):
             raise InstallError("Gecersiz GitHub deposu: %s" % repo)
-        url, tag = _github_latest(repo, re.compile(spec.get("asset") or r"\.zip$"), logger)
+        if spec.get("source"):
+            # Surum dosyasi yayinlamayan depolar: son kararli etiketin kaynak arsivi.
+            tag = _github_latest_tag(repo)
+            url = "https://github.com/%s/archive/refs/tags/%s.tar.gz" % (repo, urllib.parse.quote(tag))
+        else:
+            url, tag = _github_latest(repo, re.compile(spec.get("asset") or r"\.zip$"), logger)
         found = {"url": url, "version": tag}
         logger("son surum: %s (%s)" % (tag, urllib.parse.unquote(url.rsplit("/", 1)[-1])))
     elif spec.get("page"):

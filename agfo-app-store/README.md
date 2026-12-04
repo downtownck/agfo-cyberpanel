@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.7.2.zip && cd agfo-app-store-1.7.2 && bash install.sh
+unzip agfo-app-store-1.7.3.zip && cd agfo-app-store-1.7.3 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi
@@ -37,7 +37,7 @@ Alan adı verilmezse betik CyberPanel'in 8090 portundaki sertifikadan alan
 adını okur ve aynı Let's Encrypt sertifikasını kullanır; böylece tarayıcı
 uyarısı çıkmaz.
 
-## Katalog (63 uygulama)
+## Katalog (64 uygulama)
 
 | Uygulama | Kategori | Kurulum | PHP | Kaynak | Not |
 |---|---|---|---|---|---|
@@ -48,6 +48,7 @@ uyarısı çıkmaz.
 | Drupal | İçerik yönetimi | sihirbaz | 8.3+ | resmi son sürüm | – |
 | e107 | İçerik yönetimi | sihirbaz | 8.1+ | sabit sürüm | korunan klasör |
 | ExpressionEngine | İçerik yönetimi | sihirbaz | 8.1+ | GitHub son sürüm | korunan klasör |
+| Filament Panel | Araçlar | tek tıkla | 8.3+ | GitHub son sürüm (Laravel) + Filament 5 | yalnız kök adrese |
 | Grav | İçerik yönetimi | tek tıkla | 8.0+ | resmi son sürüm | – |
 | Joomla | İçerik yönetimi | sihirbaz | 8.3+ | GitHub son sürüm | – |
 | Omeka Classic | İçerik yönetimi | sihirbaz | 8.1+ | GitHub son sürüm | korunan klasör |
@@ -329,7 +330,7 @@ kendiliğinden silinmez; gerekmediğinde `trash/` altından elle silin.
 
 İndirme tanımı üç biçimde olabilir: sabit adres (`url`), GitHub'daki son
 kararlı sürümün paketi (`github` + `asset` deseni; API sınırına takılırsa
-sürüm sayfasından bulunur) ya da resmi indirme sayfasından desenle bulunan
+sürüm sayfasından bulunur; sürüm dosyası yayınlamayan depolarda `source: true` son etiketin kaynak arşivini indirir) ya da resmi indirme sayfasından desenle bulunan
 adres (`page` + `regex`). `format: "file"` tek PHP dosyalı uygulamalar içindir
 (`target` dosya adı). `only` arşivin bir alt klasörünü kurar, `web_root:
 "public"` istekleri `public/` klasörüne yönlendiren ve diğer klasörleri

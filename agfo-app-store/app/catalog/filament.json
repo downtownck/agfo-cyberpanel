@@ -1,0 +1,62 @@
+{
+  "id": "filament",
+  "name": "Filament Panel",
+  "badge": "FP",
+  "category": "tools",
+  "tagline": "Sol menülü yönetim paneli (Laravel + Filament)",
+  "description": "Kendi yönetim panelinizi geliştirmek için Laravel ve Filament ile boş bir panel kurar: giriş, kullanıcılar ve sol menü hazır gelir. Kendi alan adının ya da alt alan adının köküne kurulur.",
+  "homepage": "https://filamentphp.com",
+  "license": "MIT",
+  "install_mode": "cli",
+  "tags": ["laravel", "admin", "panel"],
+  "root_only": true,
+  "requires": {
+    "php": "8.3",
+    "extensions": ["intl", "mbstring"]
+  },
+  "download": {
+    "github": "laravel/laravel",
+    "source": true,
+    "format": "tar.gz",
+    "strip": 1
+  },
+  "fields": [
+    {"id": "admin_user", "label": "Yönetici adı", "type": "text", "default": "Yönetici"},
+    {"id": "admin_pass", "label": "Yönetici şifresi (boş bırakılırsa üretilir)", "type": "password", "required": false},
+    {"id": "site_name", "label": "Panel adı", "type": "text", "default": "AGFO Panel"}
+  ],
+  "steps": [
+    {"copy": {"from": ".env.example", "to": ".env"}},
+    {"env": {"set": {
+      "APP_NAME": "{site_name}",
+      "APP_ENV": "production",
+      "APP_DEBUG": "false",
+      "APP_URL": "{url}",
+      "APP_LOCALE": "tr",
+      "APP_FALLBACK_LOCALE": "en",
+      "APP_FAKER_LOCALE": "tr_TR",
+      "DB_CONNECTION": "mysql",
+      "DB_HOST": "{db_host}",
+      "DB_PORT": "3306",
+      "DB_DATABASE": "{db_name}",
+      "DB_USERNAME": "{db_user}",
+      "DB_PASSWORD": "{db_pass}"
+    }}},
+    {"run": {"argv": ["{php_bin}", "-d", "memory_limit=1G", "{composer}", "install", "--no-dev", "--no-interaction", "--prefer-dist", "--optimize-autoloader"], "timeout": 1800}},
+    {"run": {"argv": ["{php_bin}", "artisan", "key:generate", "--force"]}},
+    {"run": {"argv": ["{php_bin}", "-d", "memory_limit=1G", "{composer}", "require", "filament/filament:^5.0", "--update-no-dev", "--update-with-all-dependencies", "--no-interaction", "--prefer-dist", "--optimize-autoloader"], "timeout": 1800}},
+    {"run": {"argv": ["{php_bin}", "artisan", "filament:install", "--panels", "--no-interaction"]}},
+    {"run": {"argv": ["{php_bin}", "artisan", "migrate", "--force"]}},
+    {"run": {"argv": ["{php_bin}", "artisan", "make:filament-user", "--name={admin_user}", "--email={email}", "--password={admin_pass}", "--no-interaction"]}},
+    {"run": {"argv": ["{php_bin}", "artisan", "storage:link"], "ignore_errors": true}},
+    {"run": {"argv": ["{php_bin}", "artisan", "filament:optimize"], "ignore_errors": true}}
+  ],
+  "finish": {
+    "path": "/admin",
+    "note": "Giriş: kurulumda verilen e-posta ve yönetici şifresi. Ekranlar app/Filament altında geliştirilir."
+  },
+  "database": true,
+  "version_note": "Laravel'in son kararlı sürümü + Filament 5",
+  "web_root": "public",
+  "front": "shim"
+}
