@@ -8,11 +8,18 @@
   "homepage": "https://filamentphp.com",
   "license": "MIT",
   "install_mode": "cli",
-  "tags": ["laravel", "admin", "panel"],
+  "tags": [
+    "laravel",
+    "admin",
+    "panel"
+  ],
   "root_only": true,
   "requires": {
     "php": "8.3",
-    "extensions": ["intl", "mbstring"]
+    "extensions": [
+      "intl",
+      "mbstring"
+    ]
   },
   "download": {
     "github": "laravel/laravel",
@@ -21,35 +28,158 @@
     "strip": 1
   },
   "fields": [
-    {"id": "admin_user", "label": "Yönetici adı", "type": "text", "default": "Yönetici"},
-    {"id": "admin_pass", "label": "Yönetici şifresi (boş bırakılırsa üretilir)", "type": "password", "required": false},
-    {"id": "site_name", "label": "Panel adı", "type": "text", "default": "AGFO Panel"}
+    {
+      "id": "admin_user",
+      "label": "Yönetici adı",
+      "type": "text",
+      "default": "Yönetici"
+    },
+    {
+      "id": "admin_pass",
+      "label": "Yönetici şifresi (boş bırakılırsa üretilir)",
+      "type": "password",
+      "required": false
+    },
+    {
+      "id": "site_name",
+      "label": "Panel adı",
+      "type": "text",
+      "default": "AGFO Panel"
+    }
   ],
   "steps": [
-    {"copy": {"from": ".env.example", "to": ".env"}},
-    {"env": {"set": {
-      "APP_NAME": "{site_name}",
-      "APP_ENV": "production",
-      "APP_DEBUG": "false",
-      "APP_URL": "{url}",
-      "APP_LOCALE": "tr",
-      "APP_FALLBACK_LOCALE": "en",
-      "APP_FAKER_LOCALE": "tr_TR",
-      "DB_CONNECTION": "mysql",
-      "DB_HOST": "{db_host}",
-      "DB_PORT": "3306",
-      "DB_DATABASE": "{db_name}",
-      "DB_USERNAME": "{db_user}",
-      "DB_PASSWORD": "{db_pass}"
-    }}},
-    {"run": {"argv": ["{php_bin}", "-d", "memory_limit=1G", "{composer}", "install", "--no-dev", "--no-interaction", "--prefer-dist", "--optimize-autoloader"], "timeout": 1800}},
-    {"run": {"argv": ["{php_bin}", "artisan", "key:generate", "--force"]}},
-    {"run": {"argv": ["{php_bin}", "-d", "memory_limit=1G", "{composer}", "require", "filament/filament:^5.0", "--update-no-dev", "--update-with-all-dependencies", "--no-interaction", "--prefer-dist", "--optimize-autoloader"], "timeout": 1800}},
-    {"run": {"argv": ["{php_bin}", "artisan", "filament:install", "--panels", "--no-interaction"]}},
-    {"run": {"argv": ["{php_bin}", "artisan", "migrate", "--force"]}},
-    {"run": {"argv": ["{php_bin}", "artisan", "make:filament-user", "--name={admin_user}", "--email={email}", "--password={admin_pass}", "--no-interaction"]}},
-    {"run": {"argv": ["{php_bin}", "artisan", "storage:link"], "ignore_errors": true}},
-    {"run": {"argv": ["{php_bin}", "artisan", "filament:optimize"], "ignore_errors": true}}
+    {
+      "copy": {
+        "from": ".env.example",
+        "to": ".env"
+      }
+    },
+    {
+      "env": {
+        "set": {
+          "APP_NAME": "{site_name}",
+          "APP_ENV": "production",
+          "APP_DEBUG": "false",
+          "APP_URL": "{url}",
+          "APP_LOCALE": "tr",
+          "APP_FALLBACK_LOCALE": "en",
+          "APP_FAKER_LOCALE": "tr_TR",
+          "DB_CONNECTION": "mysql",
+          "DB_HOST": "{db_host}",
+          "DB_PORT": "3306",
+          "DB_DATABASE": "{db_name}",
+          "DB_USERNAME": "{db_user}",
+          "DB_PASSWORD": "{db_pass}"
+        }
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "-d",
+          "memory_limit=1G",
+          "{composer}",
+          "install",
+          "--no-dev",
+          "--no-interaction",
+          "--prefer-dist",
+          "--optimize-autoloader"
+        ],
+        "timeout": 1800
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "artisan",
+          "key:generate",
+          "--force"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "-d",
+          "memory_limit=1G",
+          "{composer}",
+          "require",
+          "filament/filament:^5.0",
+          "--update-no-dev",
+          "--update-with-all-dependencies",
+          "--no-interaction",
+          "--prefer-dist",
+          "--optimize-autoloader"
+        ],
+        "timeout": 1800
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "artisan",
+          "filament:install",
+          "--panels",
+          "--no-interaction"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "artisan",
+          "migrate",
+          "--force"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "-r",
+          "$f=\"app/Models/User.php\";$s=file_get_contents($f);if(strpos($s,\"FilamentUser\")===false){$r='class User extends Authenticatable implements \\Filament\\Models\\Contracts\\FilamentUser'.PHP_EOL.'{'.PHP_EOL.'    public function canAccessPanel(\\Filament\\Panel $panel): bool'.PHP_EOL.'    {'.PHP_EOL.'        return true;'.PHP_EOL.'    }'.PHP_EOL;$s=preg_replace_callback('/class User extends Authenticatable\\b[^{]*\\{/',function($m)use($r){return $r;},$s,1,$n);if(!$n){fwrite(STDERR,\"User modeli bulunamadi\");exit(1);}file_put_contents($f,$s);}echo \"panel erisimi tanimlandi\";"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "artisan",
+          "make:filament-user",
+          "--name={admin_user}",
+          "--email={email}",
+          "--password={admin_pass}",
+          "--no-interaction"
+        ]
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "artisan",
+          "storage:link"
+        ],
+        "ignore_errors": true
+      }
+    },
+    {
+      "run": {
+        "argv": [
+          "{php_bin}",
+          "artisan",
+          "filament:optimize"
+        ],
+        "ignore_errors": true
+      }
+    }
   ],
   "finish": {
     "path": "/admin",
