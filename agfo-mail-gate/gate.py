@@ -26,7 +26,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 STATE_DIR = os.environ.get("AGFO_MAILGATE_STATE", "/var/lib/agfo/mail-gate")
 CONFIG = os.path.join(STATE_DIR, "config.json")
 AUDIT = os.path.join(STATE_DIR, "audit.log")
@@ -141,7 +141,26 @@ def pm_call(token, endpoint, payload):
 
 
 # --------------------------------------------------------------- operations
-def _domains(client):
+_dom_cache = {"t": 0.0, "list": []}
+
+
+def account_domains(token):
+    """Domains on the Purelymail account (cached 5 min)."""
+    with _lock:
+        if time.time() - _dom_cache["t"] < 300 and _dom_cache["list"]:
+            return list(_dom_cache["list"])
+    res = pm_call(token, "listDomains", {})
+    rows = res.get("domains", []) if isinstance(res, dict) else []
+    names = sorted({(r.get("name") if isinstance(r, dict) else str(r)).lower() for r in rows if r})
+    with _lock:
+        _dom_cache["t"] = time.time()
+        _dom_cache["list"] = names
+    return names
+
+
+def _domains(client, token=None):
+    if client.get("all_domains"):
+        return account_domains(token) if token else []
     return [d.lower() for d in client.get("domains", [])]
 
 
@@ -155,9 +174,9 @@ def _split(address):
     return local, domain, address
 
 
-def _own(client, address):
+def _own(token, client, address):
     local, domain, address = _split(address)
-    if domain not in _domains(client):
+    if domain not in _domains(client, token):
         raise GateError("Bu alan adı için yetkiniz yok.", 403)
     return local, domain, address
 
@@ -171,15 +190,16 @@ def _password(pw):
 def op_list(token, client, body):
     res = pm_call(token, "listUser", {})
     users = res.get("users", []) if isinstance(res, dict) else []
-    doms = _domains(client)
+    doms = _domains(client, token)
     out = sorted(u.lower() for u in users if isinstance(u, str) and u.lower().rsplit("@", 1)[-1] in doms)
     return {"users": out, "domains": doms, "protected": sorted(client.get("protected", []))}
 
 
 def op_create(token, client, body):
     local = (body.get("local") or "").strip().lower()
-    domain = (body.get("domain") or (_domains(client)[0] if _domains(client) else "")).strip().lower()
-    _own(client, "%s@%s" % (local, domain))
+    doms = _domains(client, token)
+    domain = (body.get("domain") or (doms[0] if doms else "")).strip().lower()
+    _own(token, client, "%s@%s" % (local, domain))
     pw = _password(body.get("password"))
     pm_call(token, "createUser", {
         "userName": local, "domainName": domain, "password": pw,
@@ -189,7 +209,7 @@ def op_create(token, client, body):
 
 
 def op_delete(token, client, body):
-    _, _, address = _own(client, body.get("address"))
+    _, _, address = _own(token, client, body.get("address"))
     if address in [p.lower() for p in client.get("protected", [])]:
         raise GateError("Bu adres korumalı, silinemez.", 403)
     pm_call(token, "deleteUser", {"userName": address})
@@ -197,13 +217,17 @@ def op_delete(token, client, body):
 
 
 def op_password(token, client, body):
-    _, _, address = _own(client, body.get("address"))
+    _, _, address = _own(token, client, body.get("address"))
     pw = _password(body.get("password"))
     pm_call(token, "modifyUser", {"userName": address, "newPassword": pw})
     return {"address": address}
 
 
-OPS = {"list": op_list, "create": op_create, "delete": op_delete, "password": op_password}
+def op_domains(token, client, body):
+    return {"domains": _domains(client, token)}
+
+
+OPS = {"domains": op_domains, "list": op_list, "create": op_create, "delete": op_delete, "password": op_password}
 
 
 # ------------------------------------------------------------------- server
@@ -264,17 +288,17 @@ class Handler(BaseHTTPRequestHandler):
         op = m.group(1)
         target = body.get("address") or ""
         if op == "create":
-            target = "%s@%s" % (body.get("local", ""), body.get("domain") or (_domains(client) or [""])[0])
+            target = "%s@%s" % (body.get("local", ""), body.get("domain") or "")
         try:
             result = OPS[op](cfg["token"], client, body)
         except GateError as exc:
-            if op != "list":
+            if op not in ("list", "domains"):
                 audit(name, actor, op, target, False, exc)
             return self._send(exc.status, {"ok": False, "error": str(exc)})
         except Exception as exc:  # never leak internals or the token
             audit(name, actor, op, target, False, type(exc).__name__)
             return self._send(500, {"ok": False, "error": "Beklenmeyen hata."})
-        if op != "list":
+        if op not in ("list", "domains"):
             audit(name, actor, op, target, True)
         return self._send(200, {"ok": True, "result": result})
 
@@ -308,20 +332,27 @@ def cmd_token_set(args):
 def cmd_client_add(args):
     require_root()
     name = args.name.strip().lower()
-    doms = [d.strip().lower() for d in args.domains.split(",") if d.strip()]
-    if not re.match(r"^[a-z0-9.-]{2,64}$", name) or not doms or not all(DOMAIN_RE.match(d) for d in doms):
-        sys.exit("Geçersiz ad veya alan adı.")
+    doms = [d.strip().lower() for d in (args.domains or "").split(",") if d.strip()]
+    if not re.match(r"^[a-z0-9.-]{2,64}$", name) or (not doms and not args.all_domains) or not all(DOMAIN_RE.match(d) for d in doms):
+        sys.exit("Geçersiz ad veya alan adı (--domains ya da --all-domains).")
     protected = [p.strip().lower() for p in (args.protect or "").split(",") if p.strip()]
     for p in protected:
         local, domain, _ = _split(p)
-        if domain not in doms:
+        if not args.all_domains and domain not in doms:
             sys.exit("Korumalı adres istemcinin alan adında olmalı: %s" % p)
     cfg = load_config()
     key = "mg_" + secrets.token_urlsafe(32)
-    cfg["clients"][name] = {"domains": doms, "protected": protected, "key_sha256": key_hash(key),
+    cfg["clients"][name] = {"domains": [] if args.all_domains else doms, "all_domains": bool(args.all_domains),
+                            "protected": protected, "key_sha256": key_hash(key),
                             "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     save_config(cfg)
-    print(key)
+    if args.key_file:
+        fd = os.open(args.key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(key)
+        print("İstemci anahtarı dosyaya yazıldı: %s" % args.key_file)
+    else:
+        print(key)
 
 
 def cmd_client_list(args):
@@ -329,7 +360,7 @@ def cmd_client_list(args):
     cfg = load_config()
     print("token: %s" % ("tanımlı" if cfg["token"] else "YOK"))
     for name, c in sorted(cfg["clients"].items()):
-        print("%s  domains=%s  protected=%s  created=%s" % (name, ",".join(c.get("domains", [])),
+        print("%s  domains=%s  protected=%s  created=%s" % (name, "TÜMÜ" if c.get("all_domains") else ",".join(c.get("domains", [])),
                                                              ",".join(c.get("protected", [])) or "-", c.get("created", "")))
 
 
@@ -357,7 +388,9 @@ def main(argv=None):
     sub.add_parser("token-set")
     a = sub.add_parser("client-add")
     a.add_argument("name")
-    a.add_argument("--domains", required=True)
+    a.add_argument("--domains", default="")
+    a.add_argument("--all-domains", action="store_true")
+    a.add_argument("--key-file", default="")
     a.add_argument("--protect", default="")
     sub.add_parser("client-list")
     r = sub.add_parser("client-remove")

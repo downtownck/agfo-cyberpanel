@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-04T09:44:36Z",
+  "generated_at": "2026-12-04T15:20:00Z",
   "tools": {
     "agfo-domain-manager": {
       "latest": "0.8.2",
@@ -147,7 +147,7 @@
       }
     },
     "agfo-mail-gate": {
-      "latest": "1.0.0",
+      "latest": "1.1.0",
       "versions": {
         "1.0.0": {
           "file": "agfo-mail-gate/agfo-mail-gate-1.0.0.zip",
@@ -155,6 +155,13 @@
           "sha256": "a63471c12425b4392ac34773bbdca4e5e6b7ba3d5166ca0868ec37fd8e55c91f",
           "size": 9785,
           "date": "2026-12-01"
+        },
+        "1.1.0": {
+          "file": "agfo-mail-gate/agfo-mail-gate-1.1.0.zip",
+          "version": "1.1.0",
+          "sha256": "41cbb659bfb7d3360eb28af4cd13aaefc8779594f31533afabfa8a3a9453725d",
+          "size": 15622,
+          "date": "2026-12-04"
         }
       }
     },

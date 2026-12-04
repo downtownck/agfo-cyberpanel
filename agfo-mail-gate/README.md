@@ -18,13 +18,16 @@ bash install.sh
 agfo-mail-gate token-set                                   # anahtar görünmez girilir, doğrulanır
 agfo-mail-gate client-add gcts.com.tr --domains gcts.com.tr --protect ekara@gcts.com.tr
 ```
-`client-add` istemci anahtarını bir kez yazdırır; WordPress eklentisine (Mail Gate Client) girilir.
+Tüm alan adları için: `agfo-mail-gate client-add panel --all-domains --key-file /root/panel.key`.
+
+`client-add` istemci anahtarını bir kez yazdırır (ya da `--key-file` ile dosyaya yazar); WordPress eklentisine (Mail Gate Client) girilir.
 
 ## API (yalnız yerel)
 `POST /v1/<işlem>`, başlık `X-Mail-Gate-Key`, isteğe bağlı `X-Mail-Gate-Actor`.
 
 | İşlem | Gövde |
 |---|---|
+| domains | `{}` |
 | list | `{}` |
 | create | `{"local":"ali","domain":"gcts.com.tr","password":"…"}` |
 | delete | `{"address":"ali@gcts.com.tr"}` |
