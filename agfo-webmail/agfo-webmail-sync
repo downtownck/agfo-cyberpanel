@@ -35,10 +35,21 @@ def sql(query):
     return [line.split('\t') for line in out.stdout.splitlines()]
 
 
+def resolves(name, server):
+    """The name leads to this server (a CNAME into another zone is followed publicly)."""
+    out = dig(name, 'A', server)
+    return IP in out or any(NAME.match(x) and IP in dig(x, 'A') for x in out)
+
+
 def ours(domain):
     """Public MX of the domain is this server (no other mail provider)."""
     hosts = [line.split()[-1] for line in dig(domain, 'MX') if len(line.split()) == 2]
     return bool(hosts) and all(h == MAIL or IP in dig(h, 'A') for h in hosts)
+
+
+def resolver(domain):
+    """Ask our own name server for domains it serves: public resolvers remember "no such name" for an hour."""
+    return IP if any(ns.endswith('.' + MAIL) for ns in dig(domain, 'NS')) else '8.8.8.8'
 
 
 def ensure_dns(domain, zones):
@@ -48,7 +59,7 @@ def ensure_dns(domain, zones):
     have = {row[0].lower() for row in sql("select name from records where domain_id=%d and type is not null" % zones[domain])}
     added = []
     for host, kind, content in (('webmail', 'A', IP), ('autodiscover', 'CNAME', MAIL), ('autoconfig', 'CNAME', MAIL)):
-        if host + '.' + domain not in have and not dig(host + '.' + domain, 'A'):
+        if host + '.' + domain not in have and not dig(host + '.' + domain, 'A', resolver(domain)):
             if run('pdnsutil', 'add-record', domain, host, kind, '3600', content).returncode == 0:
                 added.append(host)
     if added:
@@ -159,9 +170,10 @@ def main():
         ensure_dns(d, zones)
     names = [BASE]
     for d in served:
+        ns = resolver(d)
         for host in ('webmail', 'autodiscover', 'autoconfig'):
             n = host + '.' + d
-            if n != BASE and IP in dig(n, 'A'):
+            if n != BASE and resolves(n, ns):
                 names.append(n)
     names = names[:100]
     # a failed lookup must not take a working name away: keep names served before while their domain still has mail here
