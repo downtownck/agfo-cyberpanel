@@ -4,7 +4,7 @@
 #   AGFO_DOM_ALLOW_IPS=1.2.3.4  panele erisebilecek IP'ler (virgulle)
 #   AGFO_DOM_DOMAIN=alan.adi    sertifika/panel alan adi (verilmezse agfocert.net, agfo.app, hostname)
 set -euo pipefail
-APP_VERSION="1.0.1"
+APP_VERSION="1.0.2"
 SLUG="agfo-domains"
 DM_VER="4.27.0"
 DM_SHA="dc2b99807206f836d3e0462f523183997b615025dcbeaf99902512194447cc5c"

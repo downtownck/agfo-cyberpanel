@@ -34,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 APP_NAME = "AGFO File Manager"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.2"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -513,6 +513,18 @@ class Server(ThreadingHTTPServer):
     allow_reuse_address = True
     request_queue_size = 64
 
+    def finish_request(self, request, client_address):
+        # TLS handshake in the connection's own thread, 10 s limit: a silent client must not block accept().
+        if isinstance(request, ssl.SSLSocket):
+            try:
+                request.settimeout(10)
+                request.do_handshake()
+                request.settimeout(None)
+            except (OSError, ValueError):
+                return
+        super().finish_request(request, client_address)
+
+
 
 def tls_context():
     cert = CFG["tls"].get("cert") or os.path.join(CONFIG_DIR, "tls", "server.crt")
@@ -539,7 +551,7 @@ def main():
     httpd = Server((bind, port), Handler)
     scheme = "http"
     if CFG["tls"].get("enabled"):
-        httpd.socket = tls_context().wrap_socket(httpd.socket, server_side=True)
+        httpd.socket = tls_context().wrap_socket(httpd.socket, server_side=True, do_handshake_on_connect=False)
         scheme = "https"
     log.info("%s %s dinlemede: %s://%s:%d (arka uc %s:%s)", APP_NAME, APP_VERSION, scheme, bind, port,
              CFG["backend"].get("host"), CFG["backend"].get("port"))

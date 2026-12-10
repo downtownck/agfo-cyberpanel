@@ -1,3 +1,7 @@
+## 0.8.3 — 2026-12-10
+
+- Panel kilitlenmesi düzeltildi: sessiz kalan tek bir bağlantı TLS el sıkışmasında bütün paneli durdurabiliyordu. El sıkışma artık bağlantının kendi iş parçacığında, 10 sn sınırla yapılır.
+
 ## 0.8.2 — 2026-12-03
 
 - **Tek tıkla webmail**: `POST /mail/accounts` `op=webmail` mevcut bir adres için yaklaşık 10 saniye geçerli, tek kullanımlık SnappyMail giriş bağlantısı döndürür. Sunucudaki `/etc/agfo/webmail.json` ayarına göre site kullanıcısı olarak `agfo-sso.php` çalıştırılır; adres şifresi bilinmez, Dovecot yönetici kullanıcısı (`agfo_webmail`) kullanılır. Webmail kurulu olmayan sunucuda açık hata verir.

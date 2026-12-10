@@ -41,6 +41,18 @@ def maintenance_gate():
 
 class Server(ThreadingHTTPServer):
     daemon_threads=True
+
+    def finish_request(self, request, client_address):
+        # TLS handshake in the connection's own thread, 10 s limit: a silent client must not block accept().
+        if isinstance(request, ssl.SSLSocket):
+            try:
+                request.settimeout(10)
+                request.do_handshake()
+                request.settimeout(None)
+            except (OSError, ValueError):
+                return
+        super().finish_request(request, client_address)
+
     def __init__(self,addr,handler,cfg,shared=None):
         super().__init__(addr,handler); self.cfg=cfg
         if shared is None:
@@ -399,14 +411,14 @@ def serve(cfg):
     # Bind the existing public address and, independently, the verified local
     # Tailscale address. Do not open a wildcard listener or relax IP/Host checks.
     cfg=dict(cfg);cfg['hosts']=list(cfg['hosts']);ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_2;ctx.load_cert_chain(cfg['cert'],cfg['key'])
-    primary=Server((cfg['bind'],cfg['port']),Handler,cfg);primary.socket=ctx.wrap_socket(primary.socket,server_side=True)
+    primary=Server((cfg['bind'],cfg['port']),Handler,cfg);primary.socket=ctx.wrap_socket(primary.socket,server_side=True, do_handshake_on_connect=False)
     extra=None;worker=None
     if cfg.get('tailscale_enabled',True):
         try:
             tail=dns_sync.tail_ip()
             local={a['local'] for i in json.loads(dns_sync.call(['ip','-j','-4','addr'])) for a in i.get('addr_info',[])}
             if tail not in local or tail==cfg['bind']:raise ValueError('unexpected local tail address')
-            extra=Server((tail,cfg['port']),Handler,cfg,shared=primary);extra.socket=ctx.wrap_socket(extra.socket,server_side=True)
+            extra=Server((tail,cfg['port']),Handler,cfg,shared=primary);extra.socket=ctx.wrap_socket(extra.socket,server_side=True, do_handshake_on_connect=False)
             cfg['hosts']=sorted(set(cfg['hosts']+[tail+':'+str(cfg['port'])]));cfg['tailscale_url']='https://'+tail+':'+str(cfg['port'])+'/';cfg['tail_bind']=tail
             worker=threading.Thread(target=extra.serve_forever,daemon=True);worker.start()
             print('Tailscale HTTPS listener active (existing certificate and access policy retained)',flush=True)

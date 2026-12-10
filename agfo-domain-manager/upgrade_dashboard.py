@@ -14,7 +14,7 @@ DNS='agfo-domain-manager-dns.service'
 TIMER='agfo-domain-manager-dns.timer'
 TIMER_PATH=Path('/etc/systemd/system')/TIMER
 DNS_PATH=Path('/etc/systemd/system')/DNS
-VERSION='0.8.2'
+VERSION='0.8.3'
 ROOT_UID=0
 UNSET=object()
 
@@ -170,7 +170,7 @@ def _upgrade_locked(progress,release_dns):
         if path.is_symlink() or not path.exists() or path.stat().st_uid!=ROOT_UID:raise RuntimeError('Unexpected managed path')
     manifest=json.loads(MANIFEST.read_text());cfg_path=STATE/'panel-config.json';old_cfg=json.loads(cfg_path.read_text())
     role=mail_config.server_role(STATE)
-    if manifest.get('slug')!='agfo-domain-manager' or role!='netcup' or manifest.get('server')!=role or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1','0.6.2','0.7.0','0.7.1','0.7.2','0.7.3','0.7.4','0.7.5',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
+    if manifest.get('slug')!='agfo-domain-manager' or role!='netcup' or manifest.get('server')!=role or manifest.get('version') not in ('0.4.0','0.4.1','0.4.2','0.5.0','0.5.1','0.5.2','0.5.3','0.5.4','0.6.0','0.6.1','0.6.2','0.7.0','0.7.1','0.7.2','0.7.3','0.7.4','0.7.5','0.7.6','0.7.7','0.8.0','0.8.1','0.8.2',VERSION) or (APP/'VERSION').read_text().strip()!=manifest['version']:
         raise RuntimeError('Yönetilen Netcup 0.4.x–0.7.x kurulumu gerekli')
     cfg=token_auth.ensure_auth(old_cfg);public=urlsplit(cfg['public_url'])
     if cfg.get('port')!=8825 or public.scheme!='https' or public.port!=8825:raise RuntimeError('Unexpected panel configuration')

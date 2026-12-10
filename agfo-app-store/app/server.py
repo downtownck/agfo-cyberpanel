@@ -43,7 +43,7 @@ import discover
 
 CLEAN_LOCK = threading.Lock()
 APP_NAME = "AGFO App Store"
-APP_VERSION = "1.7.4"
+APP_VERSION = "1.7.5"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STATIC_DIR = os.path.join(BASE_DIR, "static")
@@ -795,6 +795,18 @@ class ThreadedServer(ThreadingHTTPServer):
     allow_reuse_address = True
     request_queue_size = 32
 
+    def finish_request(self, request, client_address):
+        # TLS handshake in the connection's own thread, 10 s limit: a silent client must not block accept().
+        if isinstance(request, ssl.SSLSocket):
+            try:
+                request.settimeout(10)
+                request.do_handshake()
+                request.settimeout(None)
+            except (OSError, ValueError):
+                return
+        super().finish_request(request, client_address)
+
+
     def handle_error(self, request, client_address):
         exc = sys.exc_info()[1]
         if isinstance(exc, (ssl.SSLError, ConnectionResetError, BrokenPipeError, TimeoutError)):
@@ -826,7 +838,7 @@ def main():
     httpd = ThreadedServer((bind, port), Handler)
     scheme = "http"
     if CFG.get("tls", "enabled", default=True):
-        httpd.socket = build_tls_context().wrap_socket(httpd.socket, server_side=True)
+        httpd.socket = build_tls_context().wrap_socket(httpd.socket, server_side=True, do_handshake_on_connect=False)
         scheme = "https"
     stale = store.recover_stale_jobs()
     if stale:

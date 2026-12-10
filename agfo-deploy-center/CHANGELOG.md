@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.5.2 — 2026-12-10
+
+- Panel kilitlenmesi düzeltildi: sessiz kalan tek bir bağlantı TLS el sıkışmasında bütün paneli durdurabiliyordu. El sıkışma artık bağlantının kendi iş parçacığında, 10 sn sınırla yapılır.
+
 ## 2.5.1 — 2026-12-03
 
 - Mesh durum okuması düzeltildi (PHP ifadesinde fazla parantez; ağa bağlı siteler bulunamıyordu).

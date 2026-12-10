@@ -15,7 +15,7 @@ AGFO Package Runner ile ZIP'i yükleyin; `install.sh` root olarak çalışır.
 Elle:
 
 ```bash
-unzip agfo-app-store-1.7.4.zip && cd agfo-app-store-1.7.4 && bash install.sh
+unzip agfo-app-store-1.7.5.zip && cd agfo-app-store-1.7.5 && bash install.sh
 ```
 
 Kurulum sonunda panel adresi, menü linki ve (ilk kurulumda) panel şifresi

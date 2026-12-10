@@ -43,7 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 APP_NAME = "AGFO SSH Terminal"
-APP_VERSION = "1.3.3"
+APP_VERSION = "1.3.4"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -1411,6 +1411,18 @@ class ThreadedServer(ThreadingHTTPServer):
     allow_reuse_address = True
     request_queue_size = 64
 
+    def finish_request(self, request, client_address):
+        # TLS handshake in the connection's own thread, 10 s limit: a silent client must not block accept().
+        if isinstance(request, ssl.SSLSocket):
+            try:
+                request.settimeout(10)
+                request.do_handshake()
+                request.settimeout(None)
+            except (OSError, ValueError):
+                return
+        super().finish_request(request, client_address)
+
+
     def handle_error(self, request, client_address):
         exc = sys.exc_info()[1]
         if isinstance(exc, (ssl.SSLError, ConnectionResetError, BrokenPipeError, TimeoutError)):
@@ -1454,7 +1466,7 @@ def main():
     scheme = "http"
     if CFG.get("tls", "enabled", default=True):
         ctx = build_tls_context()
-        httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True)
+        httpd.socket = ctx.wrap_socket(httpd.socket, server_side=True, do_handshake_on_connect=False)
         scheme = "https"
 
     if not which("ssh"):

@@ -1,4 +1,4 @@
-# AGFO SSH Terminal 1.3.3
+# AGFO SSH Terminal 1.3.4
 
 CyberPanel sunucunuzda çalışan, tarayıcıdan kullanılan **PuTTY tarzı SSH terminali**.
 Sunucuya **root erişimi** verir: hem sunucunun kendi root kabuğunu açar, hem de

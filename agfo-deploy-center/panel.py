@@ -573,12 +573,28 @@ class H(BaseHTTPRequestHandler):
         self.send_json(404, {"error": "yok"})
 
 
+
+class PanelServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def finish_request(self, request, client_address):
+        # TLS handshake in the connection's own thread, 10 s limit: a silent client must not block accept().
+        if isinstance(request, ssl.SSLSocket):
+            try:
+                request.settimeout(10)
+                request.do_handshake()
+                request.settimeout(None)
+            except (OSError, ValueError):
+                return
+        super().finish_request(request, client_address)
+
+
 def serve():
     load_sessions()
     c = cfg()
-    srv = ThreadingHTTPServer((c.get("bind", "0.0.0.0"), int(c.get("port", 8829))), H)
+    srv = PanelServer((c.get("bind", "0.0.0.0"), int(c.get("port", 8829))), H)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.load_cert_chain(c["cert"], c["key"])
-    srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+    srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
     srv.serve_forever()
