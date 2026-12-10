@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""webmail.<domain>, autodiscover.<domain> and autoconfig.<domain> for every domain with mailboxes here.
+
+A domain is served when it has a CyberPanel mailbox and its public MX is this server. Missing DNS records
+are added to our zone (existing ones are never changed), the names are mapped to the webmail site and one
+certificate covers them all. Runs from a timer, so a newly opened mail domain is picked up by itself.
+"""
+import fcntl, json, os, re, shutil, subprocess, sys, time
+from pathlib import Path
+
+CFG = json.loads(Path('/etc/agfo/webmail-sync.json').read_text())
+BASE, IP, MAIL = CFG['base'], CFG['ip'], CFG['mail_host']
+LSWS = Path('/usr/local/lsws')
+CONF = LSWS / 'conf/httpd_config.conf'
+VHOST = LSWS / 'conf/vhosts' / BASE / 'vhost.conf'
+CERT = Path('/etc/agfo/webmail-cert')
+STATE = Path('/var/lib/agfo/webmail-sync.json')
+ACME = '/root/.acme.sh/acme.sh'
+NAME = re.compile(r'^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
+
+
+def run(*cmd, timeout=60):
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+
+
+def dig(name, kind, server='8.8.8.8'):
+    out = run('dig', '+short', '+time=3', '+tries=2', '@' + server, name, kind).stdout
+    return [line.strip().rstrip('.').lower() for line in out.splitlines() if line.strip() and not line.startswith(';')]
+
+
+def sql(query):
+    out = run('mysql', '-N', '-B', 'cyberpanel', '-e', query)
+    if out.returncode:
+        raise SystemExit('veritabani okunamadi: ' + out.stderr.strip())
+    return [line.split('\t') for line in out.stdout.splitlines()]
+
+
+def ours(domain):
+    """Public MX of the domain is this server (no other mail provider)."""
+    hosts = [line.split()[-1] for line in dig(domain, 'MX') if len(line.split()) == 2]
+    return bool(hosts) and all(h == MAIL or IP in dig(h, 'A') for h in hosts)
+
+
+def ensure_dns(domain, zones):
+    """Add the missing names to the zone that holds them; leave whatever is already there."""
+    if domain not in zones:
+        return
+    have = {row[0].lower() for row in sql("select name from records where domain_id=%d and type is not null" % zones[domain])}
+    added = []
+    for host, kind, content in (('webmail', 'A', IP), ('autodiscover', 'CNAME', MAIL), ('autoconfig', 'CNAME', MAIL)):
+        if host + '.' + domain not in have and not dig(host + '.' + domain, 'A'):
+            if run('pdnsutil', 'add-record', domain, host, kind, '3600', content).returncode == 0:
+                added.append(host)
+    if added:
+        run('pdnsutil', 'increase-serial', domain)
+        run('pdns_control', 'purge', domain + '$')
+        run('pdns_control', 'notify', domain)
+        print(domain, 'DNS eklendi:', ', '.join(added))
+
+
+def map_names(names):
+    """Point every name at the webmail site in all web listeners. True when the file changed."""
+    out, listener, changed, has, maps = [], False, False, False, False
+    want = '  map                     %s %s\n' % (BASE, ', '.join(names))
+    for line in CONF.read_text().splitlines(keepends=True):
+        if re.match(r'^listener\s', line):
+            listener, has, maps = True, False, False
+        if listener and re.match(r'^\s+map\s', line):
+            maps = True
+            if line.split()[1] == BASE:
+                if has:
+                    changed = True
+                    continue
+                has = True
+                if line.split() != want.split():
+                    line, changed = want, True
+        if listener and re.match(r'^\}', line):
+            if maps and not has:
+                out.append(want)
+                changed = True
+            listener = False
+        out.append(line)
+    if changed:
+        shutil.copy2(CONF, '/etc/agfo/httpd_config.conf.webmail-bak')
+        tmp = CONF.with_suffix('.agfo-tmp')
+        tmp.write_text(''.join(out))
+        shutil.copystat(CONF, tmp)
+        st = CONF.stat()
+        os.chown(tmp, st.st_uid, st.st_gid)
+        tmp.replace(CONF)
+    return changed
+
+
+def use_cert():
+    """Make the webmail site use the shared certificate. True when the file changed."""
+    if not (CERT / 'privkey.pem').is_file():
+        return False
+    text = VHOST.read_text()
+    new = re.sub(r'(?m)^(\s*keyFile\s+).*$', lambda m: m.group(1) + str(CERT / 'privkey.pem'), text)
+    new = re.sub(r'(?m)^(\s*certFile\s+).*$', lambda m: m.group(1) + str(CERT / 'fullchain.pem'), new)
+    if 'vhssl' not in new:
+        new += ('\nvhssl  {\n  keyFile                 %s\n  certFile                %s\n  certChain               1\n  sslProtocol             24\n}\n'
+                % (CERT / 'privkey.pem', CERT / 'fullchain.pem'))
+    if new == text:
+        return False
+    VHOST.write_text(new)
+    return True
+
+
+def reload_web():
+    run(str(LSWS / 'bin/lswsctrl'), 'restart')
+    time.sleep(4)
+    if run('systemctl', 'is-active', 'lsws').stdout.strip() == 'active' or run('pgrep', '-f', 'openlitespeed|lshttpd').returncode == 0:
+        return
+    bak = Path('/etc/agfo/httpd_config.conf.webmail-bak')
+    if bak.is_file():
+        shutil.copy2(bak, CONF)
+        run('systemctl', 'restart', 'lsws')
+    raise SystemExit('Web sunucusu acilmadi; onceki ayar geri yazildi.')
+
+
+def cert_names():
+    pem = CERT / 'fullchain.pem'
+    if not pem.is_file() or run('openssl', 'x509', '-checkend', str(20 * 86400), '-noout', '-in', str(pem)).returncode:
+        return set()
+    return set(re.findall(r'DNS:([^\s,]+)', run('openssl', 'x509', '-noout', '-ext', 'subjectAltName', '-in', str(pem)).stdout))
+
+
+def issue(names):
+    CERT.mkdir(mode=0o750, parents=True, exist_ok=True)
+    cmd = [ACME, '--issue', '--server', 'letsencrypt', '-w', str(LSWS / 'Example/html'), '--keylength', '2048', '--force']
+    for n in names:
+        cmd += ['-d', n]
+    r = run(*cmd, timeout=600)
+    if r.returncode:
+        print((r.stdout + r.stderr)[-1500:])
+        return False
+    r = run(ACME, '--install-cert', '-d', names[0], '--key-file', str(CERT / 'privkey.pem'), '--fullchain-file', str(CERT / 'fullchain.pem'),
+            '--reloadcmd', str(LSWS / 'bin/lswsctrl') + ' restart', timeout=120)
+    (CERT / 'privkey.pem').chmod(0o640)
+    run('chgrp', '-R', 'nogroup', str(CERT))
+    return r.returncode == 0
+
+
+def main():
+    lock = open('/run/agfo-webmail-sync.lock', 'w')
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return
+    if not VHOST.is_file():
+        raise SystemExit('Webmail sitesi yok: ' + BASE)
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    state = json.loads(STATE.read_text()) if STATE.is_file() else {}
+    zones = {row[0].lower(): int(row[1]) for row in sql('select name,id from domains')}
+    boxes = sorted({row[0].lower() for row in sql("select distinct substring_index(email,'@',-1) from e_users")})
+    served = [d for d in boxes if NAME.match(d) and ours(d)]
+    for d in served:
+        ensure_dns(d, zones)
+    names = [BASE]
+    for d in served:
+        for host in ('webmail', 'autodiscover', 'autoconfig'):
+            n = host + '.' + d
+            if n != BASE and IP in dig(n, 'A'):
+                names.append(n)
+    names = names[:100]
+    # a failed lookup must not take a working name away: keep names served before while their domain still has mail here
+    for n in state.get('names', []):
+        if n not in names and n.split('.', 1)[-1] in boxes:
+            names.append(n)
+    if map_names(names):
+        reload_web()
+    wanted, now = set(names), time.time()
+    if not wanted <= cert_names():
+        fail = state.get('fail') or {}
+        if fail.get('names') != sorted(wanted) or now - fail.get('at', 0) > 6 * 3600:
+            if issue(names):
+                state.pop('fail', None)
+                print('Sertifika alindi:', ', '.join(names))
+            else:
+                state['fail'] = {'names': sorted(wanted), 'at': now}
+    if use_cert():
+        reload_web()
+    state['names'] = names
+    STATE.write_text(json.dumps(state))
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,7 @@
+# AGFO Webmail
+
+- `https://webmail.<domain>` opens webmail, `autodiscover.<domain>` (Outlook) and `autoconfig.<domain>` (Thunderbird) hand out the
+  server settings, for every domain that has a mailbox on the server and whose public MX is the server.
+- `agfo-webmail-sync` (timer, 10 min) adds missing DNS records, web listener names and one shared certificate; existing records are left alone.
+- One-click sign-in from Domain Center: `agfo-domain-manager/webmail/`.
+- Install: `BASE=webmail.x IP=… MAIL=x EMAIL=… WEBMAIL_SRC=/root/webmail-src.tgz bash install.sh`
