@@ -24,6 +24,8 @@ cp -r "$T/public_html/." "$H/public_html/"
 D=$H/snappymail-data; mkdir -p "$D/_data_/_default_"; cp -r "$T/data/." "$D/_data_/_default_/"; rm -rf "$T"
 sed -i -E 's/^allow_admin_panel *=.*/allow_admin_panel = Off/; s/^admin_password *=.*/admin_password = ""/' "$D/_data_/_default_/configs/application.ini"
 install -m 644 "$HERE/agfo-autoconfig.php" "$H/public_html/agfo-autoconfig.php"
+# "localhost" does not resolve on every server
+sed -i 's/"host": "localhost"/"host": "127.0.0.1"/' "$D/_data_/_default_/domains/default.json"
 printf '{"mail_host":"%s"}\n' "$MAIL" > "$H/agfo-autoconfig.json"
 if ! grep -q agfo-autoconfig "$H/public_html/.htaccess"; then
   { cat <<'X'
