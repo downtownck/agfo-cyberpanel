@@ -1,0 +1,6 @@
+[Unit]
+Description=AGFO Domain Center health check
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/agfo-dns/app/watch.sh

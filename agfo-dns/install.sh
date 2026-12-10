@@ -10,7 +10,7 @@
 #   AGFO_DNS_PHP=8.4            lsphp surumu (verilmezse 8.2+ en yenisi)
 #   AGFO_DNS_NS1/NS2/HOSTMASTER yeni bolgeler icin varsayilanlar
 set -euo pipefail
-APP_VERSION="1.2.0"
+APP_VERSION="1.2.1"
 SLUG="agfo-dns"
 PA_VER="4.4.3"
 PA_SHA="7ac0bf019dc183ba1790ec9dafa54bce124e251dda1a5e96f24fc965896262a9"
@@ -207,12 +207,13 @@ fi
 
 # --- servisler ---
 sed "s#@PHP@#$PHPBIN#" "$HERE/systemd/agfo-dns-php.service" > /etc/systemd/system/agfo-dns-php.service
-cp "$HERE/systemd/agfo-dns.service" /etc/systemd/system/agfo-dns.service
+cp "$HERE/systemd/agfo-dns.service" "$HERE/systemd/agfo-dns-watch.service" "$HERE/systemd/agfo-dns-watch.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable agfo-dns-php agfo-dns >/dev/null 2>&1
 systemctl restart agfo-dns-php; sleep 2; systemctl restart agfo-dns; sleep 2
 systemctl is-active --quiet agfo-dns-php || die "agfo-dns-php calismiyor (journalctl -u agfo-dns-php)"
 systemctl is-active --quiet agfo-dns || die "agfo-dns calismiyor (journalctl -u agfo-dns)"
+systemctl enable --now agfo-dns-watch.timer >/dev/null 2>&1
 be=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$BACKEND/" || echo 000)
 fe=$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$PORT/healthz" || echo 000)
 say "saglik: poweradmin $be, panel $fe"
@@ -235,7 +236,7 @@ json.dump({"slug": slug, "version": ver, "installed_at": datetime.datetime.now()
            "paths": ["/opt/agfo-dns"], "units": ["agfo-dns.service", "agfo-dns-php.service"],
            "ports": [{"port": int(port), "via": via}], "users": ["agfo-dns"],
            "databases": ["poweradmin"], "db_users": ["agfo_dns@localhost"],
-           "files_added": ["/etc/systemd/system/agfo-dns.service", "/etc/systemd/system/agfo-dns-php.service"],
+           "files_added": ["/etc/systemd/system/agfo-dns.service", "/etc/systemd/system/agfo-dns-php.service", "/etc/systemd/system/agfo-dns-watch.service", "/etc/systemd/system/agfo-dns-watch.timer"],
            "upstream": {"poweradmin": "4.4.3"}},
           open("/var/lib/agfo/installed/%s.json" % slug, "w"), indent=1)
 PY

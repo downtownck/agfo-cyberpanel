@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.1 — 2026-12-10
+
+- Panel kilitlenmesi düzeltildi: sessiz kalan tek bir bağlantı (ör. internet tarayıcısı) TLS el sıkışmasında bütün paneli durdurabiliyordu. El sıkışma artık bağlantının kendi iş parçacığında ve 10 sn sınırla yapılır; başlık beklemesi 75 sn ile sınırlı.
+- Bekçi: `agfo-dns-watch.timer` dakikada bir paneli yoklar, yanıt yoksa yeniden başlatır.
+- Servis durdurma süresi 10 sn ile sınırlandı.
+
 ## 1.2.0 — 2026-12-03
 
 - SSH Terminal Domain Center içinde (çerçevesiz): `/agfo/term/open|read|write|resize|close`. Kapı, seçilen sunucunun AGFO SSH Terminal'ine sunucu tarafında WebSocket ile bağlanır (menü jetonu tarayıcıya gitmez); tarayıcı düz HTTPS ile uzun yoklama yapar. Oturum Domain Center oturumuna bağlıdır, kişi başı en çok 6 terminal, 15 dk hareketsizlikte kapanır.

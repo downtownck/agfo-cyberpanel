@@ -4,8 +4,8 @@
 set -euo pipefail
 DIR=/opt/agfo-dns
 [ "$(id -u)" = 0 ] || exit 1
-systemctl disable --now agfo-dns agfo-dns-php >/dev/null 2>&1 || true
-rm -f /etc/systemd/system/agfo-dns.service /etc/systemd/system/agfo-dns-php.service
+systemctl disable --now agfo-dns-watch.timer agfo-dns agfo-dns-php >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/agfo-dns-watch.service /etc/systemd/system/agfo-dns-watch.timer /etc/systemd/system/agfo-dns.service /etc/systemd/system/agfo-dns-php.service
 systemctl daemon-reload
 PORT="$(python3 -c "import json;print(json.load(open('$DIR/config/config.json')).get('port',8827))" 2>/dev/null || echo 8827)"
 if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then

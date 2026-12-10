@@ -36,7 +36,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 APP_NAME = "AGFO DNS"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.2.1"
+HANDSHAKE_TIMEOUT = 10
+IDLE_TIMEOUT = 75
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -621,15 +623,33 @@ class Handler(BaseHTTPRequestHandler):
     do_PUT = handle_any
     do_DELETE = handle_any
 
+    def parse_request(self):
+        # Headers are complete: lift the read limit so relays and uploads run as before.
+        self.connection.settimeout(None)
+        return super().parse_request()
+
     def handle_one_request(self):
         try:
+            self.connection.settimeout(IDLE_TIMEOUT)
             super().handle_one_request()
         except (ConnectionResetError, BrokenPipeError, ssl.SSLError, socket.timeout):
             self.close_connection = True
 
 
 class Server(ThreadingHTTPServer):
+    # The TLS handshake runs in the connection's own thread with a time limit. Doing it inside
+    # accept() let one silent client block the whole panel.
     daemon_threads = True
+
+    def finish_request(self, request, client_address):
+        request.settimeout(HANDSHAKE_TIMEOUT)
+        if isinstance(request, ssl.SSLSocket):
+            try:
+                request.do_handshake()
+            except (OSError, ValueError):
+                return
+        super().finish_request(request, client_address)
+
     allow_reuse_address = True
     request_queue_size = 64
 
@@ -659,7 +679,8 @@ def main():
     httpd = Server((bind, port), Handler)
     scheme = "http"
     if CFG["tls"].get("enabled"):
-        httpd.socket = tls_context().wrap_socket(httpd.socket, server_side=True)
+        httpd.socket = tls_context().wrap_socket(httpd.socket, server_side=True,
+                                                 do_handshake_on_connect=False)
         scheme = "https"
     log.info("%s %s dinlemede: %s://%s:%d (arka uc %s:%s)", APP_NAME, APP_VERSION, scheme, bind, port,
              CFG["backend"].get("host"), CFG["backend"].get("port"))
