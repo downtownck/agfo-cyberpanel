@@ -58,6 +58,7 @@ Description=AGFO Webmail: webmail/autodiscover names for mail domains
 After=network-online.target
 [Service]
 Type=oneshot
+Environment=HOME=/root
 ExecStart=/usr/local/sbin/agfo-webmail-sync
 TimeoutStartSec=900
 X
