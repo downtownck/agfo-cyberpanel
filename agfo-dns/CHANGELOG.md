@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.0 — 2026-12-10
+
+- Amazon SES girişi: `/agfo/smtp/save|test|remove|status`. Şifre panelin ön kapısından doğrudan Postfix'e yazılır (0600), PHP'ye ve kayıtlara geçmez. Amazon girişi kabul etmeden hiçbir ayar değişmez; hata olursa eski ayar geri yüklenir.
+
 ## 1.2.1 — 2026-12-10
 
 - Panel kilitlenmesi düzeltildi: sessiz kalan tek bir bağlantı (ör. internet tarayıcısı) TLS el sıkışmasında bütün paneli durdurabiliyordu. El sıkışma artık bağlantının kendi iş parçacığında ve 10 sn sınırla yapılır; başlık beklemesi 75 sn ile sınırlı.

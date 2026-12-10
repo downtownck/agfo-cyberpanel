@@ -19,6 +19,7 @@ import base64
 import hashlib
 import hmac
 import term_relay
+import smtp_relay
 import html
 import http.client
 import json
@@ -36,7 +37,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote, urlencode
 
 APP_NAME = "AGFO DNS"
-APP_VERSION = "1.2.1"
+APP_VERSION = "1.3.0"
 HANDSHAKE_TIMEOUT = 10
 IDLE_TIMEOUT = 75
 
@@ -379,6 +380,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.simple(403, "bad_origin")
         if path.startswith("/agfo/term/"):
             return self.term(parsed)
+        if path.startswith("/agfo/smtp/"):
+            return self.smtp(parsed)
         return self.proxy()
 
     def term(self, parsed):
@@ -403,6 +406,32 @@ class Handler(BaseHTTPRequestHandler):
             return self.simple(405, "method_not_allowed")
         owner = hashlib.sha256((self.cookie(COOKIE_NAME) or "").encode()).hexdigest()
         code, out = term_relay.handle(owner, parsed.path, body, parse_qs(parsed.query))
+        return self.simple(code, json.dumps(out, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def smtp(self, parsed):
+        body = {}
+        if self.command == "POST":
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                self.drain()
+                return self.simple(415, "json_required")
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                length = 0
+            if length > 4096:
+                self.close_connection = True
+                return self.simple(413, "too_large")
+            try:
+                body = json.loads((self.rfile.read(length) if length else b"").decode("utf-8") or "{}")
+            except ValueError:
+                return self.simple(400, "bad_json")
+            if not isinstance(body, dict):
+                return self.simple(400, "bad_json")
+        query = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+        code, out = smtp_relay.handle(self.command, parsed.path, body, query)
+        if self.command == "POST":
+            audit("smtp" + parsed.path[len("/agfo/smtp"):].replace("/", "_"),
+                  {"ip": self.ip(), "domain": str(body.get("domain") or "")[:253], "ok": bool(out.get("ok"))})
         return self.simple(code, json.dumps(out, ensure_ascii=False), "application/json; charset=utf-8")
 
     def try_token(self, parsed):
