@@ -98,6 +98,18 @@ def main():
         mx["reg_token"] = secrets.token_urlsafe(32)
     if not mx.get("secret"):
         mx["secret"] = secrets.token_hex(32)
+    # Jitsi Meet (gorusme/toplanti): ayri alt alan adi, Docker ile, web yalnizca 127.0.0.1'de
+    mt = cfg.setdefault("meet", {})
+    eh0 = cfg["embed_host"]
+    mt.setdefault("host", os.environ.get("AGFO_RMT_MEET_HOST") or (("meet." + eh0.split(".", 1)[1]) if eh0.count(".") >= 2 else ""))
+    mt["web_port"] = int(os.environ.get("AGFO_RMT_MEET_PORT") or mt.get("web_port") or 18140)
+    mt.setdefault("app_id", "agfo")
+    if not mt.get("secret"):
+        mt["secret"] = secrets.token_hex(32)
+    pw = mt.setdefault("passwords", {})
+    for k in ("JICOFO_AUTH_PASSWORD", "JVB_AUTH_PASSWORD", "JIGASI_XMPP_PASSWORD", "JIGASI_TRANSCRIBER_PASSWORD", "JIBRI_RECORDER_PASSWORD", "JIBRI_XMPP_PASSWORD"):
+        if not pw.get(k):
+            pw[k] = secrets.token_hex(16)
     save(agfo_path, cfg, 0o600)
     base = os.path.dirname(os.path.dirname(agfo_path))
     if mx["server_name"]:
@@ -148,6 +160,10 @@ def main():
         "mx_server": mx["server_name"],
         "mx_reg_token": mx["reg_token"],
         "mx_secret": mx["secret"],
+        "meet_url": ("https://%s" % mt["host"]) if mt["host"] else "",
+        "meet_app": mt["app_id"],
+        "meet_secret": mt["secret"],
+        "meet_ok_file": os.path.join(os.path.dirname(agfo_path), "meet-ok"),
         "allow_ips": cfg["allow_ips"],
         "admin_email": cfg["admin_email"],
         "security": sec,

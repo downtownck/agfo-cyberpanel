@@ -82,6 +82,44 @@ fi
 rm -f /etc/apt/sources.list.d/agfo-continuwuity.list /etc/apt/keyrings/agfo-continuwuity.asc
 [ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-matrix
 
+# Jitsi Meet: kapsayicilar, imajlar, veri, alt alan adi (kurulum actiysa), Docker (kurulum kurduysa)
+MEETINFO="$(python3 -c "import json
+try:
+    m=json.load(open('$MANIFEST'))
+    d=next((str(x.get('preexisting')) for x in m.get('packages',[]) if x.get('name')=='docker-ce'),'none')
+    vh=next((x['path'].split('/')[-2] for x in m.get('files_patched',[]) if x.get('marker')=='agfo-remote-meet'),'')
+    print(d + '|' + m.get('child_domain','') + '|' + vh)
+except Exception: print('none||')" 2>/dev/null)"
+IFS='|' read -r DOCKPRE MEETCHILD MEETVH <<<"$MEETINFO"
+if command -v docker >/dev/null && [ -f "$DIR/meet/docker-compose.yml" ]; then
+  ( cd "$DIR/meet" && docker compose -p agfo-meet --env-file .env down -v --rmi all ) </dev/null >/dev/null 2>&1 || true
+fi
+if [ -n "$MEETVH" ] && [ -f "/usr/local/lsws/conf/vhosts/$MEETVH/vhost.conf" ]; then
+  python3 - "/usr/local/lsws/conf/vhosts/$MEETVH/vhost.conf" <<'PY'
+import os, re, sys
+p = sys.argv[1]; t = open(p).read()
+n = re.sub(r"\n?# agfo-remote-meet:start.*?# agfo-remote-meet:end\n?", "\n", t, flags=re.S)
+st = os.stat(p); open(p + ".tmp", "w").write(n)
+os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid); os.replace(p + ".tmp", p)
+PY
+  RELOAD_LSWS2=1
+fi
+if [ -n "$MEETCHILD" ] && command -v cyberpanel >/dev/null; then
+  cyberpanel deleteChild --childDomain "$MEETCHILD" </dev/null >/dev/null 2>&1 || true
+  RELOAD_LSWS2=1
+fi
+[ "${RELOAD_LSWS2:-0}" = 1 ] && { /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws; }
+if command -v firewall-cmd >/dev/null && [ -n "$MEETVH$MEETCHILD" ]; then
+  firewall-cmd -q --permanent --remove-port=10000/udp 2>/dev/null; firewall-cmd -q --remove-port=10000/udp 2>/dev/null
+fi
+if [ "$DOCKPRE" = "False" ] && command -v docker >/dev/null && [ -z "$(docker ps -aq 2>/dev/null)" ]; then
+  systemctl disable --now docker docker.socket containerd >/dev/null 2>&1 || true
+  DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq docker-ce docker-ce-cli containerd.io docker-compose-plugin docker-buildx-plugin docker-ce-rootless-extras </dev/null >/dev/null 2>&1 || true
+  rm -rf /var/lib/docker /var/lib/containerd
+  rm -f /etc/apt/sources.list.d/agfo-docker.list /etc/apt/keyrings/agfo-docker.asc
+fi
+[ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-meet
+
 # servisler
 systemctl disable --now agfo-remote-apply.path agfo-remote-certwatch.timer agfo-remote-hub agfo-remote-gate agfo-remote >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/agfo-remote-hub.service
@@ -121,7 +159,7 @@ rm -f "$MANIFEST"
 
 # iz denetimi
 LEFT=""
-for f in /etc/systemd/system/agfo-remote-matrix.service /etc/apt/sources.list.d/agfo-continuwuity.list /etc/systemd/system/agfo-remote-hub.service /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-certwatch.timer \
+for f in /etc/apt/sources.list.d/agfo-docker.list /etc/systemd/system/agfo-remote-matrix.service /etc/apt/sources.list.d/agfo-continuwuity.list /etc/systemd/system/agfo-remote-hub.service /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-certwatch.timer \
          /usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py /var/lib/agfo/menu.d/$SLUG.json /var/lib/agfo/remote-menu; do
   [ -e "$f" ] && LEFT="$LEFT $f"
 done
@@ -130,6 +168,7 @@ done
 if [ "${AGFO_KEEP_CONFIG:-0}" != 1 ]; then
   [ -e "$DIR" ] && LEFT="$LEFT $DIR"
   [ -e /var/lib/agfo-remote-matrix ] && LEFT="$LEFT /var/lib/agfo-remote-matrix"
+  [ -e /var/lib/agfo-remote-meet ] && LEFT="$LEFT /var/lib/agfo-remote-meet"
   id agfo-remote >/dev/null 2>&1 && LEFT="$LEFT kullanici:agfo-remote"
 fi
 if [ -n "$LEFT" ]; then echo "[$SLUG] kalan izler:$LEFT"; exit 1; fi

@@ -15,6 +15,10 @@
 
 
 
+## 2.13.0 — 2026-12-11
+- Jitsi Meet (sesli/görüntülü görüşme ve toplantı) sunucu tarafı: meet.agfo.net.tr alt alan adı (CyberPanel + PowerDNS + Let's Encrypt), Docker ile docker-jitsi-meet stable-11509-2, web yalnızca 127.0.0.1:18140, medya UDP 10000 (firewalld). Toplantıyı yalnızca AGFO Remote kullanıcıları açar (JWT); misafir link ile katılır, bekleme odası açık.
+- Hub: "call", "callreply", "meet", "meetinvite" iletileri; welcome'da meet bayrağı.
+- Kaldırma: kapsayıcılar ve imajlar, veri, vekil bloğu, alt alan adı (kurulum açtıysa), UDP 10000, Docker (kurulum kurduysa ve başka kapsayıcı yoksa).
 ## 2.12.0 — 2026-12-11
 - Aynı ağda doğrudan bağlantı (istemci 2.2.0): ekran sahibi oturum başında yerel bir port açar, adreslerini ve oturuma özel anahtarı sunucu üzerinden bildirir; izleyici doğrudan bağlanabilirse ekran kareleri, fare/klavye ve kare onayları bu yoldan gider (AES-256 + HMAC-SHA256). Bağlanamazsa ya da bağlantı koparsa sunucu yolu sürer. Üst çubukta "Yerel ağ" / "Sunucu üzerinden" görünür.
 - Not: Windows güvenlik duvarı ekran sahibinde ilk seferde izin sorabilir; izin verilmezse sunucu yolu kullanılır.

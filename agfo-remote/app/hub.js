@@ -174,6 +174,23 @@ function endSession(sid, reason) {
 function nameOf(cid) { const c = clients.get(cid); if (c) return c.name + (c.host ? ' (' + c.host + ')' : ''); const m = machines[cid]; return m ? m.name : cid; }
 
 // Gecidin yonetim ekrani icin ic uclar (gecit tokeni basligi zorunlu)
+// ---- Jitsi Meet: gorusme ve toplanti (JWT ile; misafir yalnizca link ile katilir) ----
+function meetOn() { return !!(cfg.meet_url && cfg.meet_secret && cfg.meet_ok_file && fs.existsSync(cfg.meet_ok_file)); }
+function b64u(b) { return Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'); }
+function meetJwt(name, cid) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64u(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64u(JSON.stringify({ iss: cfg.meet_app, aud: cfg.meet_app, sub: '*', room: '*', nbf: now - 10, exp: now + 12 * 3600,
+    context: { user: { name: String(name || 'AGFO'), id: String(cid || ''), moderator: 'true', affiliation: 'owner' } }, moderator: true }));
+  const sig = b64u(crypto.createHmac('sha256', cfg.meet_secret).update(head + '.' + body).digest());
+  return head + '.' + body + '.' + sig;
+}
+function meetRoom() { return 'agfo' + crypto.randomBytes(6).toString('hex'); }
+function meetUrl(room, c, skipPrejoin) {
+  return cfg.meet_url + '/' + room + '?jwt=' + meetJwt(c.name, c.cid) + (skipPrejoin ? '#config.prejoinConfig.enabled=false' : '');
+}
+function cleanRoom(r) { r = String(r || ''); return /^agfo[a-f0-9]{12}$/.test(r) ? r : null; }
+
 function internal(req) { return eqTok(String(req.headers['x-agfo-internal'] || ''), String(cfg.token || '')); }
 const server = http.createServer((req, res) => {
   if (req.url === '/hub/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + clients.size); }
@@ -236,7 +253,7 @@ wss.on('connection', (ws, req) => {
       machines[cid] = { name, host, user, ver: me.ver, ip, key: a.label, last: Date.now(), sh: prevSh || (mid ? sh : null) || undefined };
       saveMachines();
       log('giris ' + name + ' (' + host + (user ? '/' + user : '') + ', ' + ip + ', ' + me.ver + ', ' + a.label + ')');
-      send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion() });
+      send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion(), meet: meetOn() });
       if (MX && m.mx) mxSend(ws, cid, name);
       broadcastList();
       return;
@@ -293,6 +310,37 @@ wss.on('connection', (ws, req) => {
         const v = clients.get(s.viewer); if (v) send(v.ws, m);
         return;
       }
+      case 'call': { // goruntulu arama: arayan ve aranan icin ayri giris linki
+        if (!meetOn()) return send(ws, { t: 'error', msg: 'Görüşme sunucusu hazır değil' });
+        const target = clients.get(String(m.to || ''));
+        if (!target || target === me) return send(ws, { t: 'error', msg: 'Kişi çevrimiçi değil' });
+        const room = meetRoom();
+        log('arama ' + me.name + ' -> ' + target.name);
+        send(target.ws, { t: 'call', room, from: { id: me.cid, name: me.name }, url: meetUrl(room, target, true) });
+        send(ws, { t: 'callurl', room, to: { id: target.cid, name: target.name }, url: meetUrl(room, me, true) });
+        return;
+      }
+      case 'callreply': { // aranan reddetti
+        const target = clients.get(String(m.to || ''));
+        if (target) send(target.ws, { t: 'callreply', room: cleanRoom(m.room), ok: !!m.ok, from: { id: me.cid, name: me.name } });
+        return;
+      }
+      case 'meet': { // yeni toplanti: kendi giris linki + misafir linki
+        if (!meetOn()) return send(ws, { t: 'error', msg: 'Görüşme sunucusu hazır değil' });
+        const room = meetRoom();
+        log('toplanti ' + me.name + ' ' + room);
+        send(ws, { t: 'meeturl', room, url: meetUrl(room, me, false), guest: cfg.meet_url + '/' + room });
+        return;
+      }
+      case 'meetinvite': { // toplantiya bilgisayar davet et
+        const room = cleanRoom(m.room);
+        if (!room || !meetOn()) return;
+        for (const id of [].concat(m.to || []).slice(0, 50)) {
+          const target = clients.get(String(id));
+          if (target && target !== me) send(target.ws, { t: 'meetinvite', room, from: { id: me.cid, name: me.name }, url: meetUrl(room, target, false) });
+        }
+        return;
+      }
       case 'msg': { // izinsiz mesaj (oturum gerekmez)
         const target = clients.get(String(m.to || ''));
         const text = String(m.text || '').slice(0, 4000);
@@ -316,7 +364,7 @@ wss.on('connection', (ws, req) => {
         me.name = n; if (machines[me.cid]) machines[me.cid].name = n; saveMachines();
         if (MX && mxTokens[me.cid]) { const tk = mxTokens[me.cid]; mxReq('PUT', '/_matrix/client/v3/profile/' + encodeURIComponent(tk.user) + '/displayname', { displayname: n }, tk.token); }
         log('ad ' + me.host + ' -> ' + n);
-        send(ws, { t: 'welcome', me: { id: me.cid, name: n }, cv: clientVersion() });
+        send(ws, { t: 'welcome', me: { id: me.cid, name: n }, cv: clientVersion(), meet: meetOn() });
         return broadcastList();
       }
       case 'ping': return send(ws, { t: 'pong' });

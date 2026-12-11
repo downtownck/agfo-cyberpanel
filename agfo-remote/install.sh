@@ -18,8 +18,11 @@
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 #   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
+#   AGFO_RMT_MEET=1              gorusme/toplanti icin Jitsi Meet (Docker; 0 kapatir)
+#   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
+#   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.12.0"
+APP_VERSION="2.13.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -480,11 +483,153 @@ elif command -v zip >/dev/null; then
   ( cd "$HERE" && zip -qr "/var/lib/agfo/packages/$SLUG/$SLUG-$APP_VERSION.zip" . -x '*__pycache__*' ) || true
 fi
 
+# --- Jitsi Meet: sesli/goruntulu gorusme ve toplanti (Docker, https://<meet_host>) ---
+MEET_OK=0; MEET_DOCKER_PRE=1; MEET_CHILD_OURS=0; MEET_HOST=""; MEET_VER="stable-11509-2"
+MEET_HOST="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('meet',{}).get('host',''))")"
+MEET_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('meet',{}).get('web_port',18140))")"
+MEET_DATA=/var/lib/agfo-remote-meet
+rm -f "$CFG/meet-ok"
+if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/dev/null; then
+  MASTER="${MEET_HOST#*.}"
+  MVH="/usr/local/lsws/conf/vhosts/$MEET_HOST/vhost.conf"
+  # 1) alt alan adi: CyberPanel (OLS sanal sunucu + PowerDNS A kaydi) ve Let's Encrypt sertifikasi
+  if [ ! -f "$MVH" ] && command -v cyberpanel >/dev/null && [ -d "/usr/local/lsws/conf/vhosts/$MASTER" ]; then
+    MP="$(cat /etc/cyberpanel/mysqlPassword 2>/dev/null || true)"
+    MOWNER="$(mysql -uroot -p"$MP" -N -e "select a.userName from cyberpanel.websiteFunctions_websites w join cyberpanel.loginSystem_administrator a on a.id=w.admin_id where w.domain='$MASTER'" 2>/dev/null | head -1)"
+    MPHP="$(mysql -uroot -p"$MP" -N -e "select phpSelection from cyberpanel.websiteFunctions_websites where domain='$MASTER'" 2>/dev/null | head -1 | sed 's/PHP //')"
+    say "Jitsi: $MEET_HOST alt alan adi aciliyor (sahip ${MOWNER:-admin}, PHP ${MPHP:-8.3})"
+    cyberpanel createChild --masterDomain "$MASTER" --childDomain "$MEET_HOST" --owner "${MOWNER:-admin}" --php "${MPHP:-8.3}" </dev/null >"$CFG/meet-child.log" 2>&1 || true
+    if [ -f "$MVH" ]; then date -Iseconds > "$CFG/meet-child-ours"; else tail -5 "$CFG/meet-child.log"; say "UYARI: $MEET_HOST alt alan adi acilamadi"; fi
+  fi
+  [ -f "$CFG/meet-child-ours" ] && MEET_CHILD_OURS=1
+  if [ -f "$MVH" ] && [ ! -s "/etc/letsencrypt/live/$MEET_HOST/fullchain.pem" ]; then
+    cyberpanel issueSSL --domainName "$MEET_HOST" </dev/null >>"$CFG/meet-child.log" 2>&1 || true
+  fi
+  # 2) Docker (resmi depo); yoksa kurulur ve kaldirmada geri alinir
+  if [ -f "$MVH" ]; then
+    if ! command -v docker >/dev/null; then
+      say "Jitsi: Docker kuruluyor"
+      install -m 0755 -d /etc/apt/keyrings
+      if curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/agfo-docker.asc </dev/null; then
+        chmod a+r /etc/apt/keyrings/agfo-docker.asc
+        echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/agfo-docker.asc] https://download.docker.com/linux/ubuntu $(. /etc/os-release; echo "$VERSION_CODENAME") stable" > /etc/apt/sources.list.d/agfo-docker.list
+        if apt-get update -qq </dev/null >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+             docker-ce docker-ce-cli containerd.io docker-compose-plugin </dev/null >"$CFG/meet-docker.log" 2>&1; then
+          date -Iseconds > "$CFG/meet-docker-ours"
+        else
+          tail -5 "$CFG/meet-docker.log"; say "UYARI: Docker kurulamadi"
+        fi
+      fi
+    fi
+    [ -f "$CFG/meet-docker-ours" ] && MEET_DOCKER_PRE=0
+  fi
+  # 3) docker-jitsi-meet (surum sabit), ayarlar her kurulumda yeniden yazilir; parolalar config.json'da kalir
+  if [ -f "$MVH" ] && command -v docker >/dev/null; then
+    systemctl enable --now docker </dev/null >/dev/null 2>&1 || true
+    MD="$DIR/meet"
+    if [ "$(cat "$MD/.version" 2>/dev/null)" != "$MEET_VER" ]; then
+      TMPM="$(mktemp -d)"
+      if curl -fsSL "https://codeload.github.com/jitsi/docker-jitsi-meet/tar.gz/refs/tags/$MEET_VER" -o "$TMPM/m.tgz" </dev/null && tar xzf "$TMPM/m.tgz" -C "$TMPM"; then
+        rm -rf "$MD"; mkdir -p "$MD"; cp -a "$TMPM"/docker-jitsi-meet-*/. "$MD/"; echo "$MEET_VER" > "$MD/.version"
+      else
+        say "UYARI: docker-jitsi-meet indirilemedi"
+      fi
+      rm -rf "$TMPM"
+    fi
+    if [ -f "$MD/docker-compose.yml" ]; then
+      PUB_IP="$(dig +short A "$MEET_HOST" 2>/dev/null | grep -E '^[0-9.]+$' | head -1)"
+      [ -n "$PUB_IP" ] || PUB_IP="$(hostname -I | awk '{print $1}')"
+      install -d -m 0750 "$MEET_DATA"
+      for d in web transcripts prosody/config prosody/prosody-plugins-custom jicofo jvb jigasi jibri; do mkdir -p "$MEET_DATA/$d"; done
+      python3 - "$CFG/config.json" "$MD/.env" "$MEET_DATA" "$MEET_PORT" "$MEET_HOST" "$PUB_IP" <<'PY'
+import json, os, sys
+cp, envp, data, port, host, ip = sys.argv[1:7]
+mt = json.load(open(cp))["meet"]
+env = {
+  "CONFIG": data, "HTTP_PORT": "127.0.0.1:%s" % port, "HTTPS_PORT": "127.0.0.1:%d" % (int(port) + 1),
+  "TZ": "Europe/Istanbul", "PUBLIC_URL": "https://" + host, "JVB_ADVERTISE_IPS": ip, "JVB_PORT": "10000",
+  "ENABLE_LETSENCRYPT": "0", "ENABLE_HTTP_REDIRECT": "0", "ENABLE_XMPP_WEBSOCKET": "1", "ENABLE_COLIBRI_WEBSOCKET": "1",
+  "ENABLE_AUTH": "1", "ENABLE_GUESTS": "1", "AUTH_TYPE": "jwt", "JWT_APP_ID": mt["app_id"], "JWT_APP_SECRET": mt["secret"],
+  "JWT_ACCEPTED_ISSUERS": mt["app_id"], "JWT_ACCEPTED_AUDIENCES": mt["app_id"], "JWT_ALLOW_EMPTY": "0",
+  "ENABLE_LOBBY": "1", "ENABLE_PREJOIN_PAGE": "1", "ENABLE_RECORDING": "0", "ENABLE_TRANSCRIPTIONS": "0",
+  "DEFAULT_LANGUAGE": "tr", "ENABLE_WELCOME_PAGE": "0", "ENABLE_CLOSE_PAGE": "0",
+  "RESTART_POLICY": "unless-stopped",
+}
+env.update(mt["passwords"])
+with open(envp + ".tmp", "w") as fh:
+    fh.write("# AGFO Remote tarafindan uretilir; elle degistirmeyin\n")
+    for k, v in env.items():
+        fh.write("%s=%s\n" % (k, v))
+os.chmod(envp + ".tmp", 0o600)
+os.replace(envp + ".tmp", envp)
+PY
+      say "Jitsi: kapsayicilar baslatiliyor (ilk kurulumda imajlar iner)"
+      if ( cd "$MD" && docker compose -p agfo-meet --env-file .env up -d --remove-orphans ) </dev/null >"$CFG/meet-up.log" 2>&1; then
+        for i in $(seq 1 60); do
+          [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$MEET_PORT/" || true)" = 200 ] && { MEET_OK=1; break; }
+          sleep 3
+        done
+      fi
+      [ "$MEET_OK" = 1 ] || { tail -8 "$CFG/meet-up.log"; say "UYARI: Jitsi web yanit vermiyor"; }
+    fi
+  fi
+  # 4) medya portu (UDP 10000) ve OLS vekili
+  if [ "$MEET_OK" = 1 ]; then
+    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+      firewall-cmd --permanent --add-port=10000/udp >/dev/null 2>&1 && firewall-cmd --reload >/dev/null 2>&1 || true
+    fi
+    python3 - "$MVH" "$MEET_PORT" <<'PY'
+import os, re, sys
+p, port = sys.argv[1:3]
+t = open(p).read()
+t = re.sub(r"\n?# agfo-remote-meet:start.*?# agfo-remote-meet:end\n?", "\n", t, flags=re.S)
+block = """
+# agfo-remote-meet:start
+extprocessor agforemotemeet {
+  type                    proxy
+  address                 http://127.0.0.1:%s
+  maxConns                300
+  pcKeepAliveTimeout      600
+  initTimeout             60
+  retryTimeout            0
+  respBuffer              0
+}
+
+context / {
+  type                    proxy
+  handler                 agforemotemeet
+  addDefaultCharset       off
+}
+
+websocket /xmpp-websocket {
+  address                 127.0.0.1:%s
+}
+
+websocket /colibri-ws/ {
+  address                 127.0.0.1:%s
+}
+# agfo-remote-meet:end
+""" % (port, port, port)
+# CyberPanel'in kok baglamini (context /) cikar; vekil kokten sunar
+t = re.sub(r"\ncontext / \{[^}]*\}\n", "\n", t)
+st = os.stat(p)
+open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
+os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)
+os.replace(p + ".tmp", p)
+PY
+    /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
+    sleep 3
+    code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$MEET_HOST:443:127.0.0.1" "https://$MEET_HOST/" || true)"
+    if [ "$code" = 200 ]; then date -Iseconds > "$CFG/meet-ok"; else MEET_OK=0; say "UYARI: https://$MEET_HOST yanit vermiyor ($code)"; fi
+  fi
+fi
+
 # --- manifest ---
 MX_HAS=0; [ -f /etc/systemd/system/agfo-remote-matrix.service ] && MX_HAS=1
-python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" "$([ $EMBED_OK = 1 ] && echo "$EMBED_HOST")" "$MX_HAS" "$MX_PKG_PRE" "$MX_VER" <<'PY'
+MEET_HAS=0; [ -f "$DIR/meet/docker-compose.yml" ] && MEET_HAS=1
+python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" "$([ $EMBED_OK = 1 ] && echo "$EMBED_HOST")" "$MX_HAS" "$MX_PKG_PRE" "$MX_VER" "$MEET_HAS" "$MEET_HOST" "$MEET_DOCKER_PRE" "$MEET_CHILD_OURS" "$MEET_VER" <<'PY'
 import json, os, sys, datetime
-p, ver, port, via, menu, nodev, mcv, gport, dc, embed, mxhas, mxpre, mxver = sys.argv[1:14]
+p, ver, port, via, menu, nodev, mcv, gport, dc, embed, mxhas, mxpre, mxver, meethas, meethost, dockpre, childours, meetver = sys.argv[1:19]
 m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.now().isoformat(timespec="seconds"),
      "server": "netcup",
      "paths": ["/opt/agfo-remote"],
@@ -510,6 +655,17 @@ if mxhas == "1":
     m["paths"].append("/var/lib/agfo-remote-matrix")
     m["packages"] = [{"name": "continuwuity", "preexisting": mxpre == "1"}]
     m["upstream"]["continuwuity"] = mxver
+if meethas == "1":
+    m["paths"].append("/var/lib/agfo-remote-meet")
+    m["ports"].append({"port": 10000, "proto": "udp", "via": "firewalld"})
+    m["files_patched"].append({"path": "/usr/local/lsws/conf/vhosts/%s/vhost.conf" % meethost, "marker": "agfo-remote-meet"})
+    m["docker"] = {"project": "agfo-meet", "dir": "/opt/agfo-remote/meet"}
+    m["packages"].append({"name": "docker-ce", "preexisting": dockpre == "1"})
+    if dockpre != "1":
+        m["files_added"] += ["/etc/apt/sources.list.d/agfo-docker.list", "/etc/apt/keyrings/agfo-docker.asc"]
+    if childours == "1":
+        m["child_domain"] = meethost
+    m["upstream"]["docker-jitsi-meet"] = meetver
 os.makedirs(os.path.dirname(p), exist_ok=True)
 open(p, "w").write(json.dumps(m, indent=1))
 os.chmod(p, 0o600)
@@ -522,6 +678,7 @@ echo " Giris      : token'li menu linki -> tek kullanimlik jeton (sifre/2FA soru
 echo " Dogrulama  : $SEC_MODE (AGFO Remote panelinden degistirilir)"
 echo " Menu       : tek link -> AGFO Remote paneli (Uygulama, Bilgisayarlar, ayarlar; MeshCentral dugmesi)"
 echo " Uygulama   : panel -> Uygulama -> Indir -> herkes ayni AGFO-Remote.zip -> kur.bat (hub: wss://$EMBED_HOST/hub)"
+echo " Gorusme    : $([ $MEET_OK = 1 ] && echo "Jitsi Meet https://$MEET_HOST (UDP 10000)" || echo 'Jitsi yok')"
 echo " Mesajlasma : $([ $MX_OK = 1 ] && echo "Matrix (Continuwuity ${MX_VER:-?}) https://$EMBED_HOST/_matrix" || echo 'Matrix yok; mesajlar hub uzerinden')"
 echo " Domain Center: $([ $EMBED_OK = 1 ] && echo "icinde acilir (https://$EMBED_HOST)" || echo 'yeni sekmede acilir')"
 echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"
