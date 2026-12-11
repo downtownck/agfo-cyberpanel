@@ -30,7 +30,7 @@ Ortak tasarım kuralları:
 | [agfo-mail-gate](agfo-mail-gate/) | 1.2.0 | Purelymail anahtarını sunucuda saklar; WordPress sitelerine ve Domain Center'a yalnız izin verilen (ya da tüm) alan adlarında hesap ekleme/kapatma/şifre izni verir (yalnız 127.0.0.1:18127) |
 | [agfo-deploy-center](agfo-deploy-center/) | 2.0.0 | **AGFO Site Center** — Netcup: site sağlığı, iki sunucunun araçları tek ekranda, iki sunucudaki WordPress eklentilerinin envanteri, git + ZIP arşivi ve kurulu sitelere sıralı dağıtım (önce agfo.dev, sağlık kontrolü, otomatik geri alma) — port 8829 |
 | [agfo-domain-manager](agfo-domain-manager/) | 0.6.2 | Netcup üzerinden iki sunucu yönetimi, doğrulanmış Tailscale SSH geçişi, mail şablonu, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
-| [agfo-remote](agfo-remote/) | 1.4.1 | MeshCentral ile Windows PC uzaktan yönetimi: ekran kontrolü, dosya, uzak PowerShell, envanter; token'lı tek tık giriş (Netcup, port 8831 + 8832) |
+| [agfo-remote](agfo-remote/) | 1.4.2 | MeshCentral ile Windows PC uzaktan yönetimi: ekran kontrolü, dosya, uzak PowerShell, envanter; token'lı tek tık giriş (Netcup, port 8831 + 8832) |
 
 ## Hızlı kurulum
 

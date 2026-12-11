@@ -1,5 +1,8 @@
 # AGFO Remote — Değişiklikler
 
+## 1.4.2 — 2026-12-11
+- Düzeltme: Domain Center içinde WebSocket "invalidorigin" ile kapanıyordu. MeshCentral `allowedOrigin` listesine panel adı ve `remote.agfo.net.tr` eklendi.
+
 ## 1.4.1 — 2026-12-11
 - Düzeltme: Domain Center içinde "Web soketine bağlanılamıyor". OpenLiteSpeed'in vekil bloğu WebSocket yanıtındaki `Connection: Upgrade` başlığını siliyordu. Artık WebSocket istekleri `websocket /` yönergesiyle geçidin yerel aktarıcısına (127.0.0.1:18131, şifresiz → TLS ile MeshCentral) gider.
 

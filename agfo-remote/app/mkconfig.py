@@ -134,9 +134,11 @@ def main():
     if cfg["embed_host"]:
         st["allowedFramingOrigins"] = "https://agfo.net.tr"
         st["trustedProxy"] = "127.0.0.1"
+        mc.setdefault("domains", {}).setdefault("", {})["allowedOrigin"] = [host, cfg["embed_host"]]
     else:
         st.pop("allowedFramingOrigins", None)
         st.pop("trustedProxy", None)
+        mc.get("domains", {}).get("", {}).pop("allowedOrigin", None)
     st.setdefault("autoBackup", {"backupIntervalHours": 24, "keepLastDaysBackup": 14,
                                  "backupPath": "/opt/agfo-remote/mc/meshcentral-backups"})
     if cfg["allow_ips"]:
