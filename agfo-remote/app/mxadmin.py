@@ -36,7 +36,7 @@ def main():
         return 0
     log = subprocess.run(["journalctl", "-u", "agfo-remote-matrix", "-o", "cat", "--no-pager"],
                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, universal_newlines=True).stdout
-    toks = re.findall(r"registration token ([A-Za-z0-9]+)", log)
+    toks = re.findall(r"using the registration token ([A-Za-z0-9]{8,})", log)
     if not toks:
         print("ilk kullanici anahtari journal'da bulunamadi")
         return 2

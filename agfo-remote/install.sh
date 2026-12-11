@@ -19,7 +19,7 @@
 #   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
 set -euo pipefail
-APP_VERSION="2.7.1"
+APP_VERSION="2.7.2"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -229,7 +229,7 @@ UNIT
       [ "$MX_OK" = 1 ] || { journalctl -u agfo-remote-matrix -n 15 --no-pager; say "UYARI: Matrix yanit vermiyor"; }
       # ilk kullanici (sunucu yoneticisi): bu acilmadan ayardaki kayit anahtari calismaz
       if [ "$MX_OK" = 1 ]; then
-        python3 "$DIR/app/mxadmin.py" "$MX_PORT" "$CFG/matrix-admin.json" | sed "s/^/[$SLUG] Matrix: /"
+        python3 "$DIR/app/mxadmin.py" "$MX_PORT" "$CFG/matrix-admin.json" | sed "s/^/[$SLUG] Matrix: /" || say "UYARI: Matrix yonetici hesabi acilamadi; mesajlar hub uzerinden calisir"
       fi
     fi
   fi

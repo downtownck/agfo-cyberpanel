@@ -10,6 +10,10 @@
 
 
 
+
+## 2.7.2 — 2026-12-11
+- Matrix ilk kullanıcı anahtarı doğru okunur ("using the registration token …"); 2.7.1 "token you set" cümlesindeki "you" kelimesini alıyordu.
+- Yönetici hesabı açılamazsa kurulum durmaz (uyarı verir; mesajlar hub üzerinden çalışır).
 ## 2.7.1 — 2026-12-11
 - Matrix: Continuwuity'nin ilk kullanıcısı (sunucu yöneticisi "agfo") kurulumda, ilk açılış anahtarı journal'dan okunarak açılır; bu yapılmadan ayardaki kayıt anahtarı çalışmıyordu (bilgisayar hesapları "Invalid registration token" ile açılamıyordu). Bilgiler config/matrix-admin.json (0600).
 - Paket kurulumu girdisiz (</dev/null, confold): betik arka planda/terminalde durmaz.
