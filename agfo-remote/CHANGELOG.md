@@ -1,5 +1,11 @@
 # AGFO Remote — Değişiklikler
 
+## 2.0.0 — 2026-12-11
+- **AGFO Remote uygulaması** (kendi istemcimiz, `client/`): C# 5 / .NET Framework 4 WinForms, dış kütüphane yok. Kişi listesi ve çevrimiçi durum, çift tıkla bağlan, karşı tarafta izin penceresi (40 sn sonra kendiliğinden ret), ekran paylaşımı (JPEG, değişince gönderim, onaylı akış), fare/klavye (SendInput), "X ekranınızı görüyor · Bitir" çubuğu, sistem tepsisi, Windows ile başlat.
+- Kurulum: kişi linkinden kişiye özel `AGFO-Remote.zip` (kaynak + `kur.bat` + kişisel anahtar). `kur.bat` programı Windows'taki `csc.exe` ile o bilgisayarda derler, `%LOCALAPPDATA%\AGFO Remote` altına kurar, kısayol ve otomatik başlatma ekler. `kaldir.bat` kaldırır.
+- **Hub** (`agfo-remote-hub`, iç port 18132): kimlik kişi anahtarı, kişi listesi/çevrimiçi durum, istek → izin, ekran (yalnız ekran sahibinden izleyiciye) ve girdi (yalnız izleyiciden ekran sahibine) aktarımı, oturum kaydı. Dışarıya `wss://remote.agfo.net.tr/hub` (OpenLiteSpeed `websocket /hub`).
+- Kişi sayfasında öne "AGFO Remote uygulaması", MeshCentral tek seferlik bağlantı yedek olarak.
+
 ## 1.5.0 — 2026-12-11
 - Kişiler: Ayarlar ekranından toplu ekleme ("Ad Soyad; e-posta", her satıra bir kişi) ve silme. Her kişiye ayrı MeshCentral grubu (bildirim + gizlilik çubuğu) ve token'lı kişisel link.
 - Kişi sayfası (`/k/<token>`): kurulmadan bağlanan program (yalnız "Connect") ve 60 dk geçerli 6 haneli kod. Program geçit üzerinden verilir; MeshCentral giriş anahtarı kişilere gitmez.

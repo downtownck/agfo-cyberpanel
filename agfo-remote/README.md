@@ -42,6 +42,15 @@ MeshCentral'a. Domain Center menüsündeki Remote ve Remote Ayarlar bu adresten 
 - Doğrulama yöntemi Ayarlar ekranından, yeni hesap kaydı kapalı, `AGFO_RMT_ALLOW_IPS` ile panel girişi IP'ye bağlanabilir (ajanları etkilemez).
 - Uzak masaüstü açıkken kullanıcının ekranında "AGFO Remote" gizlilik çubuğu görünür.
 
+## AGFO Remote uygulaması (kendi istemcimiz)
+
+1. Ayarlar → Kişiler'den kişileri ekleyin; her kişinin linki listede.
+2. Kişi linki açar, **Paketi indir** → `AGFO-Remote.zip`. ZIP'i çıkarır, `kur.bat`'a çift tıklar.
+   Program o bilgisayarda derlenir (`csc.exe`, .NET Framework 4), kurulur ve açılır.
+3. Uygulamada ekip ve çevrimiçi durumu görünür; çift tıklayınca karşı tarafa izin sorulur.
+
+Kaynak `client/` klasöründe; sunucu tarafı `app/hub.js` (`agfo-remote-hub`, 127.0.0.1:18132 → `wss://remote.agfo.net.tr/hub`).
+
 ## Kodla bağlanma
 
 1. Ayarlar → Kişiler: "Ad Soyad; e-posta" satırlarını yapıştırıp Ekle. Her kişinin linki listede.
