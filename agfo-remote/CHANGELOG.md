@@ -15,6 +15,8 @@
 
 
 
+## 2.14.1 — 2026-12-11
+- Jitsi kurulumu: veri klasörleri kapsayıcı kullanıcısına (uid 1000) verilir; jicofo/jvb iç portları 18142/18143 (8888 ve 8080 sunucuda doluydu); prosody hazır olmadan diğerleri başlamazsa "up" yeniden denenir.
 ## 2.14.0 — 2026-12-11
 - İstemci 2.3.0: görüntülü arama (bilgisayar sayfasında "Görüntülü ara", listede ve sağ tık menüsünde); karşı tarafta sağ altta "… arıyor · Katıl / Reddet" (40 sn). Sol menüde "Toplantı": toplantı başlat, misafir linkini kopyala, bilgisayarları davet et ("… sizi toplantıya çağırıyor · Katıl"). Görüşme Edge uygulama penceresinde (yoksa varsayılan tarayıcıda) açılır.
 - Kurulum: Jitsi bölümünde yeni açılan alt alan adı DNS'te henüz çözülmezken kurulum duruyordu (pipefail) — düzeltildi.

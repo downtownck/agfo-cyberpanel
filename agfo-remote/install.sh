@@ -20,9 +20,9 @@
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
 #   AGFO_RMT_MEET=1              gorusme/toplanti icin Jitsi Meet (Docker; 0 kapatir)
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
-#   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1); medya UDP 10000
+#   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.14.0"
+APP_VERSION="2.14.1"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -541,7 +541,9 @@ if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/
       [ -n "$PUB_IP" ] || PUB_IP="$(dig +short A "$MASTER" 2>/dev/null | grep -E '^[0-9.]+$' | head -1 || true)"
       [ -n "$PUB_IP" ] || PUB_IP="$(hostname -I | awk '{print $1}' || true)"
       install -d -m 0750 "$MEET_DATA"
-      for d in web transcripts prosody/config prosody/prosody-plugins-custom jicofo jvb jigasi jibri; do mkdir -p "$MEET_DATA/$d"; done
+      for d in web web/custom-ca storage/web storage/transcripts storage/prosody tmp/web-load-test transcripts prosody/config prosody/prosody-plugins-custom prosody/custom-ca \
+               jicofo jicofo/custom-ca jvb jvb/custom-ca jigasi jibri; do mkdir -p "$MEET_DATA/$d"; done
+      chown -R 1000:1000 "$MEET_DATA"   # kapsayicilar uid 1000 ile calisir
       python3 - "$CFG/config.json" "$MD/.env" "$MEET_DATA" "$MEET_PORT" "$MEET_HOST" "$PUB_IP" <<'PY'
 import json, os, sys
 cp, envp, data, port, host, ip = sys.argv[1:7]
@@ -549,6 +551,7 @@ mt = json.load(open(cp))["meet"]
 env = {
   "CONFIG": data, "HTTP_PORT": "127.0.0.1:%s" % port, "HTTPS_PORT": "127.0.0.1:%d" % (int(port) + 1),
   "TZ": "Europe/Istanbul", "PUBLIC_URL": "https://" + host, "JVB_ADVERTISE_IPS": ip, "JVB_PORT": "10000",
+  "JICOFO_REST_PORT": str(int(port) + 2), "JVB_COLIBRI_PORT": str(int(port) + 3),
   "ENABLE_LETSENCRYPT": "0", "ENABLE_HTTP_REDIRECT": "0", "ENABLE_XMPP_WEBSOCKET": "1", "ENABLE_COLIBRI_WEBSOCKET": "1",
   "ENABLE_AUTH": "1", "ENABLE_GUESTS": "1", "AUTH_TYPE": "jwt", "JWT_APP_ID": mt["app_id"], "JWT_APP_SECRET": mt["secret"],
   "JWT_ACCEPTED_ISSUERS": mt["app_id"], "JWT_ACCEPTED_AUDIENCES": mt["app_id"], "JWT_ALLOW_EMPTY": "0",
@@ -565,12 +568,15 @@ os.chmod(envp + ".tmp", 0o600)
 os.replace(envp + ".tmp", envp)
 PY
       say "Jitsi: kapsayicilar baslatiliyor (ilk kurulumda imajlar iner)"
-      if ( cd "$MD" && docker compose -p agfo-meet --env-file .env up -d --remove-orphans ) </dev/null >"$CFG/meet-up.log" 2>&1; then
-        for i in $(seq 1 60); do
+      # prosody saglikli olmadan digerleri baslamayabilir: gerekirse bir kez daha "up"
+      for attempt in 1 2 3; do
+        ( cd "$MD" && docker compose -p agfo-meet --env-file .env up -d --remove-orphans ) </dev/null >>"$CFG/meet-up.log" 2>&1 || true
+        for i in $(seq 1 30); do
           [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$MEET_PORT/" || true)" = 200 ] && { MEET_OK=1; break; }
           sleep 3
         done
-      fi
+        [ "$MEET_OK" = 1 ] && break
+      done
       [ "$MEET_OK" = 1 ] || { tail -8 "$CFG/meet-up.log"; say "UYARI: Jitsi web yanit vermiyor"; }
     fi
   fi
