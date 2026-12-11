@@ -14,8 +14,14 @@ namespace AgfoRemote
 {
     internal class HostSession : IHostSession
     {
-        const int MaxWidth = 1600;
-        const long Quality = 55L;
+        // Goruntu ayari (izleyici secer): 0 Hiz, 1 Dengeli, 2 Kalite
+        static readonly int[] ModeWidth = { 1280, 1600, 2560 };
+        static readonly long[] ModeQuality = { 40L, 60L, 82L };
+        static readonly int[] ModeInterval = { 25, 40, 60 };
+        static readonly int[] ModeCredit = { 4, 3, 3 };
+        volatile int mode = 1;
+        int MaxWidth { get { return ModeWidth[mode]; } }
+        int MaxCredit { get { return ModeCredit[mode]; } }
 
         readonly Hub hub;
         readonly string sid;
@@ -53,6 +59,7 @@ namespace AgfoRemote
             string t = Json.Str(m, "t");
             if (t == "ack") { lock (gate) { credit = Math.Min(MaxCredit, credit + 1); Monitor.PulseAll(gate); } return; }
             if (t == "in" && Json.Str(m, "e") == "full") { ForceFull(); return; }
+            if (t == "in" && Json.Str(m, "e") == "q") { int q = Json.Int(m, "d"); if (q >= 0 && q <= 2 && q != mode) { mode = q; ForceFull(); lock (gate) Monitor.PulseAll(gate); } return; }
             if (t != "in" || !running) return;
             string e = Json.Str(m, "e");
             switch (e)
@@ -70,17 +77,18 @@ namespace AgfoRemote
         // dikdortgenler halinde JPEG olarak gonderilir. Ileti bicimi (ikili):
         //   [1 bayt tur=2][u16 W][u16 H][u16 adet] + adet x ([u16 x][u16 y][u16 w][u16 h][u32 boy][JPEG])
         const int Tile = 64;
-        const int MaxCredit = 3;
         byte[] prev;
 
         void Loop()
         {
             ImageCodecInfo jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/jpeg");
             EncoderParameters ep = new EncoderParameters(1);
-            ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, Quality);
+            int epMode = -1;
             lock (gate) credit = MaxCredit;
             while (running)
             {
+                int md = mode;
+                if (md != epMode) { ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, ModeQuality[md]); epMode = md; }
                 lock (gate)
                 {
                     while (running && credit <= 0) Monitor.Wait(gate, 5000);
@@ -95,7 +103,7 @@ namespace AgfoRemote
                     hub.SendBinary(msg);
                 }
                 int spent = (int)(DateTime.UtcNow - t0).TotalMilliseconds;
-                Thread.Sleep(Math.Max(15, 50 - spent));
+                Thread.Sleep(Math.Max(5, ModeInterval[md] - spent));
             }
         }
 

@@ -329,7 +329,7 @@ namespace AgfoRemote
             {
                 try
                 {
-                    if (viewerForm != null) { viewerPage.Focus(); viewerForm.FocusScreen(); }
+                    if (viewerForm != null) { viewerForm.FocusScreen(); }
                     else if (viewerPage is ShellPage) ((ShellPage)viewerPage).FocusInput();
                 }
                 catch { }
@@ -1111,9 +1111,10 @@ namespace AgfoRemote
             else
             {
                 viewerForm = new ViewerForm(hub, sid, peer, end, ToggleFullscreen);
+                viewerForm.HideBar();
                 System.Windows.Forms.Integration.WindowsFormsHost wfh = new System.Windows.Forms.Integration.WindowsFormsHost();
                 wfh.Child = viewerForm;
-                pg = wfh; viewer = viewerForm;
+                pg = ScreenPage(peer, wfh, end); viewer = viewerForm;
                 ns.Set("", "Ekran · " + peer);
             }
             ((Grid)pages["session"]).Children.Add(pg);
@@ -1122,6 +1123,54 @@ namespace AgfoRemote
             ShowMain();
             Go("session");
             UpdateUi();
+        }
+
+        Pill fullBtn;
+
+        // Uzak ekran sayfasi: koyu ust cubuk (ad, hiz, Kontrol, Tam ekran, Bitir) + ekran
+        FrameworkElement ScreenPage(string peer, System.Windows.Forms.Integration.WindowsFormsHost wfh, Action end)
+        {
+            DockPanel d = new DockPanel(); d.Background = T.B(0x0f1536);
+            Border bar = new Border(); bar.Background = T.Side; bar.Padding = new Thickness(18, 8, 12, 8);
+            DockPanel bd = new DockPanel();
+            StackPanel r = new StackPanel(); r.Orientation = Orientation.Horizontal;
+            Toggle ctl = new Toggle(true); ctl.VerticalAlignment = VerticalAlignment.Center;
+            ctl.Changed += delegate (bool on) { if (viewerForm != null) viewerForm.ControlOn = on; };
+            TextBlock cl = T.Tx("Kontrol", 13.5, T.SideFg, false); cl.VerticalAlignment = VerticalAlignment.Center; cl.Margin = new Thickness(8, 0, 16, 0);
+            fullBtn = new Pill("Tam ekran", "\uE740", "side"); fullBtn.BorderThickness = new Thickness(1); fullBtn.BorderBrush = T.BA(60, 0xffffff);
+            fullBtn.Click += delegate { ToggleFullscreen(); };
+            Pill endBtn = new Pill("Bitir", "\uE711", "hot"); endBtn.Margin = new Thickness(8, 0, 0, 0);
+            endBtn.Click += delegate { end(); };
+            // goruntu ayari: Hiz / Dengeli / Kalite
+            Border seg = new Border(); seg.CornerRadius = new CornerRadius(8); seg.Background = T.BA(30, 0xffffff); seg.Padding = new Thickness(3); seg.Margin = new Thickness(0, 0, 16, 0);
+            StackPanel sg = new StackPanel(); sg.Orientation = Orientation.Horizontal; seg.Child = sg;
+            string[] qn = { "Hız", "Dengeli", "Kalite" };
+            Pill[] qp = new Pill[3];
+            int cur = ViewerForm.SavedMode();
+            Action paint = delegate { for (int i = 0; i < 3; i++) qp[i].SetKind(i == cur ? "hot" : "side"); };
+            for (int i = 0; i < 3; i++)
+            {
+                int k = i;
+                qp[i] = new Pill(qn[i], null, "side"); qp[i].Padding = new Thickness(11, 4, 11, 5); qp[i].CornerRadius = new CornerRadius(6);
+                qp[i].Click += delegate { cur = k; paint(); if (viewerForm != null) viewerForm.SetMode(k); };
+                sg.Children.Add(qp[i]);
+            }
+            paint();
+            viewerForm.SetMode(cur);
+            r.Children.Add(seg);
+            r.Children.Add(ctl); r.Children.Add(cl); r.Children.Add(fullBtn); r.Children.Add(endBtn);
+            bd.Children.Add(r); DockPanel.SetDock(r, Dock.Right);
+            StackPanel l = new StackPanel(); l.Orientation = Orientation.Horizontal;
+            TextBlock pn = T.Tx(peer, 15, Brushes.White, true); pn.VerticalAlignment = VerticalAlignment.Center;
+            TextBlock st = T.Tx("", 12.5, T.SideDim, false); st.VerticalAlignment = VerticalAlignment.Center; st.Margin = new Thickness(14, 1, 0, 0);
+            l.Children.Add(T.Dot(T.B(0x33d6a6), 8)); ((FrameworkElement)l.Children[0]).Margin = new Thickness(0, 1, 10, 0);
+            l.Children.Add(pn); l.Children.Add(st);
+            bd.Children.Add(l);
+            bar.Child = bd;
+            viewerForm.StatsChanged += delegate (string t) { st.Text = t; };
+            d.Children.Add(bar); DockPanel.SetDock(bar, Dock.Top);
+            d.Children.Add(wfh);
+            return d;
         }
 
         void EndViewer(string reason)
@@ -1134,6 +1183,7 @@ namespace AgfoRemote
             try { ((Grid)pages["session"]).Children.Remove(pg); } catch { }
             try { v.CloseByServer(reason); } catch { }
             try { if (pg is IDisposable) ((IDisposable)pg).Dispose(); } catch { }
+            try { DockPanel dp = pg as DockPanel; if (dp != null) foreach (UIElement c in dp.Children) if (c is IDisposable) ((IDisposable)c).Dispose(); } catch { }
             navs["session"].Visibility = Visibility.Collapsed;
             if (wasCurrent) Go("home");
             if (!string.IsNullOrEmpty(reason)) Info("Oturum bitti: " + reason, false);
@@ -1164,7 +1214,7 @@ namespace AgfoRemote
                 WindowState = fsState;
                 root.Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0);
             }
-            if (viewerForm != null) { viewerForm.SetFullscreenText(fullscreen); FocusSession(); }
+            if (viewerForm != null) { viewerForm.SetFullscreenText(fullscreen); if (fullBtn != null) { fullBtn.Text = fullscreen ? "Küçült" : "Tam ekran"; fullBtn.Glyph = fullscreen ? "\uE73F" : "\uE740"; } FocusSession(); }
         }
 
         // ---------------- izin seridi ----------------

@@ -26,6 +26,7 @@ namespace AgfoRemote
                 }
                 try { Native.SetProcessDPIAware(); } catch { }
                 try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { } // TLS 1.2
+                try { ServicePointManager.UseNagleAlgorithm = false; } catch { } // kucuk iletiler (fare, klavye) beklemeden gitsin
                 System.Windows.Forms.Application.EnableVisualStyles();
                 System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
                 Config cfg = Config.Load();

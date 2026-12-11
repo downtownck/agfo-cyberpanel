@@ -61,6 +61,7 @@ namespace AgfoRemote
                 control.Location = new Point(full.Left - control.PreferredSize.Width - 12, 11);
             };
 
+            barPanel = bar;
             box = new ScreenBox(this);
             box.Dock = DockStyle.Fill;
             Controls.Add(box);
@@ -68,6 +69,24 @@ namespace AgfoRemote
         }
 
         public string Sid { get { return sid; } }
+        Panel barPanel;
+        public event Action<string> StatsChanged;
+        // yeni arayuz kendi ust cubugunu cizer: bu cubugu gizle
+        public void HideBar() { if (barPanel != null) barPanel.Visible = false; }
+        public bool ControlOn { get { return control.Checked; } set { control.Checked = value; } }
+
+        // Goruntu ayari: 0 Hiz, 1 Dengeli, 2 Kalite. Karsi tarafa bildirilir, bu bilgisayarda hatirlanir.
+        public static int SavedMode()
+        {
+            try { int m; if (int.TryParse(File.ReadAllText(Path.Combine(Config.Dir, "goruntu.txt")).Trim(), out m) && m >= 0 && m <= 2) return m; } catch { }
+            return 1;
+        }
+        public void SetMode(int m)
+        {
+            box.Fast = m == 0;
+            hub.SendJson(Json.Make("t", "in", "e", "q", "x", 0, "y", 0, "b", 0, "d", m, "vk", 0));
+            try { File.WriteAllText(Path.Combine(Config.Dir, "goruntu.txt"), m.ToString()); } catch { }
+        }
         public void SetFullscreenText(bool on) { full.Text = on ? "Küçült" : "Tam ekran"; }
         public void FocusScreen() { box.Focus(); }
 
@@ -125,6 +144,7 @@ namespace AgfoRemote
             if (sec >= 1)
             {
                 stats.Text = string.Format("{0:0} kare/sn · {1:0} KB/sn", statFrames / sec, statBytes / 1024.0 / sec);
+                if (StatsChanged != null) StatsChanged(stats.Text);
                 statFrames = 0; statBytes = 0; statT0 = DateTime.UtcNow;
             }
         }
@@ -163,6 +183,7 @@ namespace AgfoRemote
         Bitmap image;
         Rectangle drawn;
         DateTime lastMove = DateTime.MinValue;
+        public bool Fast;
 
         public ScreenBox(ViewerForm o)
         {
@@ -192,7 +213,7 @@ namespace AgfoRemote
             float s = Math.Min((float)Width / image.Width, (float)Height / image.Height);
             int w = (int)(image.Width * s), h = (int)(image.Height * s);
             drawn = new Rectangle((Width - w) / 2, (Height - h) / 2, w, h);
-            e.Graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+            e.Graphics.InterpolationMode = Fast ? InterpolationMode.Bilinear : InterpolationMode.HighQualityBilinear;
             e.Graphics.DrawImage(image, drawn);
         }
 
@@ -212,7 +233,7 @@ namespace AgfoRemote
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if ((DateTime.UtcNow - lastMove).TotalMilliseconds < 30) return;
+            if ((DateTime.UtcNow - lastMove).TotalMilliseconds < 15) return;
             lastMove = DateTime.UtcNow;
             int x, y; if (Map(e.Location, out x, out y)) owner.SendInput("mm", x, y, 0, 0, 0);
         }
