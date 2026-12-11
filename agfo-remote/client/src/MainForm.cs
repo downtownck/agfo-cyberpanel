@@ -63,6 +63,10 @@ namespace AgfoRemote
         Button chatSend, chatFile;
         string chatPeer;
         readonly Dictionary<string, StringBuilder> history = new Dictionary<string, StringBuilder>();
+        // Matrix mesajlasma (sunucuda kalici gecmis, cevrimdisi teslim)
+        Matrix mx;
+        readonly HashSet<string> mxSeen = new HashSet<string>();
+        readonly HashSet<string> mxLoaded = new HashSet<string>();
         readonly Dictionary<string, int> unread = new Dictionary<string, int>();
 
         // oturumlar
@@ -503,6 +507,7 @@ namespace AgfoRemote
         {
             chatPeer = id;
             if (pageMessages.Visible) unread.Remove(id);
+            LoadHistory(id);
             StringBuilder sb; history.TryGetValue(id, out sb);
             chatTitle.Text = NameOf(id);
             chatLog.Text = sb == null ? "" : sb.ToString();
@@ -511,15 +516,17 @@ namespace AgfoRemote
             UpdateUi();
         }
 
-        void AddLine(string id, string line)
+        void AddLine(string id, string line) { AddLine(id, line, DateTime.Now.ToString("HH:mm"), true); }
+
+        void AddLine(string id, string line, string time, bool count)
         {
             StringBuilder sb;
             if (!history.TryGetValue(id, out sb)) { sb = new StringBuilder(); history[id] = sb; }
-            string l = (sb.Length > 0 ? "\r\n" : "") + DateTime.Now.ToString("HH:mm") + "  " + line;
+            string l = (sb.Length > 0 ? "\r\n" : "") + time + "  " + line;
             sb.Append(l);
             bool visible = chatPeer == id && pageMessages.Visible && Visible && WindowState != FormWindowState.Minimized;
             if (chatPeer == id) chatLog.AppendText(l);
-            if (!visible && !line.StartsWith("Siz:")) { int n; unread.TryGetValue(id, out n); unread[id] = n + 1; }
+            if (count && !visible && !line.StartsWith("Siz:")) { int n; unread.TryGetValue(id, out n); unread[id] = n + 1; }
             RefreshConvs();
         }
 
@@ -528,8 +535,15 @@ namespace AgfoRemote
             if (chatPeer == null) return;
             string t = chatInput.Text.Trim();
             if (t.Length == 0) return;
-            hub.SendJson(Json.Make("t", "msg", "to", chatPeer, "text", t));
-            AddLine(chatPeer, "Siz: " + t.Replace("\n", "\r\n    "));
+            string peer = chatPeer;
+            if (mx != null)
+            {
+                string txn = mx.NewTxn();
+                mxSeen.Add(txn);
+                mx.Send(peer, t, txn, delegate (string err) { AddLine(peer, "· gönderilemedi: " + err); });
+            }
+            else hub.SendJson(Json.Make("t", "msg", "to", peer, "text", t));
+            AddLine(peer, "Siz: " + t.Replace("\n", "\r\n    "));
             chatInput.Clear();
         }
 
@@ -549,11 +563,61 @@ namespace AgfoRemote
             convList.EndUpdate();
             int total = 0; foreach (int n in unread.Values) total += n;
             navMessages.Text = "   Mesajlar" + (total > 0 ? "  (" + total + ")" : "");
-            bool canSend = chatPeer != null && IsOnline(chatPeer);
+            bool canSend = chatPeer != null && (IsOnline(chatPeer) || mx != null);
             chatSend.Enabled = canSend; chatFile.Enabled = canSend; chatInput.Enabled = chatPeer != null;
         }
 
         bool IsOnline(string id) { foreach (Peer p in peers) if (p.Id == id) return p.Online; return false; }
+
+        // Matrix'ten gelen mesaj (canli ya da cevrimdisiyken birikmis)
+        // Matrix kimligi kucuk harflidir; listedeki bilgisayar kimligine harften bagimsiz esle
+        string ResolvePeer(string id)
+        {
+            if (id == null) return null;
+            foreach (Peer p in peers) if (string.Equals(p.Id, id, StringComparison.OrdinalIgnoreCase)) return p.Id;
+            foreach (string k in names.Keys) if (string.Equals(k, id, StringComparison.OrdinalIgnoreCase)) return k;
+            return id;
+        }
+
+        void OnMx(MxMessage m)
+        {
+            m.Peer = ResolvePeer(m.Peer);
+            if ((m.EventId.Length > 0 && mxSeen.Contains(m.EventId)) || (m.TxnId.Length > 0 && mxSeen.Contains(m.TxnId))) { if (m.EventId.Length > 0) mxSeen.Add(m.EventId); return; }
+            if (m.EventId.Length > 0) mxSeen.Add(m.EventId);
+            string who = m.FromMe ? "Siz" : NameOf(m.Peer);
+            AddLine(m.Peer, who + ": " + m.Body.Replace("\n", "\r\n    "), Matrix.Time(m.Ts), m.Live);
+            if (m.Live && !m.FromMe)
+            {
+                SystemSounds.Asterisk.Play();
+                if (!Visible || WindowState == FormWindowState.Minimized) tray.ShowBalloonTip(4000, NameOf(m.Peer), m.Body, ToolTipIcon.Info);
+                else if (!ContainsFocus) { try { Native.FlashWindow(Handle, true); } catch { } }
+                if (chatPeer == null) ShowChat(m.Peer);
+            }
+        }
+
+        // Sunucudaki gecmisi bir kez yukle; sohbeti sunucudaki sirayla yeniden kur
+        void LoadHistory(string id)
+        {
+            if (mx == null || id == null || mxLoaded.Contains(id)) return;
+            mxLoaded.Add(id);
+            mx.History(id, delegate (List<MxMessage> list)
+            {
+                if (list.Count == 0) return;
+                StringBuilder sb = new StringBuilder();
+                foreach (MxMessage m in list)
+                {
+                    if (m.EventId.Length > 0) mxSeen.Add(m.EventId);
+                    if (m.TxnId.Length > 0) mxSeen.Add(m.TxnId);
+                    sb.Append((sb.Length > 0 ? "\r\n" : "") + Matrix.Time(m.Ts) + "  " + (m.FromMe ? "Siz" : NameOf(id)) + ": " + m.Body.Replace("\n", "\r\n    "));
+                }
+                StringBuilder old; history.TryGetValue(id, out old);
+                // gecmisten sonra eklenmis yerel satirlari (gonderilemedi notlari, dosya bildirimleri) koru
+                if (old != null) foreach (string line in old.ToString().Split(new[] { "\r\n" }, StringSplitOptions.None)) if (line.Contains("  · ")) sb.Append("\r\n" + line);
+                history[id] = sb;
+                if (chatPeer == id) { chatLog.Text = sb.ToString(); chatLog.SelectionStart = chatLog.TextLength; chatLog.ScrollToCaret(); }
+                RefreshConvs();
+            });
+        }
 
         // ---------------- yasam dongusu ----------------
         protected override void OnLoad(EventArgs e)
@@ -647,6 +711,19 @@ namespace AgfoRemote
                         host.Start();
                         SetStatus(pn + (kind == "files" ? " dosyalarınıza erişiyor" : kind == "shell" ? " komut satırınızı kullanıyor" : " ekranınızı görüyor"), true);
                         UpdateUi();
+                        break;
+                    }
+                case "mx":
+                    {
+                        string tok = Json.Str(m, "token");
+                        if (mx != null && mx.Token == tok) break;
+                        if (mx != null) mx.Stop();
+                        mx = new Matrix(Json.Str(m, "hs"), Json.Str(m, "user"), tok, Json.Str(m, "server"));
+                        mx.Message += OnMx;
+                        mx.Online += delegate (bool on) { Updater.Log("matrix " + (on ? "bagli" : "bagli degil")); RefreshConvs(); };
+                        mx.Start();
+                        mxLoaded.Clear();
+                        if (chatPeer != null) LoadHistory(chatPeer);
                         break;
                     }
                 case "in": case "ack": case "op": if (host != null) host.OnMessage(m); break;

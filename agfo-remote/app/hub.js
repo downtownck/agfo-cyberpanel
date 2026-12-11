@@ -30,6 +30,77 @@ function clientVersion() {
   return cvCache.v;
 }
 
+// ---------------- Matrix (Continuwuity) hesaplari ----------------
+// Her bilgisayar (mid) icin @m<mid>:<sunucu> hesabi; sifre = HMAC(gizli, mid). Hub hesabi acar/oturum acar,
+// erisim anahtarini istemciye verir; istemci mesajlari dogrudan Matrix'e (https://<sunucu>/_matrix) gonderir.
+const MX = (cfg.mx_port && cfg.mx_server && cfg.mx_reg_token && cfg.mx_secret) ? cfg : null;
+const MXTOK = path.join(path.dirname(CONF), 'matrix-tokens.json');
+let mxTokens = {};
+try { mxTokens = JSON.parse(fs.readFileSync(MXTOK, 'utf8')) || {}; } catch (e) { mxTokens = {}; }
+function mxSave() { try { fs.writeFileSync(MXTOK + '.tmp', JSON.stringify(mxTokens), { mode: 0o600 }); fs.renameSync(MXTOK + '.tmp', MXTOK); } catch (e) { } }
+function mxReq(method, p, body, token) {
+  return new Promise((resolve) => {
+    const data = body ? Buffer.from(JSON.stringify(body)) : null;
+    const h = { 'Content-Type': 'application/json' };
+    if (token) h.Authorization = 'Bearer ' + token;
+    if (data) h['Content-Length'] = data.length;
+    const r = http.request({ host: '127.0.0.1', port: MX.mx_port, path: p, method, headers: h }, (res) => {
+      let b = ''; res.setEncoding('utf8'); res.on('data', (c) => { b += c; });
+      res.on('end', () => { let j = {}; try { j = JSON.parse(b); } catch (e) { } resolve({ status: res.statusCode, json: j }); });
+    });
+    r.on('error', () => resolve({ status: 0, json: {} }));
+    r.setTimeout(15000, () => r.destroy());
+    if (data) r.write(data);
+    r.end();
+  });
+}
+function mxLocal(cid) { return /^[A-Za-z0-9]{8,64}$/.test(cid) ? 'm' + cid.toLowerCase() : null; }
+const mxBusy = new Map();
+function mxEnsure(cid, name) {
+  if (!MX) return Promise.resolve(null);
+  if (mxBusy.has(cid)) return mxBusy.get(cid);
+  const pr = mxEnsure2(cid, name).catch((e) => { log('matrix hata ' + e.message); return null; }).finally(() => mxBusy.delete(cid));
+  mxBusy.set(cid, pr);
+  return pr;
+}
+async function mxEnsure2(cid, name) {
+  const local = mxLocal(cid); if (!local) return null;
+  const user = '@' + local + ':' + MX.mx_server;
+  const c = mxTokens[cid];
+  if (c && c.token) {
+    const w = await mxReq('GET', '/_matrix/client/v3/account/whoami', null, c.token);
+    if (w.status === 200) return c;
+  }
+  const pass = crypto.createHmac('sha256', MX.mx_secret).update(cid).digest('hex');
+  const dev = { device_id: 'AGFOREMOTE', initial_device_display_name: 'AGFO Remote' };
+  let r = await mxReq('POST', '/_matrix/client/v3/login', Object.assign({ type: 'm.login.password', identifier: { type: 'm.id.user', user: local }, password: pass }, dev));
+  if (r.status !== 200) {
+    // kayit (kayit anahtari ile; gerekirse m.login.dummy asamasi)
+    const reg = Object.assign({ username: local, password: pass, inhibit_login: false }, dev);
+    r = await mxReq('POST', '/_matrix/client/v3/register', reg);
+    for (let i = 0; i < 4 && r.status === 401 && r.json.session; i++) {
+      const done = r.json.completed || [];
+      const flows = (r.json.flows || []).map((f) => f.stages || []);
+      const flow = flows.find((st) => st.every((x) => ['m.login.registration_token', 'm.login.dummy'].indexOf(x) >= 0)) || flows[0] || [];
+      const next = flow.find((x) => done.indexOf(x) < 0);
+      if (!next) break;
+      const auth = next === 'm.login.registration_token' ? { type: next, token: MX.mx_reg_token, session: r.json.session } : { type: next, session: r.json.session };
+      r = await mxReq('POST', '/_matrix/client/v3/register', Object.assign({}, reg, { auth }));
+    }
+    if (r.status !== 200) { log('matrix kayit olmadi ' + local + ' (' + r.status + ' ' + (r.json.errcode || '') + ' ' + (r.json.error || '') + ')'); return null; }
+    log('matrix hesap acildi ' + local);
+  }
+  const t = { user: r.json.user_id || user, token: r.json.access_token, device: r.json.device_id };
+  mxTokens[cid] = t; mxSave();
+  if (name) await mxReq('PUT', '/_matrix/client/v3/profile/' + encodeURIComponent(t.user) + '/displayname', { displayname: name }, t.token);
+  return t;
+}
+function mxSend(ws, cid, name) {
+  mxEnsure(cid, name).then((t) => {
+    if (t) send(ws, { t: 'mx', hs: MX.mx_public || ('https://' + MX.mx_server), server: MX.mx_server, user: t.user, token: t.token });
+  });
+}
+
 function log(m) { process.stdout.write(new Date().toISOString() + ' ' + m + '\n'); }
 
 let people = [];
@@ -161,6 +232,7 @@ wss.on('connection', (ws, req) => {
       saveMachines();
       log('giris ' + name + ' (' + host + (user ? '/' + user : '') + ', ' + ip + ', ' + me.ver + ', ' + a.label + ')');
       send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion() });
+      if (MX && m.mx) mxSend(ws, cid, name);
       broadcastList();
       return;
     }
@@ -236,6 +308,7 @@ wss.on('connection', (ws, req) => {
       case 'rename': { // bilgisayarin gorunen adi
         const n = cleanName(m.name); if (!n) return;
         me.name = n; if (machines[me.cid]) machines[me.cid].name = n; saveMachines();
+        if (MX && mxTokens[me.cid]) { const tk = mxTokens[me.cid]; mxReq('PUT', '/_matrix/client/v3/profile/' + encodeURIComponent(tk.user) + '/displayname', { displayname: n }, tk.token); }
         log('ad ' + me.host + ' -> ' + n);
         send(ws, { t: 'welcome', me: { id: me.cid, name: n }, cv: clientVersion() });
         return broadcastList();

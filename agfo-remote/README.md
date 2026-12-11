@@ -75,3 +75,7 @@ AGFO_UNINSTALL_BACKUP=1 bash /opt/agfo-remote/uninstall.sh
 ```
 
 PC'lerdeki ajanlar bu betikle kaldırılmaz; önce panelden kaldırın.
+
+## Mesajlaşma (Matrix)
+
+Continuwuity, AGFO Remote ile birlikte kurulur (`AGFO_RMT_MATRIX=0` kapatır). Sunucu adı `remote.agfo.net.tr`, iç port 18133, dış adres `https://remote.agfo.net.tr/_matrix`. Federasyon kapalı; hesapları hub açar.

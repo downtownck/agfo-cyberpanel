@@ -8,6 +8,12 @@
 
 
 
+
+## 2.7.0 — 2026-12-11
+- Mesajlaşma Matrix'e taşındı: Continuwuity (resmi Debian deposundan) yalnızca 127.0.0.1:18133'te; dışarıya https://remote.agfo.net.tr/_matrix. Federasyon kapalı, kayıt yalnızca kayıt anahtarıyla.
+- Hub her bilgisayar için @m<kimlik>:remote.agfo.net.tr hesabını kendisi açar, erişim anahtarını istemciye verir (şifre HMAC ile türetilir; kimse şifre girmez).
+- İstemci 1.7.0: mesajlar sunucuda kalıcı; çevrimdışı bilgisayara giden mesaj açılınca ulaşır; geçmiş sunucudan yüklenir; iki bilgisayar arası tek özel oda (#dm_<a>_<b>). Matrix yoksa mesajlar hub üzerinden gider.
+- Kaldırma: Matrix servisi, verisi (/var/lib/agfo-remote-matrix), bu kurulumun eklediği paket ve depo manifeste göre silinir.
 ## 2.6.0 — 2026-12-11
 - İstemci 1.6.0: bağlı bilgisayarlar sol menüde "Bilgisayarlar" altında; tıklayınca sağda bilgisayar sayfası (Ekranı gör, Dosyalara eriş, Komut satırı, Mesaj gönder, Dosya gönder); sağ tıkla aynı işlemler.
 - Sabit indirme linki: /k/<ekip anahtarı>/paket.zip her zaman sunucudaki en güncel programı verir; panelde her anahtarın yanında "Link" (kopyala).

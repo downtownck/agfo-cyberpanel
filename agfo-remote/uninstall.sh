@@ -65,8 +65,22 @@ done
 # yedek
 if [ "${AGFO_UNINSTALL_BACKUP:-0}" = 1 ] && [ -d "$DIR" ]; then
   B="/root/agfo-uninstall-$SLUG-$VER-$(date +%Y%m%d%H%M%S).tar.gz"
-  tar czf "$B" -C "$DIR" config mc/meshcentral-data 2>/dev/null && chmod 600 "$B" && echo "[$SLUG] yedek: $B"
+  tar czf "$B" -C / opt/agfo-remote/config opt/agfo-remote/mc/meshcentral-data var/lib/agfo-remote-matrix 2>/dev/null && chmod 600 "$B" && echo "[$SLUG] yedek: $B"
 fi
+
+# Matrix (Continuwuity): servis, veri, bu kurulumun ekledigi paket ve depo
+systemctl disable --now agfo-remote-matrix >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/agfo-remote-matrix.service
+MXPRE="$(python3 -c "import json,sys
+try:
+    m=json.load(open('$MANIFEST'))
+    print(next((str(x.get('preexisting')) for x in m.get('packages',[]) if x.get('name')=='continuwuity'),'none'))
+except Exception: print('none')" 2>/dev/null)"
+if [ "$MXPRE" = "False" ] && dpkg -s continuwuity >/dev/null 2>&1; then
+  DEBIAN_FRONTEND=noninteractive apt-get purge -y -qq continuwuity >/dev/null 2>&1 || true
+fi
+rm -f /etc/apt/sources.list.d/agfo-continuwuity.list /etc/apt/keyrings/agfo-continuwuity.asc
+[ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-matrix
 
 # servisler
 systemctl disable --now agfo-remote-apply.path agfo-remote-certwatch.timer agfo-remote-hub agfo-remote-gate agfo-remote >/dev/null 2>&1 || true
@@ -107,7 +121,7 @@ rm -f "$MANIFEST"
 
 # iz denetimi
 LEFT=""
-for f in /etc/systemd/system/agfo-remote-hub.service /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-certwatch.timer \
+for f in /etc/systemd/system/agfo-remote-matrix.service /etc/apt/sources.list.d/agfo-continuwuity.list /etc/systemd/system/agfo-remote-hub.service /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-certwatch.timer \
          /usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py /var/lib/agfo/menu.d/$SLUG.json /var/lib/agfo/remote-menu; do
   [ -e "$f" ] && LEFT="$LEFT $f"
 done
@@ -115,6 +129,7 @@ done
 [ -f /etc/agfo/dc-extra-links.json ] && grep -q '"agfo-remote"' /etc/agfo/dc-extra-links.json && LEFT="$LEFT dc-extra-links(girdi)"
 if [ "${AGFO_KEEP_CONFIG:-0}" != 1 ]; then
   [ -e "$DIR" ] && LEFT="$LEFT $DIR"
+  [ -e /var/lib/agfo-remote-matrix ] && LEFT="$LEFT /var/lib/agfo-remote-matrix"
   id agfo-remote >/dev/null 2>&1 && LEFT="$LEFT kullanici:agfo-remote"
 fi
 if [ -n "$LEFT" ]; then echo "[$SLUG] kalan izler:$LEFT"; exit 1; fi

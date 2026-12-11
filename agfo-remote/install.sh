@@ -16,8 +16,10 @@
 #   AGFO_RMT_MC_VERSION=1.3.2    MeshCentral surumu (verilmezse npm'deki en yeni)
 #   AGFO_RMT_ADMIN_EMAIL=...     dogrulama kodunun gidecegi adres (varsayilan ckara@agfocert.com)
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
+#   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
+#   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
 set -euo pipefail
-APP_VERSION="2.6.0"
+APP_VERSION="2.7.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -163,6 +165,73 @@ chown -R agfo-remote:agfo-remote "$MC"
 # --- dogrulama yontemi (Ayarlar ekranindan; varsayilan kapali) — MeshCentral durmusken ---
 ( cd "$MC" && asuser "$NODE" "$DIR/app/setuser.js" "$MC" "$GATE_USER" "$ADMIN_EMAIL" "$SEC_MODE" ) || die "hesap dogrulama ayari yapilamadi"
 
+# --- Matrix (Continuwuity) — mesajlasma; basarisiz olursa AGFO Remote mesajlari hub uzerinden calismaya devam eder ---
+MX_OK=0; MX_PKG_PRE=1; MX_BIN=""; MX_VER=""
+MX_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['matrix']['port'])")"
+MX_SERVER="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['matrix'].get('server_name',''))")"
+if [ "${AGFO_RMT_MATRIX:-1}" = 1 ] && [ -n "$MX_SERVER" ] && command -v apt-get >/dev/null; then
+  CODE="$(. /etc/os-release 2>/dev/null; echo "${VERSION_CODENAME:-}")"
+  case "$CODE" in bookworm|jammy|noble|trixie) ;; *) say "UYARI: Matrix: '$CODE' icin paket yok; atlandi"; CODE="" ;; esac
+  if [ -n "$CODE" ]; then
+    if dpkg -s continuwuity >/dev/null 2>&1; then
+      [ -f "$CFG/matrix-pkg-ours" ] && MX_PKG_PRE=0
+    else
+      MX_PKG_PRE=0
+      say "Matrix sunucusu (Continuwuity) kuruluyor"
+      install -d -m 0755 /etc/apt/keyrings
+      if curl -fsSL -o /etc/apt/keyrings/agfo-continuwuity.asc https://forgejo.ellis.link/api/packages/continuwuation/debian/repository.key; then
+        echo "deb [signed-by=/etc/apt/keyrings/agfo-continuwuity.asc] https://forgejo.ellis.link/api/packages/continuwuation/debian $CODE stable" > /etc/apt/sources.list.d/agfo-continuwuity.list
+        apt-get update -qq >/dev/null 2>&1 || true
+        if DEBIAN_FRONTEND=noninteractive apt-get install -y -qq continuwuity >"$CFG/matrix-install.log" 2>&1; then
+          date -Iseconds > "$CFG/matrix-pkg-ours"
+        else
+          tail -5 "$CFG/matrix-install.log"; say "UYARI: Matrix paketi kurulamadi"
+        fi
+      else
+        say "UYARI: Matrix deposu anahtari indirilemedi"
+      fi
+    fi
+    # paketin kendi servisi kullanilmaz (ayar ve veri AGFO Remote'ta)
+    for u in continuwuity conduwuit; do systemctl list-unit-files "$u.service" >/dev/null 2>&1 && systemctl disable --now "$u" >/dev/null 2>&1; done
+    for b in /usr/sbin/conduwuit /usr/bin/conduwuit /usr/sbin/continuwuity /usr/bin/continuwuity; do [ -x "$b" ] && { MX_BIN="$b"; break; }; done
+    [ -n "$MX_BIN" ] || MX_BIN="$(command -v conduwuit || command -v continuwuity || true)"
+    if [ -n "$MX_BIN" ]; then
+      MX_VER="$(dpkg-query -W -f='${Version}' continuwuity 2>/dev/null || true)"
+      install -d -m 0700 -o agfo-remote -g agfo-remote /var/lib/agfo-remote-matrix
+      chown -R agfo-remote:agfo-remote "$DIR/matrix"; chmod 700 "$DIR/matrix"
+      cat > /etc/systemd/system/agfo-remote-matrix.service <<UNIT
+[Unit]
+Description=AGFO Remote Matrix (Continuwuity) — mesajlasma
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=agfo-remote
+Group=agfo-remote
+Environment=CONTINUWUITY_CONFIG=$DIR/matrix/continuwuity.toml
+ExecStart=$MX_BIN
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/agfo-remote-matrix
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+      systemctl daemon-reload
+      systemctl enable agfo-remote-matrix >/dev/null 2>&1
+      systemctl restart agfo-remote-matrix
+      for _ in $(seq 1 40); do
+        [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$MX_PORT/_matrix/client/versions" || true)" = 200 ] && { MX_OK=1; break; }
+        sleep 1
+      done
+      [ "$MX_OK" = 1 ] || { journalctl -u agfo-remote-matrix -n 15 --no-pager; say "UYARI: Matrix yanit vermiyor"; }
+    fi
+  fi
+fi
+if [ "$MX_OK" != 1 ] && [ -f /etc/systemd/system/agfo-remote-matrix.service ]; then :; fi
+
 # --- servisler ---
 cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-gate.service" "$HERE/systemd/agfo-remote-hub.service" "$HERE/systemd/agfo-remote-apply.path" "$HERE/systemd/agfo-remote-apply.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
 systemctl daemon-reload
@@ -188,9 +257,9 @@ EMBED_OK=0
 VH="/usr/local/lsws/conf/vhosts/$EMBED_HOST/vhost.conf"
 if [ -n "$EMBED_HOST" ] && [ -f "$VH" ]; then
   RELAY_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['relay_port'])")"
-  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" <<'PY'
+  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" "$MX_PORT" "$MX_OK" <<'PY'
 import os, re, sys
-p, port, gport, rport, hport = sys.argv[1:6]
+p, port, gport, rport, hport, mxport, mxok = sys.argv[1:8]
 t = open(p).read()
 t = re.sub(r"\n?# agfo-remote-embed:start.*?# agfo-remote-embed:end\n?", "\n", t, flags=re.S)
 block = """
@@ -215,6 +284,7 @@ extprocessor agforemotegate {
   respBuffer              0
 }
 
+%s
 context /go {
   type                    proxy
   handler                 agforemotegate
@@ -253,7 +323,30 @@ websocket / {
   address                 127.0.0.1:%s
 }
 # agfo-remote-embed:end
-""" % (port, gport, hport, rport)
+"""
+mxblock = ("""extprocessor agforemotematrix {
+  type                    proxy
+  address                 http://127.0.0.1:%s
+  maxConns                100
+  pcKeepAliveTimeout      120
+  initTimeout             60
+  retryTimeout            0
+  respBuffer              0
+}
+
+context /_matrix {
+  type                    proxy
+  handler                 agforemotematrix
+  addDefaultCharset       off
+}
+
+context /.well-known/matrix {
+  type                    proxy
+  handler                 agforemotematrix
+  addDefaultCharset       off
+}
+""" % mxport) if mxok == "1" else ""
+block = block % (port, gport, mxblock, hport, rport)
 st = os.stat(p)
 open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
 os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)
@@ -264,6 +357,10 @@ PY
   code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EMBED_HOST:443:127.0.0.1" "https://$EMBED_HOST/health.ashx" || true)"
   [ "$code" = 200 ] && EMBED_OK=1 || say "UYARI: https://$EMBED_HOST yanit vermiyor ($code)"
   ss -ltn "( sport = :$RELAY_PORT )" | grep -q LISTEN || say "UYARI: websocket aktarici (127.0.0.1:$RELAY_PORT) dinlemiyor"
+  if [ "$MX_OK" = 1 ]; then
+    code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EMBED_HOST:443:127.0.0.1" "https://$EMBED_HOST/_matrix/client/versions" || true)"
+    [ "$code" = 200 ] || say "UYARI: https://$EMBED_HOST/_matrix yanit vermiyor ($code)"
+  fi
 fi
 
 # --- port ---
@@ -371,9 +468,10 @@ elif command -v zip >/dev/null; then
 fi
 
 # --- manifest ---
-python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" "$([ $EMBED_OK = 1 ] && echo "$EMBED_HOST")" <<'PY'
+MX_HAS=0; [ -f /etc/systemd/system/agfo-remote-matrix.service ] && MX_HAS=1
+python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" "$([ $EMBED_OK = 1 ] && echo "$EMBED_HOST")" "$MX_HAS" "$MX_PKG_PRE" "$MX_VER" <<'PY'
 import json, os, sys, datetime
-p, ver, port, via, menu, nodev, mcv, gport, dc, embed = sys.argv[1:11]
+p, ver, port, via, menu, nodev, mcv, gport, dc, embed, mxhas, mxpre, mxver = sys.argv[1:14]
 m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.now().isoformat(timespec="seconds"),
      "server": "netcup",
      "paths": ["/opt/agfo-remote"],
@@ -393,6 +491,12 @@ m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.no
      "packages": [], "cron": [],
      "menu": "/var/lib/agfo/menu.d/agfo-remote.json", "shared": [],
      "upstream": {"node": nodev, "meshcentral": mcv}}
+if mxhas == "1":
+    m["units"].append("agfo-remote-matrix.service")
+    m["files_added"] += ["/etc/systemd/system/agfo-remote-matrix.service", "/etc/apt/sources.list.d/agfo-continuwuity.list", "/etc/apt/keyrings/agfo-continuwuity.asc"]
+    m["paths"].append("/var/lib/agfo-remote-matrix")
+    m["packages"] = [{"name": "continuwuity", "preexisting": mxpre == "1"}]
+    m["upstream"]["continuwuity"] = mxver
 os.makedirs(os.path.dirname(p), exist_ok=True)
 open(p, "w").write(json.dumps(m, indent=1))
 os.chmod(p, 0o600)
@@ -405,6 +509,7 @@ echo " Giris      : token'li menu linki -> tek kullanimlik jeton (sifre/2FA soru
 echo " Dogrulama  : $SEC_MODE (AGFO Remote panelinden degistirilir)"
 echo " Menu       : tek link -> AGFO Remote paneli (Uygulama, Bilgisayarlar, ayarlar; MeshCentral dugmesi)"
 echo " Uygulama   : panel -> Uygulama -> Indir -> herkes ayni AGFO-Remote.zip -> kur.bat (hub: wss://$EMBED_HOST/hub)"
+echo " Mesajlasma : $([ $MX_OK = 1 ] && echo "Matrix (Continuwuity ${MX_VER:-?}) https://$EMBED_HOST/_matrix" || echo 'Matrix yok; mesajlar hub uzerinden')"
 echo " Domain Center: $([ $EMBED_OK = 1 ] && echo "icinde acilir (https://$EMBED_HOST)" || echo 'yeni sekmede acilir')"
 echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"
 [ -n "$NEWPW" ] && echo " Ilk giris  : $CRED  (ilk giriste 2FA kurulumu zorunlu)"

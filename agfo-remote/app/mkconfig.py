@@ -90,7 +90,42 @@ def main():
     cfg.setdefault("embed_host", "")
     cfg["hub_port"] = int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132)
     cfg["relay_port"] = int(os.environ.get("AGFO_RMT_RELAY_PORT") or cfg.get("relay_port") or 18131)
+    # Matrix (Continuwuity): mesajlasma altyapisi; sunucu adi = embed_host, yalnizca 127.0.0.1'de dinler
+    mx = cfg.setdefault("matrix", {})
+    mx["port"] = int(os.environ.get("AGFO_RMT_MX_PORT") or mx.get("port") or 18133)
+    mx.setdefault("server_name", cfg["embed_host"])  # bir kez belirlenir; sonradan degismez
+    if not mx.get("reg_token"):
+        mx["reg_token"] = secrets.token_urlsafe(32)
+    if not mx.get("secret"):
+        mx["secret"] = secrets.token_hex(32)
     save(agfo_path, cfg, 0o600)
+    base = os.path.dirname(os.path.dirname(agfo_path))
+    if mx["server_name"]:
+        os.makedirs(os.path.join(base, "matrix"), exist_ok=True)
+        toml = "\n".join([
+            "# AGFO Remote tarafindan uretilir; elle degistirmeyin (her kurulumda yeniden yazilir)",
+            "[global]",
+            'server_name = "%s"' % mx["server_name"],
+            'address = ["127.0.0.1"]',
+            "port = %d" % mx["port"],
+            'database_path = "/var/lib/agfo-remote-matrix"',
+            "allow_federation = false",
+            "allow_registration = true",
+            'registration_token = "%s"' % mx["reg_token"],
+            "allow_guest_registration = false",
+            'new_user_displayname_suffix = ""',
+            "trusted_servers = []",
+            "max_request_size = 52428800",
+            "",
+            "[global.well_known]",
+            'client = "https://%s"' % mx["server_name"],
+            "",
+        ])
+        tp = os.path.join(base, "matrix", "continuwuity.toml")
+        with open(tp + ".tmp", "w") as fh:
+            fh.write(toml)
+        os.chmod(tp + ".tmp", 0o600)
+        os.replace(tp + ".tmp", tp)
     save(gate_path, {
         "port": gate_port,
         "bind": "0.0.0.0",
@@ -109,6 +144,10 @@ def main():
         "client_dir": "/opt/agfo-remote/client",
         "mesh_servername": host,
         "relay_port": int(os.environ.get("AGFO_RMT_RELAY_PORT") or cfg.get("relay_port") or 18131),
+        "mx_port": mx["port"],
+        "mx_server": mx["server_name"],
+        "mx_reg_token": mx["reg_token"],
+        "mx_secret": mx["secret"],
         "allow_ips": cfg["allow_ips"],
         "admin_email": cfg["admin_email"],
         "security": sec,
