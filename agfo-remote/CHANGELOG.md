@@ -15,6 +15,9 @@
 
 
 
+## 2.11.0 — 2026-12-11
+- Güvenilir bilgisayarlar (istemci 2.1.0): bilgisayar sayfasında "Güvenilir bilgisayar" anahtarı — açıksa o bilgisayar bu bilgisayara izin sormadan bağlanır (ekran, dosyalar, komut satırı). İzin şeridinde "Her zaman izin ver". Liste yalnızca o bilgisayarda tutulur (guvenilir.json); bilgi çubuğu yine görünür.
+- Bilgisayar kimliği: her istemci gizli bir anahtar üretir (cihaz.json), hub ilk geleni kaydeder; aynı kimlikle başka cihaz bağlanamaz. Güvenilir bağlantı yalnızca kimliğini kanıtlamış bilgisayara açılır. Panelden "Sil" kaydı (ve anahtarı) sıfırlar.
 ## 2.10.2 — 2026-12-11
 - İstemci 2.0.3: kalıcı PowerShell oturumu açılmıyordu (Invoke ve Invoke<T> aynı ad, yansımada belirsiz eşleşme) — düzeltildi; 2.0.2'de eski tek komut kipine düşüyordu.
 - Read-Host ve Pause beklemez: soru ekrana yazılır, boş cevapla devam edilir.

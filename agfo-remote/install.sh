@@ -19,7 +19,7 @@
 #   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
 set -euo pipefail
-APP_VERSION="2.10.2"
+APP_VERSION="2.11.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote

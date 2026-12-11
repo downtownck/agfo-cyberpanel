@@ -224,11 +224,16 @@ wss.on('connection', (ws, req) => {
       // eski istemci (kimliksiz): kisi + bilgisayar adi
       const cid = mid || ('eski:' + (a.pid || a.keyId) + ':' + host.toLowerCase());
       const name = cleanName(m.name) || (machines[cid] && machines[cid].name) || a.name || user || host || 'Bilgisayar';
+      // bilgisayar kimligi: ilk gelen gizli anahtar kaydedilir, sonra ayni kimlikle baska cihaz baglanamaz
+      const sec = /^[A-Za-z0-9]{32,128}$/.test(String(m.sec || '')) ? String(m.sec) : null;
+      const sh = sec ? crypto.createHash('sha256').update(sec).digest('hex') : null;
+      const prevSh = mid && machines[cid] ? machines[cid].sh : null;
+      if (prevSh && sh !== prevSh) { log('kimlik reddi ' + cid + ' ' + ip); send(ws, { t: 'error', msg: 'Bu bilgisayar kimliği başka bir cihaza ait' }); return ws.close(4005, 'kimlik'); }
       const old = clients.get(cid); // ayni bilgisayar yeniden baglandi: eski baglanti kapanir
       if (old) { clients.delete(cid); try { old.ws.close(4002, 'yeniden baglanildi'); } catch (e) { } if (old.session) endSession(old.session, 'yeniden baglanti'); }
-      me = { ws, cid, keyId: a.keyId || null, pid: a.pid || null, name, host, user, ip, ver: String(m.ver || '').slice(0, 16), session: null };
+      me = { ws, cid, keyId: a.keyId || null, pid: a.pid || null, name, host, user, ip, ver: String(m.ver || '').slice(0, 16), session: null, verified: !!(mid && sh) };
       clients.set(cid, me);
-      machines[cid] = { name, host, user, ver: me.ver, ip, key: a.label, last: Date.now() };
+      machines[cid] = { name, host, user, ver: me.ver, ip, key: a.label, last: Date.now(), sh: prevSh || (mid ? sh : null) || undefined };
       saveMachines();
       log('giris ' + name + ' (' + host + (user ? '/' + user : '') + ', ' + ip + ', ' + me.ver + ', ' + a.label + ')');
       send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion() });
@@ -246,7 +251,8 @@ wss.on('connection', (ws, req) => {
         const sid = crypto.randomBytes(8).toString('hex');
         sessions.set(sid, { sid, viewer: me.cid, host: target.cid, state: 'ask', kind });
         me.session = sid; target.session = sid;
-        send(target.ws, { t: 'incoming', sid, kind, from: { id: me.cid, name: me.name } });
+        // verified: istek yapan bilgisayar kimligini gizli anahtariyla kanitladi (guvenilir bilgisayar icin sart)
+        send(target.ws, { t: 'incoming', sid, kind, from: { id: me.cid, name: me.name, verified: !!me.verified } });
         send(ws, { t: 'waiting', sid, kind, to: { id: target.cid, name: target.name } });
         log('istek ' + kind + ' ' + nameOf(me.cid) + ' -> ' + nameOf(target.cid));
         setTimeout(() => { const s = sessions.get(sid); if (s && s.state === 'ask') endSession(sid, 'yanıt yok'); }, 45000);

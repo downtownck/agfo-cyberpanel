@@ -37,6 +37,8 @@ namespace AgfoRemote
         readonly TextBlock pageTitle, statusText, versionText, acceptText, sideName, sideState;
         readonly System.Windows.Shapes.Ellipse statusDot, sideDot;
         readonly Pill acceptYes, acceptNo;
+        Pill acceptAlways;
+        string pendingFrom;
         readonly Pill maxBtn;
         readonly Dictionary<string, FrameworkElement> pages = new Dictionary<string, FrameworkElement>();
         readonly Dictionary<string, NavItem> navs = new Dictionary<string, NavItem>();
@@ -64,6 +66,8 @@ namespace AgfoRemote
         TextBlock mName, mHost;
         Border mBadgeHost;
         Tile mScreen, mFiles, mShell, mMsg, mSend;
+        Toggle mTrust;
+        TextBlock mTrustSub;
 
         // Mesajlar
         StackPanel convList, chatPanel;
@@ -188,7 +192,10 @@ namespace AgfoRemote
             StackPanel abtn = new StackPanel(); abtn.Orientation = Orientation.Horizontal;
             acceptYes = new Pill("İzin ver", "", "hot"); acceptYes.Click += delegate { Answer(true); };
             acceptNo = new Pill("Reddet (40)", null, "outline"); acceptNo.Margin = new Thickness(8, 0, 0, 0); acceptNo.Click += delegate { Answer(false); };
-            abtn.Children.Add(acceptYes); abtn.Children.Add(acceptNo);
+            acceptAlways = new Pill("Her zaman izin ver", null, "outline"); acceptAlways.Margin = new Thickness(8, 0, 0, 0);
+            acceptAlways.ToolTip = "Bu bilgisayar bundan sonra izin sormadan bağlanır";
+            acceptAlways.Click += delegate { if (pendingFrom != null) { Trust.Set(pendingFrom, true); UpdateUi(); } Answer(true); };
+            abtn.Children.Add(acceptYes); abtn.Children.Add(acceptAlways); abtn.Children.Add(acceptNo);
             ab.Children.Add(abtn); DockPanel.SetDock(abtn, Dock.Right);
             StackPanel at = new StackPanel(); at.Orientation = Orientation.Horizontal;
             TextBlock aic = T.Ic("", 18, T.Orange); aic.Margin = new Thickness(0, 0, 12, 0);
@@ -534,7 +541,16 @@ namespace AgfoRemote
                     : p.Busy ? T.Badge("Oturumda", T.Violet, T.BA(26, 0x7a3cf0))
                     : T.Badge("Çevrimiçi", T.Teal, T.BA(28, 0x00a083));
                 badge.Margin = new Thickness(12, 0, 12, 0);
-                Grid.SetColumn(badge, 2); g.Children.Add(badge);
+                if (!p.Me && Trust.Has(p.Id))
+                {
+                    StackPanel bs = new StackPanel(); bs.Orientation = Orientation.Horizontal; bs.VerticalAlignment = VerticalAlignment.Center;
+                    Border tb2 = T.Badge("Güvenilir", T.Accent, T.BA(26, 0x1f63f0)); tb2.Margin = new Thickness(12, 0, 0, 0);
+                    badge.Margin = new Thickness(6, 0, 12, 0);
+                    bs.Children.Add(tb2); bs.Children.Add(badge);
+                    Grid.SetColumn(bs, 2); g.Children.Add(bs);
+                    badge = null;
+                }
+                if (badge != null) { Grid.SetColumn(badge, 2); g.Children.Add(badge); }
                 if (p.Online && !p.Me)
                 {
                     StackPanel acts = new StackPanel(); acts.Orientation = Orientation.Horizontal;
@@ -634,6 +650,17 @@ namespace AgfoRemote
             hero.Child = hd;
             s.Children.Add(hero);
 
+            DockPanel tr = new DockPanel();
+            mTrust = new Toggle(false); mTrust.Changed += delegate (bool on) { if (machineId != null) { Trust.Set(machineId, on); UpdateUi(); } };
+            tr.Children.Add(mTrust); DockPanel.SetDock(mTrust, Dock.Right);
+            StackPanel tt = new StackPanel();
+            tt.Children.Add(T.Tx("Güvenilir bilgisayar", 15, T.Ink, true));
+            mTrustSub = T.Tx("Bu bilgisayara izin sormadan bağlanabilir", 13, T.Dim, false);
+            tt.Children.Add(mTrustSub);
+            tr.Children.Add(tt);
+            Border trc = T.Card(tr, new Thickness(20, 14, 20, 14)); trc.Margin = new Thickness(0, 0, 0, 24);
+            s.Children.Add(trc);
+
             s.Children.Add(T.Caps("İzin istenir", T.Dim));
             WrapPanel w1 = new WrapPanel(); w1.Margin = new Thickness(0, 4, 0, 20);
             mScreen = new Tile("", "Ekranı gör", T.Blue); mScreen.Click += delegate { Request(machineId, "screen"); };
@@ -668,6 +695,7 @@ namespace AgfoRemote
             mHost.Text = p != null ? p.Host : "";
             string st = p == null || !p.Online ? "Çevrimdışı" : p.Busy ? "Oturumda" : "Çevrimiçi";
             mBadgeHost.Child = T.Badge(st, Brushes.White, T.BA(50, 0xffffff));
+            if (mTrust != null) mTrust.Set(Trust.Has(machineId));
             bool on = p != null && p.Online, free = SessionFree() && on && !p.Busy;
             mScreen.Enabled = mFiles.Enabled = mShell.Enabled = free;
             mMsg.Enabled = mSend.Enabled = on;
@@ -1027,7 +1055,23 @@ namespace AgfoRemote
                         SetStatus("Oturum açık", true);
                         break;
                     }
-                case "incoming": Incoming(Json.Str(m, "sid"), Json.Str(Json.Obj(m, "from"), "name"), Json.Str(m, "kind")); break;
+                case "incoming":
+                    {
+                        Dictionary<string, object> fr = Json.Obj(m, "from");
+                        string fid = Json.Str(fr, "id"), fname = Json.Str(fr, "name"), kind = Json.Str(m, "kind");
+                        bool verified = Json.Bool(fr, "verified");
+                        // guvenilir bilgisayar: izin sormadan kabul (kimligini sunucuda kanitlamis olmali)
+                        if (verified && Trust.Has(fid))
+                        {
+                            hub.SendJson(Json.Make("t", "answer", "sid", Json.Str(m, "sid"), "accept", true));
+                            Updater.Log("guvenilir baglanti kabul: " + fname + " (" + kind + ")");
+                            break;
+                        }
+                        Incoming(Json.Str(m, "sid"), fname, kind);
+                        pendingFrom = verified ? fid : null;
+                        acceptAlways.Visibility = verified ? Visibility.Visible : Visibility.Collapsed;
+                        break;
+                    }
                 case "start":
                     {
                         EndHost();

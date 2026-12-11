@@ -720,7 +720,13 @@ namespace AgfoRemote
                         OpenSession(Json.Str(m, "kind"), Json.Str(m, "sid"), Json.Str(Json.Obj(m, "peer"), "name"));
                         break;
                     }
-                case "incoming": Incoming(Json.Str(m, "sid"), Json.Str(Json.Obj(m, "from"), "name"), Json.Str(m, "kind")); break;
+                case "incoming":
+                    {
+                        Dictionary<string, object> fr = Json.Obj(m, "from");
+                        if (Json.Bool(fr, "verified") && Trust.Has(Json.Str(fr, "id"))) { hub.SendJson(Json.Make("t", "answer", "sid", Json.Str(m, "sid"), "accept", true)); break; }
+                        Incoming(Json.Str(m, "sid"), Json.Str(fr, "name"), Json.Str(m, "kind"));
+                        break;
+                    }
                 case "start":
                     {
                         EndHost();

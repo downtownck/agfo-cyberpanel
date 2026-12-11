@@ -51,7 +51,7 @@ namespace AgfoRemote
                     await ws.ConnectAsync(new Uri(cfg.Server), ct);
                     Post(delegate { if (State != null) State(true, ""); });
                     await SendJson(Json.Make("t", "hello", "key", cfg.Key, "mid", cfg.Id, "name", cfg.DeviceName ?? "",
-                        "host", Environment.MachineName, "user", Environment.UserName, "ver", Program.Version, "mx", true));
+                        "host", Environment.MachineName, "user", Environment.UserName, "ver", Program.Version, "mx", true, "sec", cfg.Secret ?? ""));
                     delay = 2;
                     await Receive(ct);
                 }
