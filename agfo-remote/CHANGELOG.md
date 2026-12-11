@@ -15,6 +15,8 @@
 
 
 
+## 2.14.2 — 2026-12-11
+- Jitsi: alt alan adının sertifikası Let's Encrypt değilse (CyberPanel ilk denemede kendinden imzalı koyabiliyor) kurulum yeniden ister. Doğrulandı: https://meet.agfo.net.tr açılıyor, JWT ile giren toplantı sahibi oluyor, linkle gelen misafir toplantı sahibini bekliyor.
 ## 2.14.1 — 2026-12-11
 - Jitsi kurulumu: veri klasörleri kapsayıcı kullanıcısına (uid 1000) verilir; jicofo/jvb iç portları 18142/18143 (8888 ve 8080 sunucuda doluydu); prosody hazır olmadan diğerleri başlamazsa "up" yeniden denenir.
 ## 2.14.0 — 2026-12-11

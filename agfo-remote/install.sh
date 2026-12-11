@@ -22,7 +22,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.14.1"
+APP_VERSION="2.14.2"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -502,7 +502,8 @@ if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/
     if [ -f "$MVH" ]; then date -Iseconds > "$CFG/meet-child-ours"; else tail -5 "$CFG/meet-child.log"; say "UYARI: $MEET_HOST alt alan adi acilamadi"; fi
   fi
   [ -f "$CFG/meet-child-ours" ] && MEET_CHILD_OURS=1
-  if [ -f "$MVH" ] && [ ! -s "/etc/letsencrypt/live/$MEET_HOST/fullchain.pem" ]; then
+  # CyberPanel LE alamazsa kendinden imzali sertifika koyar: o durumda yeniden dene
+  if [ -f "$MVH" ] && ! openssl x509 -in "/etc/letsencrypt/live/$MEET_HOST/fullchain.pem" -noout -issuer 2>/dev/null | grep -q "Let's Encrypt"; then
     cyberpanel issueSSL --domainName "$MEET_HOST" </dev/null >>"$CFG/meet-child.log" 2>&1 || true
   fi
   # 2) Docker (resmi depo); yoksa kurulur ve kaldirmada geri alinir
