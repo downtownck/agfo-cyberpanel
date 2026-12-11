@@ -19,7 +19,7 @@
 #   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
 set -euo pipefail
-APP_VERSION="2.7.0"
+APP_VERSION="2.7.1"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -181,8 +181,8 @@ if [ "${AGFO_RMT_MATRIX:-1}" = 1 ] && [ -n "$MX_SERVER" ] && command -v apt-get 
       install -d -m 0755 /etc/apt/keyrings
       if curl -fsSL -o /etc/apt/keyrings/agfo-continuwuity.asc https://forgejo.ellis.link/api/packages/continuwuation/debian/repository.key; then
         echo "deb [signed-by=/etc/apt/keyrings/agfo-continuwuity.asc] https://forgejo.ellis.link/api/packages/continuwuation/debian $CODE stable" > /etc/apt/sources.list.d/agfo-continuwuity.list
-        apt-get update -qq >/dev/null 2>&1 || true
-        if DEBIAN_FRONTEND=noninteractive apt-get install -y -qq continuwuity >"$CFG/matrix-install.log" 2>&1; then
+        apt-get update -qq </dev/null >/dev/null 2>&1 || true
+        if DEBIAN_FRONTEND=noninteractive apt-get install -y -qq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold continuwuity </dev/null >"$CFG/matrix-install.log" 2>&1; then
           date -Iseconds > "$CFG/matrix-pkg-ours"
         else
           tail -5 "$CFG/matrix-install.log"; say "UYARI: Matrix paketi kurulamadi"
@@ -192,7 +192,7 @@ if [ "${AGFO_RMT_MATRIX:-1}" = 1 ] && [ -n "$MX_SERVER" ] && command -v apt-get 
       fi
     fi
     # paketin kendi servisi kullanilmaz (ayar ve veri AGFO Remote'ta)
-    for u in continuwuity conduwuit; do systemctl list-unit-files "$u.service" >/dev/null 2>&1 && systemctl disable --now "$u" >/dev/null 2>&1; done
+    for u in continuwuity conduwuit; do systemctl --no-pager list-unit-files "$u.service" </dev/null >/dev/null 2>&1 && systemctl disable --now "$u" </dev/null >/dev/null 2>&1; done
     for b in /usr/sbin/conduwuit /usr/bin/conduwuit /usr/sbin/continuwuity /usr/bin/continuwuity; do [ -x "$b" ] && { MX_BIN="$b"; break; }; done
     [ -n "$MX_BIN" ] || MX_BIN="$(command -v conduwuit || command -v continuwuity || true)"
     if [ -n "$MX_BIN" ]; then
@@ -227,6 +227,10 @@ UNIT
         sleep 1
       done
       [ "$MX_OK" = 1 ] || { journalctl -u agfo-remote-matrix -n 15 --no-pager; say "UYARI: Matrix yanit vermiyor"; }
+      # ilk kullanici (sunucu yoneticisi): bu acilmadan ayardaki kayit anahtari calismaz
+      if [ "$MX_OK" = 1 ]; then
+        python3 "$DIR/app/mxadmin.py" "$MX_PORT" "$CFG/matrix-admin.json" | sed "s/^/[$SLUG] Matrix: /"
+      fi
     fi
   fi
 fi

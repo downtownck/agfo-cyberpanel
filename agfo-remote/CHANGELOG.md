@@ -9,6 +9,10 @@
 
 
 
+
+## 2.7.1 — 2026-12-11
+- Matrix: Continuwuity'nin ilk kullanıcısı (sunucu yöneticisi "agfo") kurulumda, ilk açılış anahtarı journal'dan okunarak açılır; bu yapılmadan ayardaki kayıt anahtarı çalışmıyordu (bilgisayar hesapları "Invalid registration token" ile açılamıyordu). Bilgiler config/matrix-admin.json (0600).
+- Paket kurulumu girdisiz (</dev/null, confold): betik arka planda/terminalde durmaz.
 ## 2.7.0 — 2026-12-11
 - Mesajlaşma Matrix'e taşındı: Continuwuity (resmi Debian deposundan) yalnızca 127.0.0.1:18133'te; dışarıya https://remote.agfo.net.tr/_matrix. Federasyon kapalı, kayıt yalnızca kayıt anahtarıyla.
 - Hub her bilgisayar için @m<kimlik>:remote.agfo.net.tr hesabını kendisi açar, erişim anahtarını istemciye verir (şifre HMAC ile türetilir; kimse şifre girmez).
