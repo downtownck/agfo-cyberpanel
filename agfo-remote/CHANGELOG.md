@@ -1,5 +1,12 @@
 # AGFO Remote — Değişiklikler
 
+## 1.3.0 — 2026-12-11
+- Doğrulama varsayılan **kapalı**. Yöntem (Kapalı / E-posta kodu / Uygulama), hatırlama süresi, kod adresi ve e-posta hesabı (SMTP) yeni **AGFO Remote Ayarlar** ekranından seçilir; "Test gönder" ile kaydetmeden denenir.
+- Ayarlar geçitte (`/ayarlar?t=…`); kayıt `agfo-remote-apply.path` ile root tarafından uygulanır (`app/apply.sh`), MeshCentral yeniden başlatılır, sonuç ekranda görünür.
+- Menüler: CyberPanel ve Domain Center'a "AGFO Remote Ayarlar" girdisi.
+- AGFO Domain Center teması: Ayarlar ekranı ve MeshCentral ekranları (`meshcentral-web/public/styles/custom.css`); bağlantıların altı çizilmez.
+- Ayarlar ekranı agfo.net.tr çerçevesinde açılabilir (`frame-ancestors`).
+
 ## 1.2.0 — 2026-12-11
 - Uygulama (TOTP) 2FA zorunluluğu kaldırıldı; şifreyle girişte yalnızca e-posta kodu, "hatırla" ile günde bir kez (`twoFactorCookieDurationDays: 1`).
 - Kod adresi varsayılan ckara@agfocert.com (`AGFO_RMT_ADMIN_EMAIL`); SMTP varsayılan yerel Postfix 127.0.0.1:25 (`AGFO_RMT_SMTP_*`).

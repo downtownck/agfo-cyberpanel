@@ -15,7 +15,7 @@
 #   AGFO_RMT_ADMIN_EMAIL=...     dogrulama kodunun gidecegi adres (varsayilan ckara@agfocert.com)
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 set -euo pipefail
-APP_VERSION="1.2.0"
+APP_VERSION="1.3.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -125,6 +125,8 @@ fi
 PUBLIC_URL="$(python3 "$DIR/app/mkconfig.py" "$CFG/config.json" "$DATA/config.json" "$HOST" "$PORT" "$CERT" "$KEY" "$GATE_DIR/gate.json" "$GATE_PORT")"
 chown agfo-remote:agfo-remote "$DATA/config.json" "$GATE_DIR/gate.json"
 ADMIN_EMAIL="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['admin_email'])")"
+SEC_MODE="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['security']['mode'])")"
+SETTINGS_URL="$(python3 -c "import json;c=json.load(open('$CFG/config.json'))['gate'];print(c['public_url']+'ayarlar?t='+c['token'])")"
 GATE_USER="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['gate']['user'])")"
 GATE_URL="$(python3 -c "import json;c=json.load(open('$CFG/config.json'))['gate'];print(c['public_url']+'?t='+c['token'])")"
 install -m 0644 -o agfo-remote -g agfo-remote "$CERT" "$DATA/webserver-cert-public.crt"
@@ -141,20 +143,23 @@ if [ ! -f "$CFG/admin-created" ]; then
   ( cd "$MC" && asuser timeout 300 \
       "$NODE" node_modules/meshcentral --adminaccount admin ) || die "yonetici yetkisi verilemedi"
   date -Iseconds > "$CFG/admin-created"; chmod 600 "$CFG/admin-created"
-  { echo "AGFO Remote ($TS)"; echo "Kullanici: admin"; echo "Sifre    : $NEWPW"; echo "Sifreyle giriste gunde bir kez $ADMIN_EMAIL adresine kod gelir."; } >> "$CRED"
+  { echo "AGFO Remote ($TS)"; echo "Kullanici: admin"; echo "Sifre    : $NEWPW"; echo "Dogrulama yontemi: AGFO Remote Ayarlar ekranindan"; } >> "$CRED"
   chmod 600 "$CRED"
 fi
+# --- tema (AGFO Domain Center paleti) ---
+install -d "$MC/meshcentral-web/public/styles"
+install -m 0644 "$DIR/app/theme/custom.css" "$MC/meshcentral-web/public/styles/custom.css"
 chown -R agfo-remote:agfo-remote "$MC"
 
-# --- e-posta dogrulamasi: TOTP kaldirilir, kod e-postayla gelir (MeshCentral durmusken) ---
-( cd "$MC" && asuser "$NODE" "$DIR/app/setuser.js" "$MC" "$GATE_USER" "$ADMIN_EMAIL" ) || die "hesap e-posta dogrulamasina ayarlanamadi"
+# --- dogrulama yontemi (Ayarlar ekranindan; varsayilan kapali) — MeshCentral durmusken ---
+( cd "$MC" && asuser "$NODE" "$DIR/app/setuser.js" "$MC" "$GATE_USER" "$ADMIN_EMAIL" "$SEC_MODE" ) || die "hesap dogrulama ayari yapilamadi"
 
 # --- servisler ---
-cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-gate.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
+cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-gate.service" "$HERE/systemd/agfo-remote-apply.path" "$HERE/systemd/agfo-remote-apply.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable "$SLUG" "$SLUG-gate" >/dev/null 2>&1
 systemctl restart "$SLUG"
-systemctl enable --now agfo-remote-certwatch.timer >/dev/null 2>&1
+systemctl enable --now agfo-remote-certwatch.timer agfo-remote-apply.path >/dev/null 2>&1
 say "servis bekleniyor"
 ok=0
 for _ in $(seq 1 120); do
@@ -164,7 +169,6 @@ for _ in $(seq 1 120); do
   sleep 3
 done
 [ "$ok" = 1 ] || { journalctl -u "$SLUG" -n 30 --no-pager; die "MeshCentral yanit vermiyor"; }
-MAILOK="$(journalctl -u "$SLUG" --since "-10min" --no-pager 2>/dev/null | grep -o 'SMTP mail server .*' | tail -1 || true)"
 systemctl restart "$SLUG-gate"; sleep 2
 [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$GATE_PORT/healthz" || true)" = 200 ] || { journalctl -u "$SLUG-gate" -n 20 --no-pager; die "giris gecidi yanit vermiyor"; }
 
@@ -212,6 +216,13 @@ block = """<!-- agfo-menu:agfo-remote:start -->
             <span>AGFO Remote</span>
         </a>
 {% endif %}
+{% agfo_remote_settings_url as agfo_remote_settings_entry_url %}
+{% if agfo_remote_settings_entry_url %}
+        <a target="_blank" rel="noopener noreferrer" href="{{ agfo_remote_settings_entry_url }}" class="menu-item">
+            <div class="icon-wrapper"><i class="fas fa-sliders-h"></i></div>
+            <span>AGFO Remote Ayarlar</span>
+        </a>
+{% endif %}
 <!-- agfo-menu:agfo-remote:end -->"""
 t = re.sub(r"\n?<!-- agfo-menu:agfo-remote:start -->.*?<!-- agfo-menu:agfo-remote:end -->", "", t, flags=re.S)
 for anchor in ("<!-- agfo-menu:agfo-deploy-center:end -->", "<!-- agfo-menu:agfo-domain-manager:end -->"):
@@ -253,8 +264,10 @@ try:
         items = []
 except (OSError, ValueError):
     items = []
-items = [e for e in items if not (isinstance(e, dict) and e.get("agfo_slug") == "agfo-remote")]
+items = [e for e in items if not (isinstance(e, dict) and str(e.get("agfo_slug", "")).startswith("agfo-remote"))]
+base, tok = url.split("?t=", 1)
 items.append({"server": "Netcup", "label": "Remote", "icon": "display", "url": url, "agfo_slug": "agfo-remote"})
+items.append({"server": "Netcup", "label": "Remote Ayarlar", "icon": "sliders", "url": base + "ayarlar?t=" + tok, "agfo_slug": "agfo-remote-settings"})
 fd = os.open(p + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w", encoding="utf-8") as f:
     json.dump(items, f, ensure_ascii=False, indent=1)
@@ -278,17 +291,18 @@ p, ver, port, via, menu, nodev, mcv, gport, dc = sys.argv[1:10]
 m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.now().isoformat(timespec="seconds"),
      "server": "netcup",
      "paths": ["/opt/agfo-remote"],
-     "units": ["agfo-remote.service", "agfo-remote-gate.service", "agfo-remote-certwatch.service", "agfo-remote-certwatch.timer"],
+     "units": ["agfo-remote.service", "agfo-remote-gate.service", "agfo-remote-apply.path", "agfo-remote-apply.service", "agfo-remote-certwatch.service", "agfo-remote-certwatch.timer"],
      "ports": [{"port": int(port), "via": via}, {"port": int(gport), "via": via}] if via else [],
      "users": ["agfo-remote"],
-     "files_added": ["/etc/systemd/system/agfo-remote.service", "/etc/systemd/system/agfo-remote-gate.service", "/etc/systemd/system/agfo-remote-certwatch.service",
+     "files_added": ["/etc/systemd/system/agfo-remote.service", "/etc/systemd/system/agfo-remote-gate.service",
+                     "/etc/systemd/system/agfo-remote-apply.path", "/etc/systemd/system/agfo-remote-apply.service", "/etc/systemd/system/agfo-remote-certwatch.service",
                      "/etc/systemd/system/agfo-remote-certwatch.timer", "/root/agfo-remote-credentials.txt"]
                     + (["/usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py",
                         "/var/lib/agfo/menu.d/agfo-remote.json", "/var/lib/agfo/remote-menu/access.json"] if menu == "1" else []),
      "directories_added": ["/var/lib/agfo/remote-menu"] if menu == "1" else [],
      "files_patched": [{"path": "/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html",
                         "marker": "agfo-menu:agfo-remote"}] if menu == "1" else [],
-     "entries_added": [{"path": "/etc/agfo/dc-extra-links.json", "key": "agfo_slug", "value": "agfo-remote"}] if dc == "1" else [],
+     "entries_added": [{"path": "/etc/agfo/dc-extra-links.json", "key": "agfo_slug", "value": v} for v in ("agfo-remote", "agfo-remote-settings")] if dc == "1" else [],
      "packages": [], "cron": [],
      "menu": "/var/lib/agfo/menu.d/agfo-remote.json", "shared": [],
      "upstream": {"node": nodev, "meshcentral": mcv}}
@@ -301,8 +315,8 @@ echo "============================================================"
 echo " AGFO Remote $APP_VERSION (MeshCentral $MC_VER, Node $NODE_VER)"
 echo " Panel      : $PUBLIC_URL  (giris anahtari olmadan 404 doner)"
 echo " Giris      : token'li menu linki -> tek kullanimlik jeton (sifre/2FA sorulmaz), gecit portu $GATE_PORT"
-echo " Sifreyle   : gunde bir kez $ADMIN_EMAIL adresine kod (giriste 'hatirla' isaretlenmeli)"
-echo " E-posta    : ${MAILOK:-SMTP durumu henuz loglanmadi (journalctl -u agfo-remote | grep SMTP)}"
+echo " Dogrulama  : $SEC_MODE (AGFO Remote Ayarlar ekranindan degistirilir)"
+echo " Ayarlar    : menu -> AGFO Remote Ayarlar"
 echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"
 [ -n "$NEWPW" ] && echo " Ilk giris  : $CRED  (ilk giriste 2FA kurulumu zorunlu)"
 [ -z "$VIA" ] && echo " UYARI: port $PORT/$GATE_PORT sunucu icinde acilmadi (firewalld/ufw yok); dis guvenlik duvarinda acin."

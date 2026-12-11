@@ -13,6 +13,15 @@ MIRROR = '/var/lib/agfo/remote-menu/access.json'
 
 @register.simple_tag(takes_context=True)
 def agfo_remote_menu_url(context):
+    return _url(context, '')
+
+
+@register.simple_tag(takes_context=True)
+def agfo_remote_settings_url(context):
+    return _url(context, 'ayarlar')
+
+
+def _url(context, path):
     try:
         request = context.get('request')
         if request is None:
@@ -39,11 +48,11 @@ def agfo_remote_menu_url(context):
         parsed = urlsplit(cfg.get('public_url', ''))
         if parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.path not in ('', '/'):
             return ''
-        base = urlunsplit(('https', parsed.netloc, '/', '', ''))
+        base = urlunsplit(('https', parsed.netloc, '/' + path, '', ''))
         auth = cfg.get('auth', {})
         token = auth.get('login_token') if isinstance(auth, dict) else None
         if auth.get('token_login') is not True or not isinstance(token, str) or re.fullmatch(r'[A-Za-z0-9_-]{32,256}', token) is None:
-            return base
+            return '' if path else base
         return base + '?' + urlencode({'t': token})
     except Exception:
         return ''

@@ -75,6 +75,14 @@ def main():
         if os.environ.get(env) is not None:
             smtp[k] = os.environ[env]
         smtp.setdefault(k, default)
+    sec = cfg.setdefault("security", {})
+    sec.setdefault("mode", "off")  # off | email | app  (Ayarlar ekranindan secilir)
+    if sec["mode"] not in ("off", "email", "app"):
+        sec["mode"] = "off"
+    try:
+        sec["remember_days"] = max(0, min(30, int(sec.get("remember_days", 1))))
+    except (TypeError, ValueError):
+        sec["remember_days"] = 1
     save(agfo_path, cfg, 0o600)
     save(gate_path, {
         "port": gate_port,
@@ -87,6 +95,12 @@ def main():
         "user": "user//" + gate["user"].lower(),
         "mesh_url": cfg["public_url"],
         "allow_ips": cfg["allow_ips"],
+        "admin_email": cfg["admin_email"],
+        "security": sec,
+        "smtp": smtp,
+        "pending": os.path.join(os.path.dirname(gate_path), "pending.json"),
+        "status": os.path.join(os.path.dirname(gate_path), "status.json"),
+        "mc_dir": os.path.dirname(os.path.dirname(mc_path)),
     }, 0o600)
 
     mc = load(mc_path)
@@ -113,12 +127,15 @@ def main():
     else:
         st.pop("userAllowedIP", None)
 
-    m = {"host": smtp["host"], "port": int(smtp["port"]), "from": smtp["from"],
-         "tls": str(smtp["tls"]) in ("1", "true", "yes"), "tlscertcheck": False}
-    if smtp.get("user"):
-        m["user"] = smtp["user"]
-        m["pass"] = smtp.get("pass", "")
-    mc["smtp"] = m
+    if smtp.get("host"):
+        m = {"host": smtp["host"], "port": int(smtp.get("port") or 25), "from": smtp.get("from") or "noreply@agfocert.net",
+             "tls": str(smtp.get("tls")) in ("1", "true", "True", "yes"), "tlscertcheck": False}
+        if smtp.get("user"):
+            m["user"] = smtp["user"]
+            m["pass"] = smtp.get("pass", "")
+        mc["smtp"] = m
+    else:
+        mc.pop("smtp", None)
 
     domains = mc.setdefault("domains", {})
     d = domains.setdefault("", {})
@@ -129,14 +146,19 @@ def main():
         "loginKey": [auth["login_token"]],
         "userSessionIdleTimeout": 60,
         "desktopPrivacyBarText": "AGFO Remote - uzaktan oturum acik",
-        "twoFactorCookieDurationDays": 1,
+        "twoFactorCookieDurationDays": sec["remember_days"],
         "agentInviteCodes": True,
     })
     pr = d.setdefault("passwordRequirements", {})
-    # yalnizca e-posta kodu; uygulama/SMS/yedek kod yok; "1 gun hatirla"
-    pr.update({"min": 12, "force2factor": False, "email2factor": True, "otp2factor": False,
+    # dogrulama yontemi Ayarlar ekranindan: off (kapali) | email (e-posta kodu) | app (dogrulama uygulamasi)
+    mode = sec["mode"]
+    pr.update({"min": 12, "force2factor": False, "email2factor": mode == "email", "otp2factor": mode == "app",
                "backupcode2factor": False, "sms2factor": False, "msg2factor": False,
-               "duo2factor": False, "push2factor": False, "lock2factor": True})
+               "duo2factor": False, "push2factor": False, "lock2factor": mode != "app"})
+    if mode == "off":
+        st["no2factorauth"] = True
+    else:
+        st.pop("no2factorauth", None)
     ac = d.setdefault("agentCustomization", {})
     ac.update({
         "displayName": "AGFO Remote Agent",

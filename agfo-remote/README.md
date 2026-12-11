@@ -8,7 +8,7 @@ dosya transferi, uzak PowerShell/CMD ve donanım/yazılım envanteri sağlar.
 | Sunucu | Netcup (agfocert.net) |
 | Port | 8831 (web paneli ve ajan bağlantısı), 8832 (giriş geçidi) — HTTPS |
 | Altyapı | MeshCentral (Apache 2.0) + kendi dizininde Node.js LTS |
-| Menü | CyberPanel → AGFO Remote (yalnızca yönetici), AGFO Domain Center → Remote |
+| Menü | CyberPanel → AGFO Remote / AGFO Remote Ayarlar (yalnızca yönetici), AGFO Domain Center → Remote / Remote Ayarlar |
 
 ## Kurulum
 
@@ -23,7 +23,7 @@ bash install.sh
 `AGFO_RMT_ADMIN_EMAIL`, `AGFO_RMT_GATE_PORT`, `AGFO_RMT_GATE_USER`.
 
 İlk kurulumda yönetici şifresi `/root/agfo-remote-credentials.txt` dosyasına yazılır.
-Şifreyle girişte e-posta kodu istenir; "hatırla" işaretlenirse günde bir kez.
+Doğrulama varsayılan olarak kapalıdır; yöntem, kod adresi ve e-posta hesabı **AGFO Remote Ayarlar** ekranından seçilir.
 
 ## Token'lı giriş
 
@@ -34,7 +34,7 @@ her tıklamada 60 dakikalık tek kullanımlık MeshCentral jetonu üretir ve pan
 ## Güvenlik
 
 - Panel adresi giriş anahtarı (`?key=…`) olmadan 404 döner; anahtar `config/config.json` içindedir.
-- Şifreyle girişte e-posta kodu (günde bir kez), yeni hesap kaydı kapalı, `AGFO_RMT_ALLOW_IPS` ile panel girişi IP'ye bağlanabilir (ajanları etkilemez).
+- Doğrulama yöntemi Ayarlar ekranından, yeni hesap kaydı kapalı, `AGFO_RMT_ALLOW_IPS` ile panel girişi IP'ye bağlanabilir (ajanları etkilemez).
 - Uzak masaüstü açıkken kullanıcının ekranında "AGFO Remote" gizlilik çubuğu görünür.
 
 ## Bilgisayar ekleme

@@ -1,0 +1,8 @@
+[Unit]
+Description=AGFO Remote ayar degisikligini izle
+
+[Path]
+PathExists=/opt/agfo-remote/gate/pending.json
+
+[Install]
+WantedBy=multi-user.target

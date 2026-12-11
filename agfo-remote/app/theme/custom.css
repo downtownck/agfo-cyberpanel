@@ -1,0 +1,27 @@
+/* AGFO Remote — AGFO Domain Center paleti (MeshCentral custom.css). Baglantilar asla alti cizili degil. */
+:root { --agfo-ink:#1f2547; --agfo-violet:#5a45f0; --agfo-orange:#ff5f3d; --agfo-pink:#ff3d7f; --agfo-line:#e1e5f5; --agfo-soft:#f3f4fc; }
+a, a:hover, a:focus { text-decoration: none !important; }
+#masthead {
+  background: radial-gradient(900px 260px at 105% -40%, rgba(255,61,127,.55), transparent 60%),
+              radial-gradient(700px 240px at -10% 140%, rgba(31,99,240,.6), transparent 60%),
+              linear-gradient(160deg, #17205c 0%, #2b1a6b 55%, #3d1773 100%) !important;
+  border: 0 !important;
+}
+#masthead .title, #masthead .title2 { color: #fff !important; }
+#masthead p, #masthead span, #masthead a { color: #e4e7ff !important; }
+#page_leftbar { background: linear-gradient(180deg, #1b1f5f 0%, #2b1a6b 100%) !important; border: 0 !important; }
+#page_leftbar .lbbutton:hover, #page_leftbar .lbbutton.lbbuttonsel { background-color: rgba(255,255,255,.14) !important; }
+#page_leftbar .lbbutton.lbbuttonsel { background-color: rgba(255,95,61,.9) !important; }
+#topbar { background: var(--agfo-soft) !important; border-bottom: 1px solid var(--agfo-line) !important; }
+.topbar_td, .topbar_td_end { color: var(--agfo-ink) !important; }
+.topbar_td:hover { background: rgba(90,69,240,.10) !important; }
+.style3sel, .topbar_td.style3sel, .topbar_td_end.style3sel { background: var(--agfo-violet) !important; color: #fff !important; }
+#footer { background: #17205c !important; color: #c9cdf2 !important; border: 0 !important; }
+#footer a { color: #fff !important; }
+.btn-primary, input[type=button].btn-primary { background: var(--agfo-violet) !important; border-color: var(--agfo-violet) !important; }
+input[type=button], input[type=submit], button { border-radius: 6px; }
+.dialog .dialogTitle, #dialogHeader, .modal-header { background: linear-gradient(90deg, #1f63f0, #7a3cf0) !important; color: #fff !important; }
+/* giris ekrani */
+#centralTable { background: transparent !important; }
+body.login, #loginpanel, #createpanel, #tokenpanel { color: var(--agfo-ink); }
+#loginpanel, #tokenpanel, #resettokenpanel { border-radius: 16px !important; box-shadow: 0 18px 50px rgba(15,10,60,.45) !important; overflow: hidden; }
