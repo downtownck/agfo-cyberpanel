@@ -1,0 +1,106 @@
+# -*- coding: utf-8 -*-
+"""AGFO Remote: AGFO ayarlarini ve MeshCentral config.json dosyasini yazar.
+
+Yeniden kurulumda mevcut degerler korunur: giris anahtari (loginKey),
+izinli IP'ler ve MeshCentral'a elle eklenmis diger anahtarlar.
+Yalnizca Python 3.8+ standart kutuphanesi.
+"""
+import json
+import os
+import secrets
+import string
+import sys
+
+ALNUM = string.ascii_letters + string.digits
+
+
+def new_key():
+    return "".join(secrets.choice(ALNUM) for _ in range(40))
+
+
+def load(path):
+    try:
+        with open(path) as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+
+
+def save(path, data, mode):
+    tmp = path + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w") as fh:
+        json.dump(data, fh, indent=2, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def main():
+    agfo_path, mc_path, host, port, cert, key = sys.argv[1:7]
+    allow = os.environ.get("AGFO_RMT_ALLOW_IPS", "")
+    port = int(port)
+
+    cfg = load(agfo_path)
+    cfg["port"] = port
+    cfg["host"] = host
+    cfg["public_url"] = os.environ.get("AGFO_RMT_PUBLIC_URL") or "https://%s:%d/" % (host, port)
+    cfg["tls"] = {"cert": cert, "key": key}
+    auth = cfg.setdefault("auth", {})
+    tok = auth.get("login_token")
+    if not isinstance(tok, str) or len(tok) < 32 or not tok.isalnum():
+        auth["login_token"] = new_key()  # MeshCentral loginKey: yalnizca harf/rakam
+    auth["token_login"] = True
+    auth["token_param"] = "key"
+    if allow:
+        cfg["allow_ips"] = [x.strip() for x in allow.split(",") if x.strip()]
+    cfg.setdefault("allow_ips", [])
+    save(agfo_path, cfg, 0o600)
+
+    mc = load(mc_path)
+    mc["$schema"] = "https://raw.githubusercontent.com/Ylianst/MeshCentral/master/meshcentral-config-schema.json"
+    st = mc.setdefault("settings", {})
+    st.update({
+        "cert": host,
+        "port": port,
+        "exactPorts": True,
+        "redirPort": 0,
+        "mpsPort": 0,
+        "WANonly": True,
+        "selfUpdate": False,
+        "allowFraming": False,
+        "agentPong": 300,
+        "npmPath": "/opt/agfo-remote/node/bin/npm",
+        "cookieIpCheck": True,
+    })
+    st.setdefault("autoBackup", {"backupIntervalHours": 24, "keepLastDaysBackup": 14,
+                                 "backupPath": "/opt/agfo-remote/mc/meshcentral-backups"})
+    if cfg["allow_ips"]:
+        st["userAllowedIP"] = ",".join(cfg["allow_ips"])
+    else:
+        st.pop("userAllowedIP", None)
+
+    domains = mc.setdefault("domains", {})
+    d = domains.setdefault("", {})
+    d.update({
+        "title": "AGFO",
+        "title2": "Remote",
+        "newAccounts": False,
+        "loginKey": [auth["login_token"]],
+        "userSessionIdleTimeout": 60,
+        "desktopPrivacyBarText": "AGFO Remote - uzaktan oturum acik",
+    })
+    pr = d.setdefault("passwordRequirements", {})
+    pr.update({"min": 12, "force2factor": True})
+    ac = d.setdefault("agentCustomization", {})
+    ac.update({
+        "displayName": "AGFO Remote Agent",
+        "description": "AGFO uzaktan yonetim ajani",
+        "companyName": "AGFO",
+        "serviceName": "AGFORemoteAgent",
+        "fileName": "agforemote",
+    })
+    save(mc_path, mc, 0o600)
+    print(cfg["public_url"])
+
+
+if __name__ == "__main__":
+    main()

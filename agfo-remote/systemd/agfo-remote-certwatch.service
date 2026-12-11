@@ -1,0 +1,6 @@
+[Unit]
+Description=AGFO Remote sertifika esitleme
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/agfo-remote/app/certwatch.sh

@@ -1,0 +1,22 @@
+[Unit]
+Description=AGFO Remote (MeshCentral uzaktan yonetim)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agfo-remote
+Group=agfo-remote
+WorkingDirectory=/opt/agfo-remote/mc
+Environment=HOME=/opt/agfo-remote
+Environment=NODE_ENV=production
+Environment=PATH=/opt/agfo-remote/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/agfo-remote/node/bin/node /opt/agfo-remote/mc/node_modules/meshcentral
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+NoNewPrivileges=true
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,83 @@
+#!/bin/bash
+# AGFO Remote kaldirma. Manifeste gore calisir; varsayilan TAM kaldirmadir.
+#   AGFO_KEEP_CONFIG=1        ayarlari ve MeshCentral verisini (cihazlar, kullanicilar) birak
+#   AGFO_UNINSTALL_BACKUP=1   once ayar + veriyi /root altina tar.gz olarak yedekle
+#   AGFO_PURGE_ARCHIVE=1      sunucudaki paket arsivini de sil
+# Not: Windows PC'lerdeki ajanlar bu betikle kaldirilmaz; once panelden kaldirin.
+set -uo pipefail
+SLUG="agfo-remote"
+DIR=/opt/agfo-remote
+MANIFEST="/var/lib/agfo/installed/$SLUG.json"
+TPL=/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html
+[ "$(id -u)" = 0 ] || { echo "root gerekli"; exit 1; }
+VER="$(cat "$DIR/VERSION" 2>/dev/null || echo 0)"
+
+# menu
+rm -f "/var/lib/agfo/menu.d/$SLUG.json"
+if [ -f "$TPL" ] && grep -q "agfo-menu:$SLUG:start" "$TPL"; then
+  python3 - "$TPL" <<'PY'
+import os, re, sys
+p = sys.argv[1]; t = open(p, encoding="utf-8").read()
+n = re.sub(r"\n?<!-- agfo-menu:agfo-remote:start -->.*?<!-- agfo-menu:agfo-remote:end -->", "", t, flags=re.S)
+if n != t:
+    st = os.stat(p); open(p + ".tmp", "w", encoding="utf-8").write(n)
+    os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid); os.replace(p + ".tmp", p)
+PY
+fi
+rm -f /usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py
+rm -rf /var/lib/agfo/remote-menu
+
+# yedek
+if [ "${AGFO_UNINSTALL_BACKUP:-0}" = 1 ] && [ -d "$DIR" ]; then
+  B="/root/agfo-uninstall-$SLUG-$VER-$(date +%Y%m%d%H%M%S).tar.gz"
+  tar czf "$B" -C "$DIR" config mc/meshcentral-data 2>/dev/null && chmod 600 "$B" && echo "[$SLUG] yedek: $B"
+fi
+
+# servisler
+systemctl disable --now agfo-remote-certwatch.timer agfo-remote >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-certwatch.service /etc/systemd/system/agfo-remote-certwatch.timer
+systemctl daemon-reload
+
+# port (manifestteki araclarla)
+python3 - "$MANIFEST" <<'PY' | while read -r port via; do
+import json, sys
+try:
+    for p in json.load(open(sys.argv[1])).get("ports", []):
+        print(p.get("port"), p.get("via") or "")
+except Exception:
+    pass
+PY
+  case "$via" in
+    firewalld) firewall-cmd -q --remove-port="$port/tcp" 2>/dev/null; firewall-cmd -q --permanent --remove-port="$port/tcp" 2>/dev/null ;;
+    ufw) ufw delete allow "$port/tcp" >/dev/null 2>&1 ;;
+  esac
+done
+
+# dosyalar
+if [ "${AGFO_KEEP_CONFIG:-0}" = 1 ]; then
+  find "$DIR" -mindepth 1 -maxdepth 1 ! -name config ! -name mc -exec rm -rf {} + 2>/dev/null
+  find "$DIR/mc" -mindepth 1 -maxdepth 1 ! -name meshcentral-data ! -name meshcentral-backups -exec rm -rf {} + 2>/dev/null
+  echo "[$SLUG] kaldirildi; ayarlar ve MeshCentral verisi $DIR altinda korundu"
+else
+  rm -rf "${DIR:?}"
+  rm -f /root/agfo-remote-credentials.txt
+  userdel agfo-remote >/dev/null 2>&1 || true
+  getent group agfo-remote >/dev/null && groupdel agfo-remote >/dev/null 2>&1
+fi
+[ "${AGFO_PURGE_ARCHIVE:-0}" = 1 ] && rm -rf "/var/lib/agfo/packages/$SLUG"
+systemctl restart --no-block lscpd 2>/dev/null || true
+rm -f "$MANIFEST"
+
+# iz denetimi
+LEFT=""
+for f in /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-certwatch.timer \
+         /usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py /var/lib/agfo/menu.d/$SLUG.json /var/lib/agfo/remote-menu; do
+  [ -e "$f" ] && LEFT="$LEFT $f"
+done
+[ -f "$TPL" ] && grep -q "agfo-menu:$SLUG:" "$TPL" && LEFT="$LEFT $TPL(menu blogu)"
+if [ "${AGFO_KEEP_CONFIG:-0}" != 1 ]; then
+  [ -e "$DIR" ] && LEFT="$LEFT $DIR"
+  id agfo-remote >/dev/null 2>&1 && LEFT="$LEFT kullanici:agfo-remote"
+fi
+if [ -n "$LEFT" ]; then echo "[$SLUG] kalan izler:$LEFT"; exit 1; fi
+echo "[$SLUG] kaldirma tamam, iz yok"

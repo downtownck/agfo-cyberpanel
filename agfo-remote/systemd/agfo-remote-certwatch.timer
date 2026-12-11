@@ -1,0 +1,10 @@
+[Unit]
+Description=AGFO Remote gunluk sertifika denetimi
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target
