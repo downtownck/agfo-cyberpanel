@@ -181,12 +181,13 @@ td input{font-size:12px;padding:6px 8px}
 function personPage(p) {
   const c = codeFor(p.id);
   const mins = Math.max(1, Math.round((c.exp - Date.now()) / 60000));
-  return page('AGFO Remote', `<header><b>AGFO Remote</b><span>Bağlantı</span></header><main>
-<div class="card"><h2>1 · Programı çalıştırın</h2>
-<p>Merhaba ${esc(p.name)}.</p>
-<p class="center"><a class="btn" href="/k/${esc(p.token)}/indir">Programı indir</a></p>
-<p class="dim center">İnen dosyayı açın ve <b>Connect</b> düğmesine basın.</p></div>
-<div class="card"><h2>2 · Kodu iletin</h2>
+  return page('AGFO Remote', `<header><b>AGFO Remote</b><span>${esc(p.name)}</span></header><main>
+<div class="card"><h2>AGFO Remote uygulaması</h2>
+<p class="center"><a class="btn" href="/k/${esc(p.token)}/paket.zip">Paketi indir</a></p>
+<ol class="dim"><li>ZIP'i bir klasöre çıkarın (sağ tık → Tümünü ayıkla).</li><li><b>kur.bat</b> dosyasına çift tıklayın.</li><li>Program açılır; listede ekibi görürsünüz.</li></ol></div>
+<div class="card"><h2>Tek seferlik bağlantı</h2>
+<p class="center"><a class="btn" style="background:var(--violet)" href="/k/${esc(p.token)}/indir">Programı indir</a></p>
+<p class="dim center">İnen dosyayı açın, <b>Connect</b>'e basın ve bu kodu iletin:</p>
 <div class="code">${c.code.slice(0, 3)} ${c.code.slice(3)}</div>
 <p class="dim center">${mins} dakika geçerli</p></div></main>`);
 }
@@ -247,6 +248,47 @@ async function findDevice(p) {
   const nodes = (r.nodes && r.nodes[p.meshid]) || [];
   const online = nodes.filter((n) => (n.conn & 1) !== 0).sort((a, b) => (b.agct || 0) - (a.agct || 0));
   return online[0] || null;
+}
+
+// ---------- kisiye ozel istemci paketi (kaynak + kur.bat + kisisel anahtar) ----------
+const zlib = require('zlib');
+const CRC_T = (() => { const t = new Int32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1); t[n] = c; } return t; })();
+function crc32(b) { let c = -1; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xff] ^ (c >>> 8); return (c ^ -1) >>> 0; }
+function makeZip(files) { // files: [{name, data(Buffer)}]
+  const parts = [], central = []; let off = 0;
+  const now = new Date();
+  const dt = ((now.getHours() << 11) | (now.getMinutes() << 5) | (now.getSeconds() >> 1)) & 0xffff;
+  const dd = (((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate()) & 0xffff;
+  for (const f of files) {
+    const name = Buffer.from(f.name, 'utf8'), crc = crc32(f.data), comp = zlib.deflateRawSync(f.data, { level: 9 });
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(8, 8);
+    lh.writeUInt16LE(dt, 10); lh.writeUInt16LE(dd, 12); lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(f.data.length, 22);
+    lh.writeUInt16LE(name.length, 26); lh.writeUInt16LE(0, 28);
+    parts.push(lh, name, comp);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(0x0800, 8); ch.writeUInt16LE(8, 10);
+    ch.writeUInt16LE(dt, 12); ch.writeUInt16LE(dd, 14); ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(comp.length, 20); ch.writeUInt32LE(f.data.length, 24);
+    ch.writeUInt16LE(name.length, 28); ch.writeUInt32LE(off, 42);
+    central.push(ch, name);
+    off += lh.length + name.length + comp.length;
+  }
+  const cd = Buffer.concat(central);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat(parts.concat([cd, end]));
+}
+function hubUrl() { return cfg.embed_host ? 'wss://' + cfg.embed_host + '/hub' : ''; }
+function clientPackage(p) {
+  const base = cfg.client_dir || path.join(path.dirname(path.dirname(CONF)), 'client');
+  const files = [];
+  const walk = (dir, rel) => {
+    for (const n of fs.readdirSync(dir).sort()) {
+      const full = path.join(dir, n), r = rel ? rel + '/' + n : n, st = fs.statSync(full);
+      if (st.isDirectory()) walk(full, r); else if (n !== 'agfo-remote.json') files.push({ name: 'AGFO-Remote/' + r, data: fs.readFileSync(full) });
+    }
+  };
+  walk(base, '');
+  files.push({ name: 'AGFO-Remote/agfo-remote.json', data: Buffer.from(JSON.stringify({ server: hubUrl(), token: p.token, name: p.name }, null, 2) + '\r\n') });
+  return makeZip(files);
 }
 
 function streamAgent(p, res) {
@@ -400,11 +442,20 @@ const server = https.createServer({
     return json(res, 200, st);
   }
   // kisi sayfasi (herkese acik, kisiye ozel token): program + 6 haneli kod
-  const km = url.pathname.match(/^\/k\/([A-Za-z0-9]{20,64})(\/indir)?$/);
+  const km = url.pathname.match(/^\/k\/([A-Za-z0-9]{20,64})(\/indir|\/paket\.zip)?$/);
   if (km && req.method === 'GET') {
     const p = loadPeople().find((x) => x.token === km[1]);
     if (!p) return send(res, 404);
-    if (km[2]) { log('indir ' + ip + ' ' + p.name); return streamAgent(p, res); }
+    if (km[2] === '/indir') { log('indir ' + ip + ' ' + p.name); return streamAgent(p, res); }
+    if (km[2] === '/paket.zip') {
+      try {
+        const z = clientPackage(p);
+        log('paket ' + ip + ' ' + p.name);
+        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': z.length, 'Cache-Control': 'no-store',
+          'Content-Disposition': 'attachment; filename="AGFO-Remote.zip"' });
+        return res.end(z);
+      } catch (e) { log('paket hata ' + e.message); return send(res, 500, 'Paket hazirlanamadi'); }
+    }
     return send(res, 200, personPage(p), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME });
   }
 

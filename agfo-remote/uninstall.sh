@@ -69,7 +69,8 @@ if [ "${AGFO_UNINSTALL_BACKUP:-0}" = 1 ] && [ -d "$DIR" ]; then
 fi
 
 # servisler
-systemctl disable --now agfo-remote-apply.path agfo-remote-certwatch.timer agfo-remote-gate agfo-remote >/dev/null 2>&1 || true
+systemctl disable --now agfo-remote-apply.path agfo-remote-certwatch.timer agfo-remote-hub agfo-remote-gate agfo-remote >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/agfo-remote-hub.service
 rm -f /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-apply.service
 rm -f /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-certwatch.service /etc/systemd/system/agfo-remote-certwatch.timer
 systemctl daemon-reload
@@ -106,7 +107,7 @@ rm -f "$MANIFEST"
 
 # iz denetimi
 LEFT=""
-for f in /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-certwatch.timer \
+for f in /etc/systemd/system/agfo-remote-hub.service /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-certwatch.timer \
          /usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py /var/lib/agfo/menu.d/$SLUG.json /var/lib/agfo/remote-menu; do
   [ -e "$f" ] && LEFT="$LEFT $f"
 done

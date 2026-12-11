@@ -1,0 +1,17 @@
+AGFO Remote
+
+Kurulum:
+1. Bu ZIP dosyasini bir klasore cikarin (sag tik > Tumunu ayikla).
+2. kur.bat dosyasina cift tiklayin.
+   Program bu bilgisayarda derlenir, kurulur ve acilir.
+   Windows uyari verirse: "Ek bilgi" > "Yine de calistir".
+
+Kullanim:
+- Listede cevrimici kisiler kalin yazilir. Cift tiklayinca karsi tarafa izin sorulur.
+- Size biri baglanmak isterse "Izin ver" ya da "Reddet" penceresi acilir.
+- Baglanti sirasinda ekranin ustunde "... ekraninizi goruyor  [Bitir]" cubugu gorunur.
+- Program saatin yanindaki simgede calismaya devam eder.
+
+Kaldirma: %LOCALAPPDATA%\AGFO Remote\kaldir.bat
+
+agfo-remote.json kisiye ozeldir, baskasiyla paylasmayin.

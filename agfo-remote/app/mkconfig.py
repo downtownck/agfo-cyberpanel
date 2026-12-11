@@ -88,6 +88,7 @@ def main():
     if eh is not None:
         cfg["embed_host"] = eh.strip()
     cfg.setdefault("embed_host", "")
+    cfg["hub_port"] = int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132)
     cfg["relay_port"] = int(os.environ.get("AGFO_RMT_RELAY_PORT") or cfg.get("relay_port") or 18131)
     save(agfo_path, cfg, 0o600)
     save(gate_path, {
@@ -104,6 +105,8 @@ def main():
         "embed_host": cfg["embed_host"],
         "mesh_url_embed": ("https://%s/" % cfg["embed_host"]) if cfg["embed_host"] else "",
         "mesh_port": port,
+        "hub_port": int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132),
+        "client_dir": "/opt/agfo-remote/client",
         "mesh_servername": host,
         "relay_port": int(os.environ.get("AGFO_RMT_RELAY_PORT") or cfg.get("relay_port") or 18131),
         "allow_ips": cfg["allow_ips"],

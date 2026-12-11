@@ -17,7 +17,7 @@
 #   AGFO_RMT_ADMIN_EMAIL=...     dogrulama kodunun gidecegi adres (varsayilan ckara@agfocert.com)
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 set -euo pipefail
-APP_VERSION="1.5.0"
+APP_VERSION="2.0.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -61,6 +61,7 @@ install -d -m 0700 "$CFG"
 install -d -m 0750 -o agfo-remote -g agfo-remote "$MC" "$DATA"
 install -d -m 0700 -o agfo-remote -g agfo-remote "$GATE_DIR"
 cp -a "$HERE/app/." "$DIR/app/"
+rm -rf "$DIR/client" && cp -a "$HERE/client" "$DIR/client" && chown -R root:root "$DIR/client" && chmod -R u=rwX,go=rX "$DIR/client"
 cp -a "$HERE/VERSION" "$HERE/uninstall.sh" "$HERE/README.md" "$DIR/"
 chown -R root:root "$DIR/app"; chmod 755 "$DIR/app"; chmod 0644 "$DIR/app/"*
 
@@ -103,7 +104,7 @@ if [ -z "$MC_VER" ]; then
 fi
 [ -n "$MC_VER" ] || die "MeshCentral surumu okunamadi (registry.npmjs.org erisimi?)"
 CUR_MC="$(python3 -c "import json;print(json.load(open('$MC/node_modules/meshcentral/package.json'))['version'])" 2>/dev/null || true)"
-systemctl stop "$SLUG" "$SLUG-gate" >/dev/null 2>&1 || true
+systemctl stop "$SLUG" "$SLUG-gate" "$SLUG-hub" >/dev/null 2>&1 || true
 if [ "$CUR_MC" != "$MC_VER" ]; then
   say "MeshCentral $MC_VER kuruluyor (onceki: ${CUR_MC:-yok})"
   ( cd "$MC" && asuser "$NPM" install --no-audit --no-fund --omit=dev "meshcentral@$MC_VER" > "$CFG/npm-install.log" 2>&1 ) || { tail -20 "$CFG/npm-install.log"; die "npm install meshcentral basarisiz"; }
@@ -163,9 +164,9 @@ chown -R agfo-remote:agfo-remote "$MC"
 ( cd "$MC" && asuser "$NODE" "$DIR/app/setuser.js" "$MC" "$GATE_USER" "$ADMIN_EMAIL" "$SEC_MODE" ) || die "hesap dogrulama ayari yapilamadi"
 
 # --- servisler ---
-cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-gate.service" "$HERE/systemd/agfo-remote-apply.path" "$HERE/systemd/agfo-remote-apply.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
+cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-gate.service" "$HERE/systemd/agfo-remote-hub.service" "$HERE/systemd/agfo-remote-apply.path" "$HERE/systemd/agfo-remote-apply.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable "$SLUG" "$SLUG-gate" >/dev/null 2>&1
+systemctl enable "$SLUG" "$SLUG-gate" "$SLUG-hub" >/dev/null 2>&1
 systemctl restart "$SLUG"
 systemctl enable --now agfo-remote-certwatch.timer agfo-remote-apply.path >/dev/null 2>&1
 say "servis bekleniyor"
@@ -177,7 +178,9 @@ for _ in $(seq 1 120); do
   sleep 3
 done
 [ "$ok" = 1 ] || { journalctl -u "$SLUG" -n 30 --no-pager; die "MeshCentral yanit vermiyor"; }
-systemctl restart "$SLUG-gate"; sleep 2
+systemctl restart "$SLUG-gate" "$SLUG-hub"; sleep 2
+HUB_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['hub_port'])")"
+curl -s "http://127.0.0.1:$HUB_PORT/hub/healthz" | grep -q '^ok' || { journalctl -u "$SLUG-hub" -n 20 --no-pager; die "hub yanit vermiyor"; }
 [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$GATE_PORT/healthz" || true)" = 200 ] || { journalctl -u "$SLUG-gate" -n 20 --no-pager; die "giris gecidi yanit vermiyor"; }
 
 # --- OpenLiteSpeed vekili: https://$EMBED_HOST -> MeshCentral, /go ve /ayarlar -> gecit ---
@@ -185,9 +188,9 @@ EMBED_OK=0
 VH="/usr/local/lsws/conf/vhosts/$EMBED_HOST/vhost.conf"
 if [ -n "$EMBED_HOST" ] && [ -f "$VH" ]; then
   RELAY_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['relay_port'])")"
-  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" <<'PY'
+  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" <<'PY'
 import os, re, sys
-p, port, gport, rport = sys.argv[1:5]
+p, port, gport, rport, hport = sys.argv[1:6]
 t = open(p).read()
 t = re.sub(r"\n?# agfo-remote-embed:start.*?# agfo-remote-embed:end\n?", "\n", t, flags=re.S)
 block = """
@@ -242,11 +245,15 @@ context / {
   addDefaultCharset       off
 }
 
+websocket /hub {
+  address                 127.0.0.1:%s
+}
+
 websocket / {
   address                 127.0.0.1:%s
 }
 # agfo-remote-embed:end
-""" % (port, gport, rport)
+""" % (port, gport, hport, rport)
 st = os.stat(p)
 open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
 os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)
@@ -386,10 +393,10 @@ p, ver, port, via, menu, nodev, mcv, gport, dc, embed = sys.argv[1:11]
 m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.now().isoformat(timespec="seconds"),
      "server": "netcup",
      "paths": ["/opt/agfo-remote"],
-     "units": ["agfo-remote.service", "agfo-remote-gate.service", "agfo-remote-apply.path", "agfo-remote-apply.service", "agfo-remote-certwatch.service", "agfo-remote-certwatch.timer"],
+     "units": ["agfo-remote.service", "agfo-remote-gate.service", "agfo-remote-hub.service", "agfo-remote-apply.path", "agfo-remote-apply.service", "agfo-remote-certwatch.service", "agfo-remote-certwatch.timer"],
      "ports": [{"port": int(port), "via": via}, {"port": int(gport), "via": via}] if via else [],
      "users": ["agfo-remote"],
-     "files_added": ["/etc/systemd/system/agfo-remote.service", "/etc/systemd/system/agfo-remote-gate.service",
+     "files_added": ["/etc/systemd/system/agfo-remote.service", "/etc/systemd/system/agfo-remote-gate.service", "/etc/systemd/system/agfo-remote-hub.service",
                      "/etc/systemd/system/agfo-remote-apply.path", "/etc/systemd/system/agfo-remote-apply.service", "/etc/systemd/system/agfo-remote-certwatch.service",
                      "/etc/systemd/system/agfo-remote-certwatch.timer", "/root/agfo-remote-credentials.txt"]
                     + (["/usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py",
@@ -413,6 +420,7 @@ echo " Panel      : $PUBLIC_URL  (giris anahtari olmadan 404 doner)"
 echo " Giris      : token'li menu linki -> tek kullanimlik jeton (sifre/2FA sorulmaz), gecit portu $GATE_PORT"
 echo " Dogrulama  : $SEC_MODE (AGFO Remote Ayarlar ekranindan degistirilir)"
 echo " Ayarlar    : menu -> AGFO Remote Ayarlar"
+echo " Uygulama   : kisi linki -> AGFO-Remote.zip -> kur.bat (hub: wss://$EMBED_HOST/hub)"
 echo " Domain Center: $([ $EMBED_OK = 1 ] && echo "icinde acilir (https://$EMBED_HOST)" || echo 'yeni sekmede acilir')"
 echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"
 [ -n "$NEWPW" ] && echo " Ilk giris  : $CRED  (ilk giriste 2FA kurulumu zorunlu)"

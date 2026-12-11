@@ -1,0 +1,15 @@
+[Unit]
+Description=AGFO Remote Hub (kendi istemcimiz icin bulusma ve aktarma)
+After=network-online.target
+
+[Service]
+Type=simple
+User=agfo-remote
+Group=agfo-remote
+ExecStart=/opt/agfo-remote/node/bin/node /opt/agfo-remote/app/hub.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
