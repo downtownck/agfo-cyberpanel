@@ -2,6 +2,9 @@
 
 
 
+
+## 2.2.1 — 2026-12-11
+- Hub: bir kişi birden fazla bilgisayardan bağlanabilir (kimlik = kişi + bilgisayar adı). Aynı anahtarlı iki bilgisayarın birbirini sürekli düşürmesi giderildi; listede her bilgisayar ayrı satır, kişi kendi diğer bilgisayarına bağlanabilir.
 ## 2.2.0 — 2026-12-11
 - Otomatik güncelleme: hub yeni istemci sürümünü bildirir; istemci kaynağı /k/<token>/guncelle.json'dan alır, kendi bilgisayarında derler, kendini değiştirip yeniden başlar. Oturum sürerken beklenir.
 - İstemci 1.2.0. kur.bat: kısayol satırındaki tırnak hatası düzeltildi.

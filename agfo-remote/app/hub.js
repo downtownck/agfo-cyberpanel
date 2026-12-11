@@ -37,30 +37,34 @@ function loadPeople() {
   }
   broadcastList();
 }
-const clients = new Map(); // pid -> {ws, pid, name, host, session}
-const sessions = new Map(); // sid -> {sid, viewer, host, state}
+// Bir kisi birden fazla bilgisayardan baglanabilir: anahtar = kisi id + bilgisayar adi (cid)
+const clients = new Map(); // cid -> {ws, cid, pid, name, host, session}
+const sessions = new Map(); // sid -> {sid, viewer: cid, host: cid, state}
 
 function send(ws, obj) { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(obj)); } catch (e) { } } }
 function personById(id) { return people.find((p) => p.id === id); }
 function peerList() {
-  return people.map((p) => {
-    const c = clients.get(p.id);
-    return { id: p.id, name: p.name, email: p.email || '', online: !!c, busy: !!(c && c.session), host: c ? c.host : '' };
-  }).sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name, 'tr'));
+  const out = [];
+  for (const p of people) {
+    const conns = [...clients.values()].filter((c) => c.pid === p.id);
+    if (!conns.length) out.push({ id: p.id, name: p.name, email: p.email || '', online: false, busy: false, host: '' });
+    for (const c of conns) out.push({ id: c.cid, name: p.name, email: p.email || '', online: true, busy: !!c.session, host: c.host });
+  }
+  return out.sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name, 'tr') || a.host.localeCompare(b.host, 'tr'));
 }
 function broadcastList() { const l = peerList(); for (const c of clients.values()) send(c.ws, { t: 'peers', peers: l }); }
 
 function endSession(sid, reason) {
   const s = sessions.get(sid); if (!s) return;
   sessions.delete(sid);
-  for (const pid of [s.viewer, s.host]) {
-    const c = clients.get(pid);
+  for (const cid of [s.viewer, s.host]) {
+    const c = clients.get(cid);
     if (c && c.session === sid) { c.session = null; send(c.ws, { t: 'end', sid, reason: reason || 'bitti' }); }
   }
   log('oturum ' + sid + ' bitti (' + (reason || '') + ') ' + nameOf(s.viewer) + ' -> ' + nameOf(s.host));
   broadcastList();
 }
-function nameOf(pid) { const p = personById(pid); return p ? p.name : pid; }
+function nameOf(cid) { const c = clients.get(cid); if (c) return c.name + (c.host ? ' (' + c.host + ')' : ''); const p = personById(cid); return p ? p.name : cid; }
 
 const server = http.createServer((req, res) => {
   if (req.url === '/hub/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + clients.size); }
@@ -80,7 +84,7 @@ wss.on('connection', (ws, req) => {
       // ekran karesi: yalnizca oturumdaki ekran sahibinden izleyiciye
       if (!me || !me.session) return;
       const s = sessions.get(me.session);
-      if (!s || s.state !== 'live' || s.host !== me.pid) return;
+      if (!s || s.state !== 'live' || s.host !== me.cid) return;
       const v = clients.get(s.viewer);
       if (v && v.ws.readyState === 1) v.ws.send(data, { binary: true });
       return;
@@ -92,12 +96,14 @@ wss.on('connection', (ws, req) => {
         crypto.timingSafeEqual(Buffer.from(x.token), Buffer.from(m.token)));
       if (!p) { log('red ' + ip); send(ws, { t: 'error', msg: 'Gecersiz anahtar' }); return ws.close(4003, 'anahtar'); }
       clearTimeout(helloTimer);
-      const old = clients.get(p.id);
-      if (old) { try { old.ws.close(4002, 'baska yerden baglanildi'); } catch (e) { } if (old.session) endSession(old.session, 'yeniden baglanti'); }
-      me = { ws, pid: p.id, name: p.name, host: String(m.host || '').slice(0, 64), ver: String(m.ver || ''), session: null };
-      clients.set(p.id, me);
+      const host = String(m.host || '').slice(0, 64);
+      const cid = p.id + '|' + host.toLowerCase();
+      const old = clients.get(cid); // ayni kisi + ayni bilgisayar: eski baglanti kapanir
+      if (old) { clients.delete(cid); try { old.ws.close(4002, 'yeniden baglanildi'); } catch (e) { } if (old.session) endSession(old.session, 'yeniden baglanti'); }
+      me = { ws, cid, pid: p.id, name: p.name, host, ver: String(m.ver || ''), session: null };
+      clients.set(cid, me);
       log('giris ' + p.name + ' (' + me.host + ', ' + ip + ', ' + me.ver + ')');
-      send(ws, { t: 'welcome', me: { id: p.id, name: p.name }, cv: clientVersion() });
+      send(ws, { t: 'welcome', me: { id: cid, name: p.name }, cv: clientVersion() });
       broadcastList();
       return;
     }
@@ -105,37 +111,37 @@ wss.on('connection', (ws, req) => {
       case 'request': { // izleyici -> ekran sahibine istek
         const target = clients.get(String(m.to || ''));
         if (!target) return send(ws, { t: 'answer', ok: false, msg: 'Kişi çevrimiçi değil' });
-        if (target.pid === me.pid) return send(ws, { t: 'answer', ok: false, msg: 'Kendinize bağlanamazsınız' });
+        if (target === me) return send(ws, { t: 'answer', ok: false, msg: 'Kendinize bağlanamazsınız' });
         if (me.session || target.session) return send(ws, { t: 'answer', ok: false, msg: 'Kişi şu an başka bir oturumda' });
         const sid = crypto.randomBytes(8).toString('hex');
-        sessions.set(sid, { sid, viewer: me.pid, host: target.pid, state: 'ask' });
+        sessions.set(sid, { sid, viewer: me.cid, host: target.cid, state: 'ask' });
         me.session = sid; target.session = sid;
-        send(target.ws, { t: 'incoming', sid, from: { id: me.pid, name: me.name } });
-        send(ws, { t: 'waiting', sid, to: { id: target.pid, name: target.name } });
-        log('istek ' + me.name + ' -> ' + target.name);
+        send(target.ws, { t: 'incoming', sid, from: { id: me.cid, name: me.name } });
+        send(ws, { t: 'waiting', sid, to: { id: target.cid, name: target.name } });
+        log('istek ' + nameOf(me.cid) + ' -> ' + nameOf(target.cid));
         setTimeout(() => { const s = sessions.get(sid); if (s && s.state === 'ask') endSession(sid, 'yanıt yok'); }, 45000);
         return broadcastList();
       }
       case 'answer': { // ekran sahibi -> izin
         const s = sessions.get(String(m.sid || ''));
-        if (!s || s.host !== me.pid || s.state !== 'ask') return;
+        if (!s || s.host !== me.cid || s.state !== 'ask') return;
         const v = clients.get(s.viewer);
         if (!m.accept) { send(v && v.ws, { t: 'answer', ok: false, sid: s.sid, msg: me.name + ' bağlantıyı reddetti' }); return endSession(s.sid, 'reddedildi'); }
         s.state = 'live';
-        log('kabul ' + nameOf(s.viewer) + ' -> ' + me.name);
-        send(v && v.ws, { t: 'answer', ok: true, sid: s.sid, peer: { id: me.pid, name: me.name } });
-        send(ws, { t: 'start', sid: s.sid, peer: { id: s.viewer, name: nameOf(s.viewer) } });
+        log('kabul ' + nameOf(s.viewer) + ' -> ' + nameOf(me.cid));
+        send(v && v.ws, { t: 'answer', ok: true, sid: s.sid, peer: { id: me.cid, name: me.name } });
+        send(ws, { t: 'start', sid: s.sid, peer: { id: s.viewer, name: v ? v.name : nameOf(s.viewer) } });
         return;
       }
       case 'in': case 'ack': { // izleyici -> ekran sahibi (girdi, kare onayi)
         const s = me.session && sessions.get(me.session);
-        if (!s || s.state !== 'live' || s.viewer !== me.pid) return;
+        if (!s || s.state !== 'live' || s.viewer !== me.cid) return;
         const h = clients.get(s.host); if (h) send(h.ws, m);
         return;
       }
       case 'info': { // ekran sahibi -> izleyici (ekran boyutu vb.)
         const s = me.session && sessions.get(me.session);
-        if (!s || s.state !== 'live' || s.host !== me.pid) return;
+        if (!s || s.state !== 'live' || s.host !== me.cid) return;
         const v = clients.get(s.viewer); if (v) send(v.ws, m);
         return;
       }
@@ -146,8 +152,8 @@ wss.on('connection', (ws, req) => {
 
   ws.on('close', () => {
     clearTimeout(helloTimer);
-    if (me && clients.get(me.pid) === me) {
-      clients.delete(me.pid);
+    if (me && clients.get(me.cid) === me) {
+      clients.delete(me.cid);
       if (me.session) endSession(me.session, me.name + ' çevrimdışı oldu');
       log('cikis ' + me.name);
       broadcastList();

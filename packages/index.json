@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-11T15:56:35Z",
+  "generated_at": "2026-12-11T16:11:15Z",
   "tools": {
     "agfo-domain-manager": {
       "latest": "0.8.3",
@@ -511,7 +511,7 @@
       }
     },
     "agfo-remote": {
-      "latest": "2.2.0",
+      "latest": "2.2.1",
       "versions": {
         "1.0.0": {
           "file": "agfo-remote/agfo-remote-1.0.0.zip",
@@ -600,6 +600,12 @@
           "file": "agfo-remote/agfo-remote-2.2.0.zip",
           "sha256": "0b03f6d07f04a6efaec2b90a2d14881abf36558f0a79acd6cd893fe4c1d201e0",
           "size": 62493,
+          "date": "2026-12-11"
+        },
+        "2.2.1": {
+          "file": "agfo-remote/agfo-remote-2.2.1.zip",
+          "sha256": "0e12356e272c8067d04597010d25a56cd9885436e9bc6f0c9c869e291af9613e",
+          "size": 62786,
           "date": "2026-12-11"
         }
       }
