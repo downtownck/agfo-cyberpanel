@@ -15,6 +15,8 @@
 
 
 
+## 2.14.7 — 2026-12-11
+- Kurulum: yeni toplantı bitiş sayfası henüz yokken marka dosyalarının özeti alınırken kurulum duruyordu (pipefail) — düzeltildi.
 ## 2.14.6 — 2026-12-11
 - Toplantıdan ayrılma: kırmızı ahizeye basınca AGFO'nun "Toplantıdan ayrıldınız" sayfası gelir ve pencere kapanır. İstemci 2.3.1 toplantıyı Edge'de ayrı bir profille (kamera/mikrofon izni bir kez) uygulama penceresi olarak açar ve sayfa "Toplantı bitti" olunca pencereyi kendisi kapatır.
 - Paylaşılan toplantı linkinin önizlemesi (WhatsApp, e-posta) Jitsi yerine "AGFO Toplantı" gösterir.

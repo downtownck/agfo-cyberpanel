@@ -22,7 +22,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.14.6"
+APP_VERSION="2.14.7"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -548,10 +548,10 @@ if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/
                jicofo jicofo/custom-ca jvb jvb/custom-ca jigasi jibri; do mkdir -p "$MEET_DATA/$d"; done
       # AGFO markasi: Jitsi adi, filigran, uygulama tanitimi kapali; baslik ve simge AGFO
       mkdir -p "$MEET_DATA/web/nginx"
-      BRAND_OLD="$(cat "$MEET_DATA/web/custom-config.js" "$MEET_DATA/web/custom-interface_config.js" "$MEET_DATA/web/nginx/custom-meet.conf" "$MEET_DATA/web/agfo-favicon.svg" "$MEET_DATA/web/agfo-kapat.html" 2>/dev/null | sha256sum)"
+      BRAND_OLD="$(cat "$MEET_DATA/web/custom-config.js" "$MEET_DATA/web/custom-interface_config.js" "$MEET_DATA/web/nginx/custom-meet.conf" "$MEET_DATA/web/agfo-favicon.svg" "$MEET_DATA/web/agfo-kapat.html" 2>/dev/null | sha256sum || true)"
       install -m 0644 "$DIR/app/meet/custom-config.js" "$DIR/app/meet/custom-interface_config.js" "$DIR/app/meet/agfo-favicon.svg" "$DIR/app/meet/agfo-kapat.html" "$MEET_DATA/web/"
       install -m 0644 "$DIR/app/meet/custom-meet.conf" "$MEET_DATA/web/nginx/"
-      BRAND_NEW="$(cat "$MEET_DATA/web/custom-config.js" "$MEET_DATA/web/custom-interface_config.js" "$MEET_DATA/web/nginx/custom-meet.conf" "$MEET_DATA/web/agfo-favicon.svg" "$MEET_DATA/web/agfo-kapat.html" 2>/dev/null | sha256sum)"
+      BRAND_NEW="$(cat "$MEET_DATA/web/custom-config.js" "$MEET_DATA/web/custom-interface_config.js" "$MEET_DATA/web/nginx/custom-meet.conf" "$MEET_DATA/web/agfo-favicon.svg" "$MEET_DATA/web/agfo-kapat.html" 2>/dev/null | sha256sum || true)"
       chown -R 1000:1000 "$MEET_DATA"   # kapsayicilar uid 1000 ile calisir
       python3 - "$CFG/config.json" "$MD/.env" "$MEET_DATA" "$MEET_PORT" "$MEET_HOST" "$PUB_IP" <<'PY'
 import json, os, sys
