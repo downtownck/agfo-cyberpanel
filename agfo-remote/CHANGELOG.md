@@ -1,6 +1,10 @@
 # AGFO Remote — Değişiklikler
 
 
+
+## 2.2.0 — 2026-12-11
+- Otomatik güncelleme: hub yeni istemci sürümünü bildirir; istemci kaynağı /k/<token>/guncelle.json'dan alır, kendi bilgisayarında derler, kendini değiştirip yeniden başlar. Oturum sürerken beklenir.
+- İstemci 1.2.0. kur.bat: kısayol satırındaki tırnak hatası düzeltildi.
 ## 2.1.0 — 2026-12-11
 - İstemci 1.1.0: ekran 64×64 parçalara bölünüyor, yalnızca değişen parçalar gönderiliyor (fare hareketi birkaç KB).
 - Aynı anda 3 iletiye kadar yolda; sunucu gidiş-dönüşü beklenmiyor.

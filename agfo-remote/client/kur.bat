@@ -27,7 +27,8 @@ if errorlevel 1 (
 )
 copy /y "%SRC%agfo-remote.json" "%DEST%\agfo-remote.json" >nul
 copy /y "%SRC%kaldir.bat" "%DEST%\kaldir.bat" >nul
-powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath(Programs),[Environment]::GetFolderPath(Desktop))){ $s=$w.CreateShortcut((Join-Path $d AGFO Remote.lnk)); $s.TargetPath=(Join-Path $env:LOCALAPPDATA AGFO Remote\AGFORemote.exe); $s.Save() }"
+if exist "%DEST%\guncelleme" rmdir /s /q "%DEST%\guncelleme"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Programs'),[Environment]::GetFolderPath('Desktop'))){ $s=$w.CreateShortcut((Join-Path $d 'AGFO Remote.lnk')); $s.TargetPath=(Join-Path $env:LOCALAPPDATA 'AGFO Remote\AGFORemote.exe'); $s.Save() }"
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v AGFORemote /t REG_SZ /d "\"%DEST%\AGFORemote.exe\" /gizli" /f >nul
 start "" "%DEST%\AGFORemote.exe"
 echo.

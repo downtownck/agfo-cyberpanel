@@ -8,7 +8,7 @@ namespace AgfoRemote
 {
     internal static class Program
     {
-        public const string Version = "1.1.0";
+        public const string Version = "1.2.0";
 
         [STAThread]
         static void Main(string[] args)

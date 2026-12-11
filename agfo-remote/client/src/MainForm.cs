@@ -145,6 +145,8 @@ namespace AgfoRemote
                     Dictionary<string, object> me = Json.Obj(m, "me");
                     myId = Json.Str(me, "id");
                     Text = "AGFO Remote — " + Json.Str(me, "name");
+                    latest = Json.Str(m, "cv");
+                    TryUpdate();
                     break;
                 case "peers": FillList(m); break;
                 case "error": SetStatus(Json.Str(m, "msg"), Orange); break;
@@ -186,6 +188,31 @@ namespace AgfoRemote
             if (viewer != null) { ViewerForm v = viewer; viewer = null; v.CloseByServer(reason); SetStatus(reason, Dim); }
         }
         void EndHost() { if (host != null) { host.Stop(); host = null; } }
+
+        // Sunucuda yeni istemci surumu varsa ve oturum yoksa guncelle; oturum varsa sonra tekrar dene
+        string latest = "";
+        System.Windows.Forms.Timer updTimer;
+        void TryUpdate()
+        {
+            if (!Updater.ShouldRun(latest)) return;
+            if (host != null || viewer != null || waitingSid != null || asking != null)
+            {
+                if (updTimer == null)
+                {
+                    updTimer = new System.Windows.Forms.Timer();
+                    updTimer.Interval = 60000;
+                    updTimer.Tick += delegate { TryUpdate(); };
+                    updTimer.Start();
+                }
+                return;
+            }
+            if (updTimer != null) { updTimer.Stop(); updTimer.Dispose(); updTimer = null; }
+            bool hidden = !Visible;
+            Updater.Start(cfg, latest, hidden,
+                delegate (string msg) { BeginInvoke((MethodInvoker)delegate { SetStatus(msg, Violet); }); },
+                delegate () { BeginInvoke((MethodInvoker)delegate { exiting = true; Close(); }); },
+                delegate (string err) { BeginInvoke((MethodInvoker)delegate { SetStatus(err, Orange); }); });
+        }
 
         void FillList(Dictionary<string, object> m)
         {

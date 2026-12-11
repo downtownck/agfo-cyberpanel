@@ -15,6 +15,17 @@ const PEOPLE = path.join(path.dirname(CONF), 'people.json');
 const PORT = cfg.hub_port || 18132;
 const MAX_FRAME = 8 * 1024 * 1024;
 
+// Sunucudaki istemci kaynaginin surumu (otomatik guncelleme icin), dosya degisince yeniden okunur
+let cvCache = { mt: 0, v: '' };
+function clientVersion() {
+  try {
+    const f = path.join(cfg.client_dir || '/opt/agfo-remote/client', 'src', 'Program.cs');
+    const mt = fs.statSync(f).mtimeMs;
+    if (mt !== cvCache.mt) { const m = fs.readFileSync(f, 'utf8').match(/Version\s*=\s*"([0-9.]+)"/); cvCache = { mt, v: m ? m[1] : '' }; }
+  } catch (e) { cvCache = { mt: 0, v: '' }; }
+  return cvCache.v;
+}
+
 function log(m) { process.stdout.write(new Date().toISOString() + ' ' + m + '\n'); }
 
 let people = [];
@@ -86,7 +97,7 @@ wss.on('connection', (ws, req) => {
       me = { ws, pid: p.id, name: p.name, host: String(m.host || '').slice(0, 64), ver: String(m.ver || ''), session: null };
       clients.set(p.id, me);
       log('giris ' + p.name + ' (' + me.host + ', ' + ip + ', ' + me.ver + ')');
-      send(ws, { t: 'welcome', me: { id: p.id, name: p.name } });
+      send(ws, { t: 'welcome', me: { id: p.id, name: p.name }, cv: clientVersion() });
       broadcastList();
       return;
     }

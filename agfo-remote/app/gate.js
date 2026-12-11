@@ -442,11 +442,21 @@ const server = https.createServer({
     return json(res, 200, st);
   }
   // kisi sayfasi (herkese acik, kisiye ozel token): program + 6 haneli kod
-  const km = url.pathname.match(/^\/k\/([A-Za-z0-9]{20,64})(\/indir|\/paket\.zip)?$/);
+  const km = url.pathname.match(/^\/k\/([A-Za-z0-9]{20,64})(\/indir|\/paket\.zip|\/guncelle\.json)?$/);
   if (km && req.method === 'GET') {
     const p = loadPeople().find((x) => x.token === km[1]);
     if (!p) return send(res, 404);
     if (km[2] === '/indir') { log('indir ' + ip + ' ' + p.name); return streamAgent(p, res); }
+    if (km[2] === '/guncelle.json') {
+      try {
+        const base = path.join(cfg.client_dir || path.join(path.dirname(path.dirname(CONF)), 'client'), 'src');
+        const files = {};
+        for (const f of fs.readdirSync(base)) if (/^[A-Za-z0-9_]+\.cs$/.test(f)) files[f] = fs.readFileSync(path.join(base, f), 'utf8');
+        const m = (files['Program.cs'] || '').match(/Version\s*=\s*"([0-9.]+)"/);
+        log('guncelle ' + ip + ' ' + p.name);
+        return json(res, 200, { ok: true, version: m ? m[1] : '', files });
+      } catch (e) { log('guncelle hata ' + e.message); return json(res, 500, { ok: false }); }
+    }
     if (km[2] === '/paket.zip') {
       try {
         const z = clientPackage(p);
