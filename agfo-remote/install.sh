@@ -17,7 +17,7 @@
 #   AGFO_RMT_ADMIN_EMAIL=...     dogrulama kodunun gidecegi adres (varsayilan ckara@agfocert.com)
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 set -euo pipefail
-APP_VERSION="1.4.2"
+APP_VERSION="1.5.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -224,6 +224,18 @@ context /ayarlar {
   addDefaultCharset       off
 }
 
+context /baglan {
+  type                    proxy
+  handler                 agforemotegate
+  addDefaultCharset       off
+}
+
+context /k/ {
+  type                    proxy
+  handler                 agforemotegate
+  addDefaultCharset       off
+}
+
 context / {
   type                    proxy
   handler                 agforemote
@@ -291,6 +303,13 @@ block = """<!-- agfo-menu:agfo-remote:start -->
             <span>AGFO Remote</span>
         </a>
 {% endif %}
+{% agfo_remote_connect_url as agfo_remote_connect_entry_url %}
+{% if agfo_remote_connect_entry_url %}
+        <a target="_blank" rel="noopener noreferrer" href="{{ agfo_remote_connect_entry_url }}" class="menu-item">
+            <div class="icon-wrapper"><i class="fas fa-plug"></i></div>
+            <span>AGFO Remote Bağlan</span>
+        </a>
+{% endif %}
 {% agfo_remote_settings_url as agfo_remote_settings_entry_url %}
 {% if agfo_remote_settings_entry_url %}
         <a target="_blank" rel="noopener noreferrer" href="{{ agfo_remote_settings_entry_url }}" class="menu-item">
@@ -343,6 +362,7 @@ items = [e for e in items if not (isinstance(e, dict) and str(e.get("agfo_slug",
 base, tok = url.split("?t=", 1)
 items.append({"server": "Netcup", "label": "Remote", "icon": "display", "url": base + "go?t=" + tok, "agfo_slug": "agfo-remote"})
 items.append({"server": "Netcup", "label": "Remote Ayarlar", "icon": "sliders", "url": base + "ayarlar?t=" + tok, "agfo_slug": "agfo-remote-settings"})
+items.append({"server": "Netcup", "label": "Remote Bağlan", "icon": "plug", "url": base + "baglan?t=" + tok, "agfo_slug": "agfo-remote-connect"})
 fd = os.open(p + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 with os.fdopen(fd, "w", encoding="utf-8") as f:
     json.dump(items, f, ensure_ascii=False, indent=1)
@@ -378,7 +398,7 @@ m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.no
      "files_patched": ([{"path": "/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html",
                         "marker": "agfo-menu:agfo-remote"}] if menu == "1" else [])
                       + ([{"path": "/usr/local/lsws/conf/vhosts/%s/vhost.conf" % embed, "marker": "agfo-remote-embed"}] if embed else []),
-     "entries_added": [{"path": "/etc/agfo/dc-extra-links.json", "key": "agfo_slug", "value": v} for v in ("agfo-remote", "agfo-remote-settings")] if dc == "1" else [],
+     "entries_added": [{"path": "/etc/agfo/dc-extra-links.json", "key": "agfo_slug", "value": v} for v in ("agfo-remote", "agfo-remote-settings", "agfo-remote-connect")] if dc == "1" else [],
      "packages": [], "cron": [],
      "menu": "/var/lib/agfo/menu.d/agfo-remote.json", "shared": [],
      "upstream": {"node": nodev, "meshcentral": mcv}}

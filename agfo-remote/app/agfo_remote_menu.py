@@ -21,6 +21,11 @@ def agfo_remote_settings_url(context):
     return _url(context, 'ayarlar')
 
 
+@register.simple_tag(takes_context=True)
+def agfo_remote_connect_url(context):
+    return _url(context, 'baglan')
+
+
 def _url(context, path):
     try:
         request = context.get('request')

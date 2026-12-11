@@ -1,5 +1,11 @@
 # AGFO Remote — Değişiklikler
 
+## 1.5.0 — 2026-12-11
+- Kişiler: Ayarlar ekranından toplu ekleme ("Ad Soyad; e-posta", her satıra bir kişi) ve silme. Her kişiye ayrı MeshCentral grubu (bildirim + gizlilik çubuğu) ve token'lı kişisel link.
+- Kişi sayfası (`/k/<token>`): kurulmadan bağlanan program (yalnız "Connect") ve 60 dk geçerli 6 haneli kod. Program geçit üzerinden verilir; MeshCentral giriş anahtarı kişilere gitmez.
+- Bağlan ekranı (`/baglan`): kod girilir, kişinin çevrimiçi bilgisayarının masaüstü doğrudan açılır.
+- Menüler: CyberPanel "AGFO Remote Bağlan", Domain Center "Remote Bağlan".
+
 ## 1.4.2 — 2026-12-11
 - Düzeltme: Domain Center içinde WebSocket "invalidorigin" ile kapanıyordu. MeshCentral `allowedOrigin` listesine panel adı ve `remote.agfo.net.tr` eklendi.
 

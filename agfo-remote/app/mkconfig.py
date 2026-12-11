@@ -100,6 +100,7 @@ def main():
         "login_key": auth["login_token"],
         "user": "user//" + gate["user"].lower(),
         "mesh_url": cfg["public_url"],
+        "public_url": gate["public_url"],
         "embed_host": cfg["embed_host"],
         "mesh_url_embed": ("https://%s/" % cfg["embed_host"]) if cfg["embed_host"] else "",
         "mesh_port": port,

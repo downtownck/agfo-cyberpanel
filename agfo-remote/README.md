@@ -42,6 +42,12 @@ MeshCentral'a. Domain Center menüsündeki Remote ve Remote Ayarlar bu adresten 
 - Doğrulama yöntemi Ayarlar ekranından, yeni hesap kaydı kapalı, `AGFO_RMT_ALLOW_IPS` ile panel girişi IP'ye bağlanabilir (ajanları etkilemez).
 - Uzak masaüstü açıkken kullanıcının ekranında "AGFO Remote" gizlilik çubuğu görünür.
 
+## Kodla bağlanma
+
+1. Ayarlar → Kişiler: "Ad Soyad; e-posta" satırlarını yapıştırıp Ekle. Her kişinin linki listede.
+2. Kişi linki açar, programı indirip çalıştırır (Connect), ekrandaki 6 haneli kodu söyler.
+3. Bağlan ekranında kodu girin; masaüstü açılır.
+
 ## Bilgisayar ekleme
 
 Kalıcı kurulum gerekmez: cihaz grubunda **Davet** ile süreli bağlantı oluşturun; karşı taraf

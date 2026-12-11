@@ -78,6 +78,188 @@ function readStatus() {
 }
 
 const FRAME = "frame-ancestors 'self' https://agfo.net.tr https://*.agfo.net.tr";
+const path = require('path');
+
+// ---------- kisiler (toplu ekleme, kisiye ozel link, 6 haneli kod) ----------
+const PEOPLE = path.join(path.dirname(CONF), 'people.json');
+const CODE_MIN = 60;
+const codes = new Map(); // kod -> {pid, exp}
+
+function loadPeople() { try { return JSON.parse(fs.readFileSync(PEOPLE, 'utf8')); } catch (e) { return []; } }
+function savePeople(list) {
+  const tmp = PEOPLE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(list, null, 1), { mode: 0o600 });
+  fs.renameSync(tmp, PEOPLE);
+}
+function rndToken(n) {
+  const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; let s = '';
+  const b = crypto.randomBytes(n); for (let i = 0; i < n; i++) s += a[b[i] % a.length]; return s;
+}
+function personBase() {
+  return cfg.embed_host ? 'https://' + cfg.embed_host + '/' : String(cfg.public_url || '').replace(/\/?$/, '/');
+}
+function personLink(p) { return personBase() + 'k/' + p.token; }
+function codeFor(pid) {
+  const now = Date.now();
+  for (const [c, v] of codes) { if (v.exp < now) codes.delete(c); else if (v.pid === pid) return { code: c, exp: v.exp }; }
+  let c;
+  do { c = String(crypto.randomInt(100000, 1000000)); } while (codes.has(c));
+  const exp = now + CODE_MIN * 60000;
+  codes.set(c, { pid, exp });
+  return { code: c, exp };
+}
+
+// MeshCentral'a yonetici olarak tek, kalici kontrol baglantisi
+let mready = null; const mpending = new Map(); let mseq = 0;
+function meshConn() {
+  if (mready) return mready;
+  mready = new Promise((resolve, reject) => {
+    const WS = require(path.join(cfg.mc_dir, 'node_modules', 'ws'));
+    const url = 'wss://127.0.0.1:' + cfg.mesh_port + '/control.ashx?key=' + encodeURIComponent(cfg.login_key) +
+      '&auth=' + encodeURIComponent(meshCookie(cfg.user));
+    const w = new WS(url, { rejectUnauthorized: false, servername: cfg.mesh_servername || undefined });
+    let ok = false;
+    const t = setTimeout(() => { if (!ok) { try { w.terminate(); } catch (e) { } reject(new Error('MeshCentral yanit vermedi')); } }, 10000);
+    w.on('message', (m) => {
+      let j; try { j = JSON.parse(m); } catch (e) { return; }
+      if (j.action === 'close' && !ok) { clearTimeout(t); reject(new Error('MeshCentral girisi reddetti: ' + (j.cause || ''))); return; }
+      if (!ok && (j.action === 'serverinfo' || j.action === 'userinfo')) { ok = true; clearTimeout(t); resolve(w); }
+      if (j.responseid && mpending.has(j.responseid)) { const f = mpending.get(j.responseid); mpending.delete(j.responseid); f(j); }
+    });
+    w.on('close', () => { mready = null; if (!ok) { clearTimeout(t); reject(new Error('MeshCentral baglantisi kapandi')); } });
+    w.on('error', (e) => { mready = null; if (!ok) { clearTimeout(t); reject(e); } });
+  });
+  mready.catch(() => { mready = null; });
+  return mready;
+}
+async function meshCmd(cmd) {
+  const w = await meshConn();
+  const id = 'agfo' + (++mseq);
+  cmd.responseid = id;
+  return new Promise((resolve, reject) => {
+    mpending.set(id, resolve);
+    w.send(JSON.stringify(cmd));
+    setTimeout(() => { if (mpending.has(id)) { mpending.delete(id); reject(new Error('MeshCentral yanit vermedi')); } }, 15000);
+  });
+}
+// kisi gruplari: bildirim + gizlilik cubugu (1|2|4|64)
+const PERSON_CONSENT = 71;
+
+function page(title, body, extraHead) {
+  return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)}</title><style>
+:root{color-scheme:light;--ink:#1f2547;--dim:#5b6285;--line:#e1e5f5;--violet:#5a45f0;--orange:#ff5f3d;--pink:#ff3d7f;--ok:#0f7b5c;--err:#c0262d}
+*{box-sizing:border-box}a{text-decoration:none}
+body{margin:0;min-height:100vh;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);
+background:radial-gradient(1100px 520px at 105% -10%,rgba(255,61,127,.55),transparent 60%),radial-gradient(900px 480px at -10% 110%,rgba(31,99,240,.6),transparent 60%),linear-gradient(160deg,#17205c 0%,#2b1a6b 55%,#3d1773 100%) fixed}
+header{display:flex;align-items:center;gap:10px;padding:18px 28px;color:#fff}header b{font-size:18px}header span{color:#c9cdf2}header .sp{flex:1}
+header a{color:#fff;background:rgba(255,255,255,.14);padding:7px 14px;border-radius:9px;font-weight:600}
+main{max-width:720px;margin:0 auto 40px;padding:0 16px}
+.card{background:#fff;border-radius:16px;box-shadow:0 18px 50px rgba(15,10,60,.45);padding:22px 24px;margin-bottom:16px}
+h2{margin:0 0 14px;font-size:15px;text-transform:uppercase;letter-spacing:.6px;color:var(--violet)}
+.row{display:grid;grid-template-columns:150px 1fr;gap:10px;align-items:center;margin-bottom:12px}
+label{font-weight:600}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;font:inherit;color:var(--ink);background:#fbfbff}
+textarea{min-height:110px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid rgba(90,69,240,.35);border-color:var(--violet)}
+input[type=checkbox]{width:auto}
+.acts{display:flex;gap:10px;justify-content:flex-end;margin-top:10px}
+button,.btn{border:0;border-radius:10px;padding:10px 18px;font:600 15px system-ui,sans-serif;cursor:pointer;color:#fff;display:inline-block}
+.save,.btn{background:linear-gradient(90deg,var(--orange),var(--pink))}.test{background:var(--violet)}.del{background:#e9ebf7;color:var(--ink);padding:6px 12px;font-size:13px}
+.copy{background:var(--violet);padding:6px 12px;font-size:13px}
+button:disabled{opacity:.6;cursor:wait}
+#msg,.msg{min-height:22px;font-weight:600}.ok{color:var(--ok)}.err{color:var(--err)}
+table{width:100%;border-collapse:collapse}td{padding:8px 6px;border-top:1px solid var(--line);vertical-align:middle}td.l{width:45%}
+td input{font-size:12px;padding:6px 8px}
+.code{font:700 44px/1.1 ui-monospace,Consolas,monospace;letter-spacing:6px;text-align:center;color:var(--violet);padding:14px 0}
+.big{font-size:28px;letter-spacing:8px;text-align:center}
+.center{text-align:center}.dim{color:var(--dim)}
+@media(max-width:560px){.row{grid-template-columns:1fr;gap:4px}}
+</style>${extraHead || ''}</head><body>${body}</body></html>`;
+}
+
+function personPage(p) {
+  const c = codeFor(p.id);
+  const mins = Math.max(1, Math.round((c.exp - Date.now()) / 60000));
+  return page('AGFO Remote', `<header><b>AGFO Remote</b><span>Bağlantı</span></header><main>
+<div class="card"><h2>1 · Programı çalıştırın</h2>
+<p>Merhaba ${esc(p.name)}.</p>
+<p class="center"><a class="btn" href="/k/${esc(p.token)}/indir">Programı indir</a></p>
+<p class="dim center">İnen dosyayı açın ve <b>Connect</b> düğmesine basın.</p></div>
+<div class="card"><h2>2 · Kodu iletin</h2>
+<div class="code">${c.code.slice(0, 3)} ${c.code.slice(3)}</div>
+<p class="dim center">${mins} dakika geçerli</p></div></main>`);
+}
+
+function connectPage() {
+  return page('AGFO Remote Bağlan', `<header><b>AGFO Remote</b><span>Bağlan</span><span class="sp"></span><a href="/ayarlar?t=${esc(cfg.token)}">Ayarlar</a></header><main>
+<div class="card"><h2>Kod</h2><form id="f" autocomplete="off">
+<input id="code" class="big" inputmode="numeric" maxlength="7" placeholder="000 000" autofocus>
+<div class="acts"><button class="save" id="b">Bağlan</button></div><div id="msg"></div></form></div></main>
+<script>
+const f=document.getElementById('f'),m=document.getElementById('msg'),b=document.getElementById('b');
+f.onsubmit=async(e)=>{e.preventDefault();const code=document.getElementById('code').value.replace(/\D/g,'');if(code.length!==6){m.textContent='6 haneli kod girin';m.className='err';return}
+b.disabled=true;m.textContent='Aranıyor…';m.className='ok';
+const r=await (await fetch('/baglan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({t:${JSON.stringify(cfg.token)},code})})).json().catch(()=>({ok:false,message:'Hata'}));
+if(r.ok){m.textContent=r.message;location.href=r.url}else{m.textContent=r.message;m.className='err';b.disabled=false}};
+</script>`);
+}
+
+function peopleRows() {
+  const list = loadPeople();
+  if (!list.length) return '<p class="dim">Kayıt yok</p>';
+  return '<table>' + list.map((p) => `<tr><td><b>${esc(p.name)}</b>${p.email ? '<br><span class="dim">' + esc(p.email) + '</span>' : ''}</td>
+<td class="l"><input readonly value="${esc(personLink(p))}"></td>
+<td><button type="button" class="copy" data-l="${esc(personLink(p))}">Kopyala</button></td>
+<td><button type="button" class="del" data-id="${esc(p.id)}">Sil</button></td></tr>`).join('') + '</table>';
+}
+
+async function addPeople(lines) {
+  const list = loadPeople(); const added = []; const errors = [];
+  for (const raw of String(lines || '').split(/\r?\n/).slice(0, 200)) {
+    const line = raw.trim(); if (!line) continue;
+    const parts = line.split(/[;,\t]/).map((x) => x.trim()).filter(Boolean);
+    let name = parts[0] || '', email = parts.find((x) => /@/.test(x)) || '';
+    if (/@/.test(name)) { email = name; name = name.split('@')[0]; }
+    name = name.slice(0, 80);
+    if (!name) continue;
+    if (list.some((p) => p.name.toLowerCase() === name.toLowerCase() && (p.email || '') === email)) { errors.push(name + ': zaten var'); continue; }
+    const r = await meshCmd({ action: 'createmesh', meshname: 'Kişi: ' + name, meshtype: 2, desc: email || 'AGFO Remote kişi', consent: PERSON_CONSENT });
+    if (r.result !== 'ok' || !r.meshid) { errors.push(name + ': ' + (r.result || 'grup açılamadı')); continue; }
+    const p = { id: rndToken(10), name, email, token: rndToken(32), meshid: r.meshid, created: new Date().toISOString() };
+    list.push(p); added.push(p);
+  }
+  savePeople(list);
+  return { added: added.length, errors };
+}
+
+async function deletePerson(id) {
+  const list = loadPeople(); const p = list.find((x) => x.id === id);
+  if (!p) return false;
+  try { await meshCmd({ action: 'deletemesh', meshid: p.meshid }); } catch (e) { log('grup silinemedi ' + e.message); }
+  for (const [c, v] of codes) if (v.pid === id) codes.delete(c);
+  savePeople(list.filter((x) => x.id !== id));
+  return true;
+}
+
+async function findDevice(p) {
+  const r = await meshCmd({ action: 'nodes', meshid: p.meshid });
+  const nodes = (r.nodes && r.nodes[p.meshid]) || [];
+  const online = nodes.filter((n) => (n.conn & 1) !== 0).sort((a, b) => (b.agct || 0) - (a.agct || 0));
+  return online[0] || null;
+}
+
+function streamAgent(p, res) {
+  const short = String(p.meshid).split('/')[2] || '';
+  const q = '/meshagents?id=4&meshid=' + encodeURIComponent(short) + '&installflags=2';
+  const r = https.get({ host: '127.0.0.1', port: cfg.mesh_port, path: q, servername: cfg.mesh_servername || undefined, rejectUnauthorized: false }, (up) => {
+    if (up.statusCode !== 200) { up.resume(); return send(res, 502, 'Program alinamadi (' + up.statusCode + ')'); }
+    const h = { 'Content-Type': 'application/octet-stream', 'Content-Disposition': 'attachment; filename="AGFO-Remote.exe"', 'Cache-Control': 'no-store' };
+    if (up.headers['content-length']) h['Content-Length'] = up.headers['content-length'];
+    res.writeHead(200, h); up.pipe(res);
+  });
+  r.on('error', (e) => send(res, 502, 'Program alinamadi'));
+}
 
 function settingsPage() {
   const sec = cfg.security || {}, sm = cfg.smtp || {}, st = readStatus();
@@ -105,7 +287,7 @@ button:disabled{opacity:.6;cursor:wait}
 #msg{min-height:22px;font-weight:600}.ok{color:var(--ok)}.err{color:var(--err)}
 @media(max-width:560px){.row{grid-template-columns:1fr;gap:4px}}
 </style></head><body>
-<header><b>AGFO Remote</b><span>Ayarlar</span></header>
+<header><b>AGFO Remote</b><span>Ayarlar</span><span class="sp" style="flex:1"></span><a href="/baglan?t=${esc(cfg.token)}" style="color:#fff;background:rgba(255,255,255,.14);padding:7px 14px;border-radius:9px;font-weight:600">Bağlan</a></header>
 <main><form id="f" autocomplete="off">
 <input type="hidden" name="t" value="${esc(cfg.token)}">
 <div class="card"><h2>Doğrulama</h2>
@@ -121,6 +303,12 @@ button:disabled{opacity:.6;cursor:wait}
 <div class="row"><label for="from">Gönderen</label><input id="from" name="from" value="${esc(sm.from)}"></div>
 <div class="row"><label for="tls">TLS</label><input id="tls" name="tls" type="checkbox"${['1', 'true', 'True', 'yes'].indexOf(String(sm.tls)) >= 0 ? ' checked' : ''}></div>
 </div>
+<div class="card"><h2>Kişiler</h2>
+<textarea id="kisiler" placeholder="Ad Soyad; e-posta"></textarea>
+<div class="acts"><button type="button" class="test" id="bk">Ekle</button></div>
+<div id="km" class="msg"></div>
+<div id="kl">${peopleRows()}</div>
+</div>
 <div class="card"><div id="msg" class="${st ? (st.ok ? 'ok' : 'err') : ''}">${st ? esc(st.message + ' · ' + st.time) : ''}</div>
 <div class="acts"><button type="button" class="test" id="bt">Test gönder</button><button type="submit" class="save" id="bs">Kaydet</button></div></div>
 </form></main>
@@ -129,6 +317,13 @@ const f=document.getElementById('f'),msg=document.getElementById('msg');
 function data(){const d=Object.fromEntries(new FormData(f));d.tls=document.getElementById('tls').checked?'1':'0';if(!d.pass)d.pass=null;return d}
 function show(t,ok){msg.textContent=t;msg.className=ok?'ok':'err'}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json().catch(()=>({ok:false,message:'Hata '+r.status}))}
+const km=document.getElementById('km');
+document.getElementById('bk').onclick=async(e)=>{e.target.disabled=true;km.textContent='Ekleniyor…';km.className='msg ok';
+const r=await post('/ayarlar/kisiler',{t:f.t.value,lines:document.getElementById('kisiler').value});km.textContent=r.message;km.className='msg '+(r.ok?'ok':'err');
+if(r.html!=null){document.getElementById('kl').innerHTML=r.html;document.getElementById('kisiler').value=''}e.target.disabled=false};
+document.getElementById('kl').onclick=async(e)=>{const c=e.target.closest('.copy'),d=e.target.closest('.del');
+if(c){try{await navigator.clipboard.writeText(c.dataset.l);c.textContent='Kopyalandı'}catch(x){c.previousElementSibling;prompt('Link',c.dataset.l)}}
+if(d&&confirm('Silinsin mi?')){const r=await post('/ayarlar/kisi-sil',{t:f.t.value,id:d.dataset.id});if(r.html!=null)document.getElementById('kl').innerHTML=r.html;km.textContent=r.message;km.className='msg '+(r.ok?'ok':'err')}};
 document.getElementById('bt').onclick=async(e)=>{e.target.disabled=true;show('Gönderiliyor…',true);const r=await post('/ayarlar/test',data());show(r.message,r.ok);e.target.disabled=false};
 f.onsubmit=async(e)=>{e.preventDefault();const b=document.getElementById('bs');b.disabled=true;show('Kaydediliyor…',true);
 const r=await post('/ayarlar',data());if(!r.ok){show(r.message,false);b.disabled=false;return}
@@ -204,6 +399,59 @@ const server = https.createServer({
     try { st.stamp = fs.statSync(cfg.status).mtimeMs; } catch (e) { st.stamp = 0; }
     return json(res, 200, st);
   }
+  // kisi sayfasi (herkese acik, kisiye ozel token): program + 6 haneli kod
+  const km = url.pathname.match(/^\/k\/([A-Za-z0-9]{20,64})(\/indir)?$/);
+  if (km && req.method === 'GET') {
+    const p = loadPeople().find((x) => x.token === km[1]);
+    if (!p) return send(res, 404);
+    if (km[2]) { log('indir ' + ip + ' ' + p.name); return streamAgent(p, res); }
+    return send(res, 200, personPage(p), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME });
+  }
+
+  // baglan ekrani (yonetici)
+  if (url.pathname === '/baglan' && req.method === 'GET') {
+    const r = checkToken(ip, url.searchParams.get('t'));
+    if (r === 'locked') return send(res, 429, 'Cok fazla hatali deneme');
+    if (r !== true) return send(res, 404);
+    return send(res, 200, connectPage(), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME });
+  }
+  if (url.pathname === '/baglan' && req.method === 'POST') {
+    return readBody(req, async (d) => {
+      if (!d || checkToken(ip, d.t) !== true) return send(res, 404);
+      const v = codes.get(String(d.code || '').replace(/\D/g, ''));
+      if (!v || v.exp < Date.now()) return json(res, 200, { ok: false, message: 'Kod geçersiz ya da süresi dolmuş' });
+      const p = loadPeople().find((x) => x.id === v.pid);
+      if (!p) return json(res, 200, { ok: false, message: 'Kişi bulunamadı' });
+      try {
+        const n = await findDevice(p);
+        if (!n) return json(res, 200, { ok: false, message: p.name + ' henüz bağlanmadı' });
+        const base = (viaEmbed(req) && cfg.mesh_url_embed) ? cfg.mesh_url_embed : cfg.mesh_url;
+        const short = String(n._id).split('/')[2];
+        const u = base + '?key=' + encodeURIComponent(cfg.login_key) + '&login=' + encodeURIComponent(meshCookie(cfg.user)) +
+          '&gotonode=' + encodeURIComponent(short) + '&viewmode=11';
+        log('baglan ' + ip + ' -> ' + p.name + ' (' + n.name + ')');
+        return json(res, 200, { ok: true, message: p.name + ' · ' + n.name, url: u });
+      } catch (e) { return json(res, 200, { ok: false, message: e.message }); }
+    });
+  }
+
+  if ((url.pathname === '/ayarlar/kisiler' || url.pathname === '/ayarlar/kisi-sil') && req.method === 'POST') {
+    const origin = req.headers.origin;
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    if (origin && origin !== 'https://' + host && origin !== 'https://' + req.headers.host) return send(res, 403);
+    return readBody(req, async (d) => {
+      if (!d || checkToken(ip, d.t) !== true) return send(res, 404);
+      try {
+        if (url.pathname === '/ayarlar/kisiler') {
+          const r = await addPeople(d.lines);
+          return json(res, 200, { ok: !r.errors.length, message: r.added + ' kişi eklendi' + (r.errors.length ? ' · ' + r.errors.join(' · ') : ''), html: peopleRows() });
+        }
+        const ok = await deletePerson(String(d.id || ''));
+        return json(res, 200, { ok, message: ok ? 'Silindi' : 'Bulunamadı', html: peopleRows() });
+      } catch (e) { return json(res, 200, { ok: false, message: e.message }); }
+    });
+  }
+
   if ((url.pathname === '/ayarlar' || url.pathname === '/ayarlar/test') && req.method === 'POST') {
     const origin = req.headers.origin;
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
