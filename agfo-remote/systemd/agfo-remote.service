@@ -8,7 +8,8 @@ Type=simple
 User=agfo-remote
 Group=agfo-remote
 WorkingDirectory=/opt/agfo-remote/mc
-Environment=HOME=/opt/agfo-remote
+Environment=HOME=/opt/agfo-remote/mc
+Environment=npm_config_cache=/opt/agfo-remote/mc/.npm
 Environment=NODE_ENV=production
 Environment=PATH=/opt/agfo-remote/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 ExecStart=/opt/agfo-remote/node/bin/node /opt/agfo-remote/mc/node_modules/meshcentral

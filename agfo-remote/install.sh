@@ -12,7 +12,7 @@
 #   AGFO_RMT_MC_VERSION=1.3.2    MeshCentral surumu (verilmezse npm'deki en yeni)
 #   AGFO_RMT_ADMIN_EMAIL=...     ilk yonetici hesabinin e-postasi
 set -euo pipefail
-APP_VERSION="1.0.0"
+APP_VERSION="1.0.1"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -80,16 +80,23 @@ fi
 chown -R root:root "$DIR/node"
 NODE="$DIR/node/bin/node"
 NPM="$DIR/node/bin/npm"
-asuser() { runuser -u agfo-remote -- env HOME="$DIR" PATH="$DIR/node/bin:/usr/bin:/bin" "$@"; }
+# npm ve MeshCentral yazilabilir bir ev dizini ister: HOME ve npm onbellegi agfo-remote'a ait $MC altinda
+asuser() { runuser -u agfo-remote -- env HOME="$MC" npm_config_cache="$MC/.npm" npm_config_update_notifier=false PATH="$DIR/node/bin:/usr/bin:/bin" "$@"; }
 
 # --- MeshCentral ---
-MC_VER="${AGFO_RMT_MC_VERSION:-$(asuser "$NPM" view meshcentral version 2>/dev/null || true)}"
+MC_VER="${AGFO_RMT_MC_VERSION:-}"
+if [ -z "$MC_VER" ]; then
+  MC_VER="$(curl -fsSL https://registry.npmjs.org/meshcentral/latest | python3 -c "import json,sys;print(json.load(sys.stdin)['version'])" 2>/dev/null || true)"
+fi
+if [ -z "$MC_VER" ]; then
+  NPMERR="$(asuser "$NPM" view meshcentral version 2>&1)" && MC_VER="$NPMERR" || say "npm: $(echo "$NPMERR" | tail -3)"
+fi
 [ -n "$MC_VER" ] || die "MeshCentral surumu okunamadi (registry.npmjs.org erisimi?)"
 CUR_MC="$(python3 -c "import json;print(json.load(open('$MC/node_modules/meshcentral/package.json'))['version'])" 2>/dev/null || true)"
 systemctl stop "$SLUG" >/dev/null 2>&1 || true
 if [ "$CUR_MC" != "$MC_VER" ]; then
   say "MeshCentral $MC_VER kuruluyor (onceki: ${CUR_MC:-yok})"
-  ( cd "$MC" && asuser "$NPM" install --no-audit --no-fund --omit=dev "meshcentral@$MC_VER" >/dev/null ) || die "npm install meshcentral basarisiz"
+  ( cd "$MC" && asuser "$NPM" install --no-audit --no-fund --omit=dev "meshcentral@$MC_VER" > "$CFG/npm-install.log" 2>&1 ) || { tail -20 "$CFG/npm-install.log"; die "npm install meshcentral basarisiz"; }
 fi
 
 # --- sertifika ---
@@ -117,10 +124,10 @@ NEWPW=""
 if [ ! -f "$CFG/admin-created" ]; then
   NEWPW="$(python3 -c "import secrets;print(secrets.token_urlsafe(18))")"
   say "ilk yonetici hesabi olusturuluyor (ilk calistirmada MeshCentral modulleri iner, birkac dakika surebilir)"
-  ( cd "$MC" && timeout 900 runuser -u agfo-remote -- env HOME="$DIR" PATH="$DIR/node/bin:/usr/bin:/bin" \
+  ( cd "$MC" && timeout 900 asuser \
       "$NODE" node_modules/meshcentral --createaccount admin --pass "$NEWPW" \
       --email "${AGFO_RMT_ADMIN_EMAIL:-admin@agfocert.net}" --name "AGFO Admin" ) || die "yonetici hesabi olusturulamadi"
-  ( cd "$MC" && timeout 300 runuser -u agfo-remote -- env HOME="$DIR" PATH="$DIR/node/bin:/usr/bin:/bin" \
+  ( cd "$MC" && timeout 300 asuser \
       "$NODE" node_modules/meshcentral --adminaccount admin ) || die "yonetici yetkisi verilemedi"
   date -Iseconds > "$CFG/admin-created"; chmod 600 "$CFG/admin-created"
   { echo "AGFO Remote ($TS)"; echo "Kullanici: admin"; echo "Sifre    : $NEWPW"; echo "Ilk giriste 2FA (TOTP) kurulumu zorunludur."; } >> "$CRED"

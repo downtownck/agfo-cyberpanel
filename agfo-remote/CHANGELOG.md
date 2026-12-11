@@ -1,5 +1,9 @@
 # AGFO Remote — Değişiklikler
 
+## 1.0.1 — 2026-12-11
+- Düzeltme: npm, root'a ait ev dizini yüzünden önbellek yazamıyor ve "MeshCentral sürümü okunamadı" hatasıyla duruyordu. HOME ve npm önbelleği artık agfo-remote'a ait `/opt/agfo-remote/mc` altında (kurulum ve servis).
+- Sürüm npm registry'den doğrudan okunur; npm hatası olursa çıktısı gösterilir, `npm install` günlüğü `config/npm-install.log`.
+
 ## 1.0.0 — 2026-12-11
 - İlk sürüm: MeshCentral 1.3.x tabanlı uzaktan yönetim (Netcup, HTTPS 8831).
 - Node.js LTS kendi dizinine kurulur (sistem paketi yok), SHA-256 doğrulanır.
