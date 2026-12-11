@@ -1054,7 +1054,8 @@ namespace AgfoRemote
                         break;
                     }
                 case "in": case "ack": case "op": if (host != null) host.OnMessage(m); break;
-                case "opr": if (viewer != null) viewer.OnReply(m); break;
+                case "opr": if (viewerForm != null) ScreenOpr(m); else if (viewer != null) viewer.OnReply(m); break;
+                case "info": if (viewerForm != null) ScreenInfo(m); break;
                 case "msg":
                     {
                         Dictionary<string, object> from = Json.Obj(m, "from");
@@ -1114,7 +1115,9 @@ namespace AgfoRemote
                 viewerForm.HideBar();
                 System.Windows.Forms.Integration.WindowsFormsHost wfh = new System.Windows.Forms.Integration.WindowsFormsHost();
                 wfh.Child = viewerForm;
+                screenPeer = peer;
                 pg = ScreenPage(peer, wfh, end); viewer = viewerForm;
+                StartClip();
                 ns.Set("", "Ekran · " + peer);
             }
             ((Grid)pages["session"]).Children.Add(pg);
@@ -1131,18 +1134,12 @@ namespace AgfoRemote
         FrameworkElement ScreenPage(string peer, System.Windows.Forms.Integration.WindowsFormsHost wfh, Action end)
         {
             DockPanel d = new DockPanel(); d.Background = T.B(0x0f1536);
-            Border bar = new Border(); bar.Background = T.Side; bar.Padding = new Thickness(18, 8, 12, 8);
+            Border bar = new Border(); bar.Background = T.Side; bar.Padding = new Thickness(16, 8, 12, 8);
             DockPanel bd = new DockPanel();
             StackPanel r = new StackPanel(); r.Orientation = Orientation.Horizontal;
-            Toggle ctl = new Toggle(true); ctl.VerticalAlignment = VerticalAlignment.Center;
-            ctl.Changed += delegate (bool on) { if (viewerForm != null) viewerForm.ControlOn = on; };
-            TextBlock cl = T.Tx("Kontrol", 13.5, T.SideFg, false); cl.VerticalAlignment = VerticalAlignment.Center; cl.Margin = new Thickness(8, 0, 16, 0);
-            fullBtn = new Pill("Tam ekran", "\uE740", "side"); fullBtn.BorderThickness = new Thickness(1); fullBtn.BorderBrush = T.BA(60, 0xffffff);
-            fullBtn.Click += delegate { ToggleFullscreen(); };
-            Pill endBtn = new Pill("Bitir", "\uE711", "hot"); endBtn.Margin = new Thickness(8, 0, 0, 0);
-            endBtn.Click += delegate { end(); };
+
             // goruntu ayari: Hiz / Dengeli / Kalite
-            Border seg = new Border(); seg.CornerRadius = new CornerRadius(8); seg.Background = T.BA(30, 0xffffff); seg.Padding = new Thickness(3); seg.Margin = new Thickness(0, 0, 16, 0);
+            Border seg = new Border(); seg.CornerRadius = new CornerRadius(8); seg.Background = T.BA(30, 0xffffff); seg.Padding = new Thickness(3); seg.Margin = new Thickness(0, 0, 12, 0);
             StackPanel sg = new StackPanel(); sg.Orientation = Orientation.Horizontal; seg.Child = sg;
             string[] qn = { "Hız", "Dengeli", "Kalite" };
             Pill[] qp = new Pill[3];
@@ -1151,26 +1148,193 @@ namespace AgfoRemote
             for (int i = 0; i < 3; i++)
             {
                 int k = i;
-                qp[i] = new Pill(qn[i], null, "side"); qp[i].Padding = new Thickness(11, 4, 11, 5); qp[i].CornerRadius = new CornerRadius(6);
+                qp[i] = new Pill(qn[i], null, "side"); qp[i].Padding = new Thickness(10, 4, 10, 5); qp[i].CornerRadius = new CornerRadius(6);
                 qp[i].Click += delegate { cur = k; paint(); if (viewerForm != null) viewerForm.SetMode(k); };
                 sg.Children.Add(qp[i]);
             }
             paint();
             viewerForm.SetMode(cur);
             r.Children.Add(seg);
-            r.Children.Add(ctl); r.Children.Add(cl); r.Children.Add(fullBtn); r.Children.Add(endBtn);
+
+            // yan panel dugmeleri: Dosyalar, PowerShell
+            filesBtn = BarIcon("", "Dosyalar"); filesBtn.Click += delegate { TogglePanel("files"); };
+            shellBtn = BarIcon("", "PowerShell"); shellBtn.Click += delegate { TogglePanel("shell"); };
+            r.Children.Add(filesBtn); r.Children.Add(shellBtn);
+
+            // pano ve kontrol anahtarlari
+            Toggle clipT = new Toggle(clipOn); clipT.VerticalAlignment = VerticalAlignment.Center; clipT.Margin = new Thickness(12, 0, 0, 0);
+            clipT.Changed += delegate (bool on) { clipOn = on; if (vclip != null) vclip.Enabled = on; SendClipMode(); SaveClipPref(); };
+            TextBlock pl = T.Tx("Pano", 13.5, T.SideFg, false); pl.VerticalAlignment = VerticalAlignment.Center; pl.Margin = new Thickness(7, 0, 12, 0);
+            Toggle ctl = new Toggle(true); ctl.VerticalAlignment = VerticalAlignment.Center;
+            ctl.Changed += delegate (bool on) { if (viewerForm != null) viewerForm.ControlOn = on; };
+            TextBlock cl = T.Tx("Kontrol", 13.5, T.SideFg, false); cl.VerticalAlignment = VerticalAlignment.Center; cl.Margin = new Thickness(7, 0, 12, 0);
+            r.Children.Add(clipT); r.Children.Add(pl); r.Children.Add(ctl); r.Children.Add(cl);
+
+            fullBtn = BarIcon("", "Tam ekran"); fullBtn.Click += delegate { ToggleFullscreen(); };
+            Pill endBtn = new Pill("Bitir", "", "hot"); endBtn.Margin = new Thickness(8, 0, 0, 0);
+            endBtn.Click += delegate { end(); };
+            r.Children.Add(fullBtn); r.Children.Add(endBtn);
             bd.Children.Add(r); DockPanel.SetDock(r, Dock.Right);
+
             StackPanel l = new StackPanel(); l.Orientation = Orientation.Horizontal;
-            TextBlock pn = T.Tx(peer, 15, Brushes.White, true); pn.VerticalAlignment = VerticalAlignment.Center;
-            TextBlock st = T.Tx("", 12.5, T.SideDim, false); st.VerticalAlignment = VerticalAlignment.Center; st.Margin = new Thickness(14, 1, 0, 0);
-            l.Children.Add(T.Dot(T.B(0x33d6a6), 8)); ((FrameworkElement)l.Children[0]).Margin = new Thickness(0, 1, 10, 0);
-            l.Children.Add(pn); l.Children.Add(st);
+            System.Windows.Shapes.Ellipse dot = T.Dot(T.B(0x33d6a6), 8); dot.Margin = new Thickness(0, 1, 10, 0);
+            TextBlock st = T.Tx("", 12.5, T.SideDim, false); st.VerticalAlignment = VerticalAlignment.Center;
+            l.Children.Add(dot); l.Children.Add(st);
             bd.Children.Add(l);
             bar.Child = bd;
             viewerForm.StatsChanged += delegate (string t) { st.Text = t; };
             d.Children.Add(bar); DockPanel.SetDock(bar, Dock.Top);
-            d.Children.Add(wfh);
+
+            // ekran + sagda acilir panel
+            screenGrid = new Grid();
+            screenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            screenGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(0) });
+            screenGrid.Children.Add(wfh);
+            sidePanel = new Grid(); sidePanel.Background = T.Content;
+            Grid.SetColumn(sidePanel, 1);
+            screenGrid.Children.Add(sidePanel);
+            d.Children.Add(screenGrid);
             return d;
+        }
+
+        Pill filesBtn, shellBtn;
+        Grid screenGrid, sidePanel;
+        FilesPage sideFiles;
+        ShellPage sideShell;
+        string panelKind;
+        string screenPeer;
+        ClipSync vclip;
+        Transfers clipTx;
+        bool clipOn = LoadClipPref();
+        uint clipSentSeq;
+
+        Pill BarIcon(string glyph, string tip)
+        {
+            Pill p = new Pill(null, glyph, "side");
+            p.Padding = new Thickness(10, 7, 10, 7); p.Margin = new Thickness(2, 0, 0, 0); p.ToolTip = tip;
+            return p;
+        }
+
+        static bool LoadClipPref()
+        {
+            try { return File.ReadAllText(Path.Combine(Config.Dir, "pano.txt")).Trim() != "0"; } catch { return true; }
+        }
+        void SaveClipPref() { try { File.WriteAllText(Path.Combine(Config.Dir, "pano.txt"), clipOn ? "1" : "0"); } catch { } }
+
+        void SendClipMode() { hub.SendJson(Json.Make("t", "in", "e", "clipmode", "x", 0, "y", 0, "b", 0, "d", clipOn ? 1 : 0, "vk", 0)); }
+
+        // Ekran oturumunda yan panel: Dosyalar ya da PowerShell (ayni dugme kapatir)
+        void TogglePanel(string kind)
+        {
+            if (screenGrid == null) return;
+            if (panelKind == kind) kind = null;
+            panelKind = kind;
+            sidePanel.Children.Clear();
+            if (kind == "files")
+            {
+                if (sideFiles == null) sideFiles = new FilesPage(hub, screenPeer, delegate { TogglePanel(null); }, true);
+                sidePanel.Children.Add(sideFiles);
+            }
+            else if (kind == "shell")
+            {
+                if (sideShell == null) sideShell = new ShellPage(hub, screenPeer, delegate { TogglePanel(null); }, true);
+                sidePanel.Children.Add(sideShell);
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate { if (sideShell != null) sideShell.FocusInput(); }));
+            }
+            screenGrid.ColumnDefinitions[1].Width = kind == null ? new GridLength(0) : new GridLength(Math.Min(560, Math.Max(420, ActualWidth * 0.4)));
+            filesBtn.SetKind(kind == "files" ? "hot" : "side");
+            shellBtn.SetKind(kind == "shell" ? "hot" : "side");
+            if (kind == null) FocusSession();
+        }
+
+        // Ekran oturumunda karsidan gelen dosya/komut/pano iletilerini dagit
+        void ScreenOpr(Dictionary<string, object> m)
+        {
+            string o = Json.Str(m, "o"), fid = Json.Str(m, "fid");
+            if (fid.Length > 0)
+            {
+                bool clipMsg = o == "start" ? Json.Str(m, "clip").Length > 0 : (clipTx != null && (vclip != null && vclip.Owns(fid) || clipOutgoing.Contains(fid)));
+                if (clipMsg && clipTx != null) { clipTx.Handle(m); return; }
+                if (sideFiles != null) sideFiles.OnReply(m);
+                return;
+            }
+            if (o == "out" || o == "cwd" || o == "done" || (o == "err" && !m.ContainsKey("msg"))) { if (sideShell != null) sideShell.OnReply(m); return; }
+            if (sideFiles != null) sideFiles.OnReply(m);
+        }
+
+        readonly HashSet<string> clipOutgoing = new HashSet<string>();
+
+        void StartClip()
+        {
+            vclip = new ClipSync(delegate (string t) { if (clipOn) hub.SendJson(Json.Make("t", "in", "e", "clip", "x", 0, "y", 0, "b", 0, "d", 0, "vk", 0, "s", t)); }, null);
+            vclip.Enabled = clipOn;
+            vclip.Note += delegate (string n) { SetStatus(n, true); };
+            clipTx = new Transfers(delegate (Dictionary<string, object> m) { m["t"] = "op"; return hub.SendJson(m); },
+                delegate (Dictionary<string, object> m) { return vclip != null ? vclip.Target(m) : null; });
+            DateTime last = DateTime.MinValue;
+            clipTx.Progress += delegate (string fid, string name, bool inc, long done, long total)
+            {
+                if ((DateTime.Now - last).TotalMilliseconds < 400 && done < total) return;
+                last = DateTime.Now;
+                SetStatus("Pano: " + name + "  " + Transfers.Size(done) + " / " + Transfers.Size(total), true);
+            };
+            clipTx.Finished += delegate (string fid, string name, bool inc, string path, string err)
+            {
+                clipOutgoing.Remove(fid);
+                if (inc && vclip != null) vclip.Arrived(fid, err);
+                else if (err != null) SetStatus("Pano: " + name + ": " + err, false);
+                else if (clipOutgoing.Count == 0) SetStatus("Pano: dosyalar gönderildi", true);
+            };
+            viewerForm.PasteFiles = PasteFilesToRemote;
+            SendClipMode();
+        }
+
+        // Ekranda Ctrl+V: panoda dosya varsa ve karsiya henuz gitmediyse once gonder, karsi taraf gelince yapistirir
+        bool PasteFilesToRemote()
+        {
+            if (!clipOn || clipTx == null) return false;
+            string[] items = ClipSync.LocalFiles();
+            if (items == null) return false;
+            uint seq = ClipSync.Seq();
+            if (seq == clipSentSeq) return false;
+            long total; string[] tops;
+            List<KeyValuePair<string, string>> list = ClipSync.Expand(items, out total, out tops);
+            if (total > ClipSync.MaxFiles) { SetStatus("Panodaki dosyalar 200 MB'tan büyük; Dosyalar panelini kullanın", false); return true; }
+            if (list.Count == 0) return false;
+            clipSentSeq = seq;
+            string batch = Guid.NewGuid().ToString("N");
+            hub.SendJson(Json.Make("t", "in", "e", "clipbegin", "x", 0, "y", 0, "b", 0, "d", 0, "vk", 0,
+                "batch", batch, "count", list.Count, "names", new List<object>(tops), "paste", true));
+            foreach (KeyValuePair<string, string> it in list)
+            {
+                try { clipOutgoing.Add(clipTx.SendFile(it.Key, null, Json.Make("clip", batch, "rel", it.Value))); }
+                catch (Exception ex) { SetStatus(Path.GetFileName(it.Key) + ": " + ex.Message, false); }
+            }
+            SetStatus("Pano: " + list.Count + " dosya gönderiliyor (" + Transfers.Size(total) + ")", true);
+            return true;
+        }
+
+        void ScreenInfo(Dictionary<string, object> m)
+        {
+            string e = Json.Str(m, "e");
+            if (vclip == null) return;
+            if (e == "clip") vclip.SetText(Json.Str(m, "s"));
+            else if (e == "clipnote") SetStatus(Json.Str(m, "s"), false);
+            else if (e == "clipbegin" && clipOn)
+            {
+                List<string> nm = new List<string>();
+                foreach (object o in Ui.Arr(m, "names")) nm.Add(Convert.ToString(o));
+                vclip.Begin(Json.Str(m, "batch"), Json.Int(m, "count"), nm.ToArray(), false);
+            }
+        }
+
+        void StopScreenTools()
+        {
+            try { if (clipTx != null) clipTx.CancelAll(); } catch { }
+            try { if (sideFiles != null) sideFiles.CloseByServer(null); } catch { }
+            if (vclip != null) { vclip.Dispose(); vclip = null; }
+            clipTx = null; sideFiles = null; sideShell = null; panelKind = null; screenGrid = null; sidePanel = null;
+            clipOutgoing.Clear(); clipSentSeq = 0;
         }
 
         void EndViewer(string reason)
@@ -1179,6 +1343,7 @@ namespace AgfoRemote
             if (fullscreen) ToggleFullscreen();
             ISessionView v = viewer; FrameworkElement pg = viewerPage;
             viewer = null; viewerPage = null; viewerForm = null;
+            StopScreenTools();
             bool wasCurrent = page == "session";
             try { ((Grid)pages["session"]).Children.Remove(pg); } catch { }
             try { v.CloseByServer(reason); } catch { }

@@ -32,22 +32,34 @@ namespace AgfoRemote
         BannerForm banner;
         Transfers tx;
 
-        public FileHost(Hub h, string peerName) { hub = h; peer = peerName; }
+        readonly bool showBanner;
+        readonly ClipSync clip;
+
+        public FileHost(Hub h, string peerName) : this(h, peerName, true, null) { }
+        // Ekran oturumu icinde: bilgi cubugu ekran oturumunun; pano dosyalari da bu aktarimla gelir/gider
+        public FileHost(Hub h, string peerName, bool banner, ClipSync clipSync) { hub = h; peer = peerName; showBanner = banner; clip = clipSync; }
+
+        public Transfers Tx { get { return tx; } }
 
         Task Reply(Dictionary<string, object> m) { m["t"] = "opr"; return hub.SendJson(m); }
 
         public void Start()
         {
-            banner = new BannerForm(peer + " dosyalarınıza erişiyor");
-            banner.EndClicked += delegate { hub.SendJson(Json.Make("t", "end")); };
-            banner.Show();
+            if (showBanner)
+            {
+                banner = new BannerForm(peer + " dosyalarınıza erişiyor");
+                banner.EndClicked += delegate { hub.SendJson(Json.Make("t", "end")); };
+                banner.Show();
+            }
             // yukleme: izleyici "start" iletisinde hedef klasoru (dir) bildirir
             tx = new Transfers(Reply, delegate (Dictionary<string, object> m)
             {
+                if (clip != null && Json.Str(m, "clip").Length > 0) return clip.Target(m);
                 string dir = Json.Str(m, "dir");
                 if (dir.Length == 0 || !Directory.Exists(dir)) return null;
                 return Path.Combine(dir, Transfers.SafeName(Json.Str(m, "name")));
             });
+            if (clip != null) tx.Finished += delegate (string fid, string name, bool inc, string path, string err) { if (inc) clip.Arrived(fid, err); };
         }
 
         public void Stop()
@@ -121,7 +133,9 @@ namespace AgfoRemote
         string cwd;
         bool stopped;
 
+        readonly bool showBanner = true;
         public ShellHost(Hub h, string peerName) { hub = h; peer = peerName; ui = System.Threading.SynchronizationContext.Current; }
+        public ShellHost(Hub h, string peerName, bool banner) : this(h, peerName) { showBanner = banner; }
 
         void Out(string kind, string s)
         {
@@ -131,9 +145,12 @@ namespace AgfoRemote
 
         public void Start()
         {
-            banner = new BannerForm(peer + " komut satırınızı kullanıyor");
-            banner.EndClicked += delegate { hub.SendJson(Json.Make("t", "end")); };
-            banner.Show();
+            if (showBanner)
+            {
+                banner = new BannerForm(peer + " komut satırınızı kullanıyor");
+                banner.EndClicked += delegate { hub.SendJson(Json.Make("t", "end")); };
+                banner.Show();
+            }
             cwd = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
             Out("cwd", cwd);
         }

@@ -275,15 +275,15 @@ wss.on('connection', (ws, req) => {
         const v = clients.get(s.viewer); if (v) send(v.ws, m);
         return;
       }
-      case 'op': { // dosya/komut oturumu: izleyici -> karsi bilgisayar
+      case 'op': { // dosya/komut (ekran oturumunda da: yan panel, pano dosyalari): izleyici -> karsi bilgisayar
         const s = me.session && sessions.get(me.session);
-        if (!s || s.state !== 'live' || s.viewer !== me.cid || s.kind === 'screen') return;
+        if (!s || s.state !== 'live' || s.viewer !== me.cid) return;
         const h = clients.get(s.host); if (h) send(h.ws, m);
         return;
       }
       case 'opr': { // dosya/komut oturumu: karsi bilgisayar -> izleyici
         const s = me.session && sessions.get(me.session);
-        if (!s || s.state !== 'live' || s.host !== me.cid || s.kind === 'screen') return;
+        if (!s || s.state !== 'live' || s.host !== me.cid) return;
         const v = clients.get(s.viewer); if (v) send(v.ws, m);
         return;
       }

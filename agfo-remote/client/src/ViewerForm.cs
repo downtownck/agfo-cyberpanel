@@ -74,6 +74,9 @@ namespace AgfoRemote
         // yeni arayuz kendi ust cubugunu cizer: bu cubugu gizle
         public void HideBar() { if (barPanel != null) barPanel.Visible = false; }
         public bool ControlOn { get { return control.Checked; } set { control.Checked = value; } }
+        // Ctrl+V: bu bilgisayarin panosunda dosya varsa once karsiya gonderilir (true: yapistirmayi ustlendi)
+        public Func<bool> PasteFiles;
+        internal bool TryPaste() { try { return PasteFiles != null && control.Checked && PasteFiles(); } catch { return false; } }
 
         // Goruntu ayari: 0 Hiz, 1 Dengeli, 2 Kalite. Karsi tarafa bildirilir, bu bilgisayarda hatirlanir.
         public static int SavedMode()
@@ -255,14 +258,17 @@ namespace AgfoRemote
 
         protected override bool IsInputKey(Keys keyData) { return true; }
         protected override bool ProcessDialogKey(Keys keyData) { return false; }
+        bool swallowV;
         protected override void OnKeyDown(KeyEventArgs e)
         {
             e.Handled = true; e.SuppressKeyPress = true;
+            if (e.KeyCode == Keys.V && e.Control && owner.TryPaste()) { swallowV = true; return; }
             owner.SendInput("kd", 0, 0, 0, 0, (int)e.KeyCode);
         }
         protected override void OnKeyUp(KeyEventArgs e)
         {
             e.Handled = true;
+            if (e.KeyCode == Keys.V && swallowV) { swallowV = false; return; }
             owner.SendInput("ku", 0, 0, 0, 0, (int)e.KeyCode);
         }
         protected override void OnPreviewKeyDown(PreviewKeyDownEventArgs e) { e.IsInputKey = true; base.OnPreviewKeyDown(e); }

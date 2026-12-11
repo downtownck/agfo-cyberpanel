@@ -33,6 +33,11 @@ namespace AgfoRemote
         readonly object gate = new object();
         int lastW, lastH;
 
+        FileHost files;
+        ShellHost shell;
+        ClipSync clip;
+        bool usedFiles, usedShell;
+
         public HostSession(Hub h, string sessionId, string peerName) { hub = h; sid = sessionId; peer = peerName; }
         public string Sid { get { return sid; } }
 
@@ -42,6 +47,12 @@ namespace AgfoRemote
             banner = new BannerForm(peer + " ekranınızı görüyor");
             banner.EndClicked += delegate { hub.SendJson(Json.Make("t", "end")); };
             banner.Show();
+            // ortak pano: izleyici "clipmode" ile acar
+            clip = new ClipSync(delegate (string t) { hub.SendJson(Json.Make("t", "info", "e", "clip", "s", t)); }, SendClipFiles);
+            clip.PasteRequested += delegate
+            {
+                Native.Key(0x11, true); Native.Key(0x56, true); Native.Key(0x56, false); Native.Key(0x11, false);
+            };
             worker = new Thread(Loop);
             worker.IsBackground = true;
             worker.Start();
@@ -52,6 +63,40 @@ namespace AgfoRemote
             running = false;
             lock (gate) Monitor.PulseAll(gate);
             if (banner != null) { try { banner.Close(); } catch { } banner = null; }
+            if (files != null) { try { files.Stop(); } catch { } files = null; }
+            if (shell != null) { try { shell.Stop(); } catch { } shell = null; }
+            if (clip != null) { clip.Dispose(); clip = null; }
+        }
+
+        FileHost Files()
+        {
+            if (files == null) { files = new FileHost(hub, peer, false, clip); files.Start(); }
+            return files;
+        }
+
+        void Banner()
+        {
+            if (banner == null) return;
+            string t = peer + " ekranınızı görüyor";
+            if (usedFiles) t += " · dosyalar";
+            if (usedShell) t += " · komut satırı";
+            banner.SetText(t);
+        }
+
+        // Ekran sahibinin panosundaki dosyalari izleyiciye gonder (200 MB'a kadar)
+        void SendClipFiles(string[] items)
+        {
+            long total; string[] tops;
+            List<KeyValuePair<string, string>> list = ClipSync.Expand(items, out total, out tops);
+            if (total > ClipSync.MaxFiles) { hub.SendJson(Json.Make("t", "info", "e", "clipnote", "s", "Panodaki dosyalar 200 MB'tan büyük; Dosyalar panelini kullanın")); return; }
+            if (list.Count == 0) return;
+            string batch = Guid.NewGuid().ToString("N");
+            hub.SendJson(Json.Make("t", "info", "e", "clipbegin", "batch", batch, "count", list.Count, "names", new List<object>(tops)));
+            FileHost f = Files();
+            foreach (KeyValuePair<string, string> it in list)
+            {
+                try { f.Tx.SendFile(it.Key, null, Json.Make("clip", batch, "rel", it.Value)); } catch { }
+            }
         }
 
         public void OnMessage(Dictionary<string, object> m)
@@ -59,6 +104,36 @@ namespace AgfoRemote
             string t = Json.Str(m, "t");
             if (t == "ack") { lock (gate) { credit = Math.Min(MaxCredit, credit + 1); Monitor.PulseAll(gate); } return; }
             if (t == "in" && Json.Str(m, "e") == "full") { ForceFull(); return; }
+            if (t == "op")
+            {
+                string o = Json.Str(m, "o");
+                if (o == "in" || o == "kill")
+                {
+                    if (shell == null) { shell = new ShellHost(hub, peer, false); shell.Start(); }
+                    if (!usedShell) { usedShell = true; Banner(); }
+                    shell.OnMessage(m);
+                }
+                else
+                {
+                    if ((o == "ls" || o == "get" || o == "mkdir") && !usedFiles) { usedFiles = true; Banner(); }
+                    Files().OnMessage(m);
+                }
+                return;
+            }
+            if (t == "in" && clip != null)
+            {
+                string ce = Json.Str(m, "e");
+                if (ce == "clipmode") { clip.Enabled = Json.Int(m, "d") == 1; return; }
+                if (ce == "clip") { clip.SetText(Json.Str(m, "s")); return; }
+                if (ce == "clipbegin")
+                {
+                    List<string> nm = new List<string>();
+                    foreach (object o in Ui.Arr(m, "names")) nm.Add(Convert.ToString(o));
+                    Files();
+                    clip.Begin(Json.Str(m, "batch"), Json.Int(m, "count"), nm.ToArray(), Json.Bool(m, "paste"));
+                    return;
+                }
+            }
             if (t == "in" && Json.Str(m, "e") == "q") { int q = Json.Int(m, "d"); if (q >= 0 && q <= 2 && q != mode) { mode = q; ForceFull(); lock (gate) Monitor.PulseAll(gate); } return; }
             if (t != "in" || !running) return;
             string e = Json.Str(m, "e");
@@ -233,6 +308,8 @@ namespace AgfoRemote
     internal class BannerForm : Form
     {
         public event EventHandler EndClicked;
+        Label label;
+        public void SetText(string t) { if (label != null) label.Text = t; }
 
         public BannerForm(string text)
         {
@@ -241,17 +318,18 @@ namespace AgfoRemote
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
             BackColor = Color.FromArgb(43, 26, 107);
-            Size = new Size(460, 40);
+            Size = new Size(560, 40);
             Rectangle wa = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top);
 
             Label l = new Label();
+            label = l;
             l.Text = text;
             l.ForeColor = Color.White;
             l.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
             l.AutoSize = false;
             l.TextAlign = ContentAlignment.MiddleLeft;
-            l.SetBounds(14, 0, 330, 40);
+            l.SetBounds(14, 0, 430, 40);
             Controls.Add(l);
 
             Button btn = new Button();
@@ -261,7 +339,7 @@ namespace AgfoRemote
             btn.BackColor = Color.FromArgb(255, 95, 61);
             btn.ForeColor = Color.White;
             btn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            btn.SetBounds(360, 6, 88, 28);
+            btn.SetBounds(460, 6, 88, 28);
             btn.TabStop = false;
             btn.Click += delegate { if (EndClicked != null) EndClicked(this, EventArgs.Empty); };
             Controls.Add(btn);

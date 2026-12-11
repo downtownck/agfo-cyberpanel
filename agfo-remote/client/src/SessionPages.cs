@@ -53,16 +53,21 @@ namespace AgfoRemote
         readonly Dictionary<string, string> saveAs = new Dictionary<string, string>();
         string current = "";
 
-        public FilesPage(Hub h, string peer, Action onEnd)
+        public FilesPage(Hub h, string peer, Action onEnd) : this(h, peer, onEnd, false) { }
+
+        // panel: ekran oturumunun yan paneli (Bitir yerine kapatma dugmesi, dar kenar bosluklari)
+        public FilesPage(Hub h, string peer, Action onEnd, bool panel)
         {
             hub = h;
             Background = T.Content; FontFamily = T.Font;
             DockPanel root = new DockPanel();
-            Pill end = new Pill("Bitir", "", "hot"); end.Click += delegate { onEnd(); };
-            Border bar = PageBar.Make("", peer + " · Dosyalar", end);
+            Pill end = panel ? new Pill(null, "", "outline") : new Pill("Bitir", "", "hot");
+            if (panel) { end.Padding = new Thickness(10, 7, 10, 7); end.ToolTip = "Paneli kapat"; }
+            end.Click += delegate { onEnd(); };
+            Border bar = PageBar.Make("", panel ? "Dosyalar" : peer + " · Dosyalar", end);
             root.Children.Add(bar); DockPanel.SetDock(bar, Dock.Top);
 
-            Grid main = new Grid(); main.Margin = new Thickness(24, 18, 24, 18);
+            Grid main = new Grid(); main.Margin = panel ? new Thickness(12) : new Thickness(24, 18, 24, 18);
             DockPanel card = new DockPanel();
 
             // yol cubugu
@@ -108,7 +113,7 @@ namespace AgfoRemote
             list = new ListView(); list.BorderThickness = new Thickness(0); list.Margin = new Thickness(8, 0, 8, 0); list.FontSize = 14;
             list.SelectionMode = SelectionMode.Single;
             GridView gv = new GridView();
-            GridViewColumn cName = new GridViewColumn(); cName.Header = "Ad"; cName.Width = 420;
+            GridViewColumn cName = new GridViewColumn(); cName.Header = "Ad"; cName.Width = panel ? 250 : 420;
             FrameworkElementFactory sp = new FrameworkElementFactory(typeof(StackPanel)); sp.SetValue(StackPanel.OrientationProperty, Orientation.Horizontal);
             FrameworkElementFactory ic = new FrameworkElementFactory(typeof(TextBlock));
             ic.SetBinding(TextBlock.TextProperty, new Binding("Icon")); ic.SetBinding(TextBlock.ForegroundProperty, new Binding("Color"));
@@ -119,8 +124,8 @@ namespace AgfoRemote
             sp.AppendChild(ic); sp.AppendChild(nm);
             DataTemplate dt = new DataTemplate(); dt.VisualTree = sp; cName.CellTemplate = dt;
             gv.Columns.Add(cName);
-            GridViewColumn cSize = new GridViewColumn(); cSize.Header = "Boyut"; cSize.Width = 110; cSize.DisplayMemberBinding = new Binding("Size"); gv.Columns.Add(cSize);
-            GridViewColumn cMod = new GridViewColumn(); cMod.Header = "Değişiklik"; cMod.Width = 170; cMod.DisplayMemberBinding = new Binding("Mod"); gv.Columns.Add(cMod);
+            GridViewColumn cSize = new GridViewColumn(); cSize.Header = "Boyut"; cSize.Width = panel ? 80 : 110; cSize.DisplayMemberBinding = new Binding("Size"); gv.Columns.Add(cSize);
+            GridViewColumn cMod = new GridViewColumn(); cMod.Header = "Değişiklik"; cMod.Width = panel ? 130 : 170; cMod.DisplayMemberBinding = new Binding("Mod"); gv.Columns.Add(cMod);
             list.View = gv;
             Style rs = new Style(typeof(ListViewItem));
             rs.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(4, 6, 4, 6)));
@@ -248,18 +253,22 @@ namespace AgfoRemote
         readonly List<string> history = new List<string>();
         int hpos;
 
-        public ShellPage(Hub h, string peer, Action onEnd)
+        public ShellPage(Hub h, string peer, Action onEnd) : this(h, peer, onEnd, false) { }
+
+        public ShellPage(Hub h, string peer, Action onEnd, bool panel)
         {
             hub = h;
             Background = T.Content; FontFamily = T.Font;
             DockPanel root = new DockPanel();
             stop = new Pill("Durdur", "", "outline"); stop.Enabled = false;
             stop.Click += delegate { hub.SendJson(Json.Make("t", "op", "o", "kill")); };
-            Pill end = new Pill("Bitir", "", "hot"); end.Click += delegate { onEnd(); };
-            Border bar = PageBar.Make("", peer + " · Komut satırı", stop, end);
+            Pill end = panel ? new Pill(null, "", "outline") : new Pill("Bitir", "", "hot");
+            if (panel) { end.Padding = new Thickness(10, 7, 10, 7); end.ToolTip = "Paneli kapat"; }
+            end.Click += delegate { onEnd(); };
+            Border bar = PageBar.Make("", panel ? "PowerShell" : peer + " · Komut satırı", stop, end);
             root.Children.Add(bar); DockPanel.SetDock(bar, Dock.Top);
 
-            Grid main = new Grid(); main.Margin = new Thickness(24, 18, 24, 18);
+            Grid main = new Grid(); main.Margin = panel ? new Thickness(12) : new Thickness(24, 18, 24, 18);
             Border term = new Border(); term.CornerRadius = new CornerRadius(12); term.Background = T.B(0x161b3d); term.Effect = T.Shadow();
             DockPanel td = new DockPanel();
 

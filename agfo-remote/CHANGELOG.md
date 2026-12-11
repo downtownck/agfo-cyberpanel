@@ -15,6 +15,10 @@
 
 
 
+## 2.10.0 — 2026-12-11
+- İstemci 2.0.1: uzak ekran sayfasında Dosyalar ve PowerShell düğmeleri — ekranın sağında panel açılır, ayrıca izin istenmez (ekran oturumunun içinde çalışır). Karşı taraftaki bilgi çubuğu kullanılanı yazar ("· dosyalar", "· komut satırı").
+- Ortak pano (üst çubukta "Pano" anahtarı, varsayılan açık, bu bilgisayarda hatırlanır): kopyalanan metin iki yönde anında geçer; uzak bilgisayarda kopyalanan dosya/klasör buraya aktarılıp panoya konur; buradaki dosyalar uzak ekranda Ctrl+V ile önce aktarılır, gelince yapıştırılır. Sınır 200 MB.
+- Hub: ekran oturumunda dosya/komut iletileri de geçer (yan panel ve pano dosyaları için).
 ## 2.9.0 — 2026-12-11
 - İstemci 2.0.0: yeni arayüz (WPF), AGFO Domain Center görünümü — lacivert-mor yan menü, turuncu-pembe vurgu, renkli durum kartları, beyaz kartlar, kendi pencere çubuğu ve program simgesi.
 - Bilgisayarlar listesinde her satırda işlem simgeleri; bilgisayar sayfasında büyük işlem kutucukları; mesajlar baloncuk görünümünde, sohbet listesinde son mesaj ve okunmamış sayısı.
