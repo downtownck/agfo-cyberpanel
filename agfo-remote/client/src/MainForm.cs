@@ -702,6 +702,7 @@ namespace AgfoRemote
                 case "welcome":
                     myId = Json.Str(Json.Obj(m, "me"), "id");
                     latest = Json.Str(m, "cv");
+                    if (m.ContainsKey("direct")) hub.SetDirect(Json.Str(m, "direct"));
                     Updater.Log("baglandi, surum " + Program.Version + ", sunucudaki " + latest);
                     TryUpdate();
                     break;

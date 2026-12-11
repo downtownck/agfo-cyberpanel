@@ -1217,6 +1217,7 @@ namespace AgfoRemote
                 case "welcome":
                     myId = Json.Str(Json.Obj(m, "me"), "id");
                     latest = Json.Str(m, "cv");
+                    if (m.ContainsKey("direct")) hub.SetDirect(Json.Str(m, "direct"));
                     meetOn = Json.Bool(m, "meet");
                     navs["meet"].Visibility = meetOn ? Visibility.Visible : Visibility.Collapsed;
                     UpdateUi();

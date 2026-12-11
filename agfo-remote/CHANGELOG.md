@@ -15,6 +15,11 @@
 
 
 
+## 2.15.0 — 2026-12-11
+- Bağlantı kopmaları: programlar artık sunucuya web sunucusunu (OpenLiteSpeed) atlayan doğrudan TLS portundan (8833) bağlanır; sunucudaki başka işler web sunucusunu yeniden başlatınca bağlantı kopmaz. Port kapalıysa eski yola döner.
+- Kurulum hub'ı, geçidi ve web sunucusunu yalnızca ilgili dosya ya da ayar değiştiyse yeniden başlatır; her güncellemede bağlı programlar düşmez.
+- Hub, kopan her bağlantının nedenini (kapanış kodu, ping yanıtsızlığı, bağlantı yolu) kayda yazar.
+- Program 2.4.0: doğrudan bağlantı, başarısız olursa 10 dk web yolu.
 ## 2.14.7 — 2026-12-11
 - Kurulum: yeni toplantı bitiş sayfası henüz yokken marka dosyalarının özeti alınırken kurulum duruyordu (pipefail) — düzeltildi.
 ## 2.14.6 — 2026-12-11

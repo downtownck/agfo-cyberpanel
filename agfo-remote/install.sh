@@ -18,11 +18,12 @@
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 #   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
+#   AGFO_RMT_HUB_DIRECT_PORT=8833  programlarin dogrudan baglandigi TLS portu (web sunucusu yeniden baslasa da kopmaz)
 #   AGFO_RMT_MEET=1              gorusme/toplanti icin Jitsi Meet (Docker; 0 kapatir)
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.14.7"
+APP_VERSION="2.15.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -263,7 +264,14 @@ for _ in $(seq 1 120); do
   sleep 3
 done
 [ "$ok" = 1 ] || { journalctl -u "$SLUG" -n 30 --no-pager; die "MeshCentral yanit vermiyor"; }
-systemctl restart "$SLUG-gate" "$SLUG-hub"; sleep 2
+# hub ve gecit yalnizca degistiyse yeniden baslar: her kurulumda bagli programlar kopmasin
+svc_sum() { cat "$@" 2>/dev/null | sha256sum | cut -c1-64 || true; }
+NODE_BIN_SUM="$(cat "$DIR/node/.agfo-node-version" 2>/dev/null || true)"
+HUB_SUM="$(svc_sum "$DIR/app/hub.js" "$GATE_DIR/gate.json" /etc/systemd/system/agfo-remote-hub.service; echo "$NODE_BIN_SUM")"
+GATE_SUM="$(svc_sum "$DIR/app/gate.js" "$GATE_DIR/gate.json" /etc/systemd/system/agfo-remote-gate.service; echo "$NODE_BIN_SUM")"
+if [ "$HUB_SUM" != "$(cat "$CFG/hub.sum" 2>/dev/null)" ] || ! systemctl is-active -q "$SLUG-hub"; then systemctl restart "$SLUG-hub"; echo "$HUB_SUM" > "$CFG/hub.sum"; say "hub yeniden baslatildi"; fi
+if [ "$GATE_SUM" != "$(cat "$CFG/gate.sum" 2>/dev/null)" ] || ! systemctl is-active -q "$SLUG-gate"; then systemctl restart "$SLUG-gate"; echo "$GATE_SUM" > "$CFG/gate.sum"; fi
+sleep 2
 HUB_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['hub_port'])")"
 curl -s "http://127.0.0.1:$HUB_PORT/hub/healthz" | grep -q '^ok' || { journalctl -u "$SLUG-hub" -n 20 --no-pager; die "hub yanit vermiyor"; }
 [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$GATE_PORT/healthz" || true)" = 200 ] || { journalctl -u "$SLUG-gate" -n 20 --no-pager; die "giris gecidi yanit vermiyor"; }
@@ -273,6 +281,7 @@ EMBED_OK=0
 VH="/usr/local/lsws/conf/vhosts/$EMBED_HOST/vhost.conf"
 if [ -n "$EMBED_HOST" ] && [ -f "$VH" ]; then
   RELAY_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['relay_port'])")"
+  VH_BEFORE="$(sha256sum "$VH" | cut -c1-64)"
   python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" "$MX_PORT" "$MX_OK" <<'PY'
 import os, re, sys
 p, port, gport, rport, hport, mxport, mxok = sys.argv[1:8]
@@ -368,8 +377,11 @@ open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
 os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)
 os.replace(p + ".tmp", p)
 PY
-  /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
-  sleep 3
+  # OLS yeniden baslatmasi vekilden gecen baglantilari (5 dk icinde) koparir: yalnizca ayar degistiyse
+  if [ "$VH_BEFORE" != "$(sha256sum "$VH" | cut -c1-64)" ]; then
+    /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
+    sleep 3
+  fi
   code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EMBED_HOST:443:127.0.0.1" "https://$EMBED_HOST/health.ashx" || true)"
   [ "$code" = 200 ] && EMBED_OK=1 || say "UYARI: https://$EMBED_HOST yanit vermiyor ($code)"
   ss -ltn "( sport = :$RELAY_PORT )" | grep -q LISTEN || say "UYARI: websocket aktarici (127.0.0.1:$RELAY_PORT) dinlemiyor"
@@ -380,14 +392,15 @@ PY
 fi
 
 # --- port ---
+DIRECT_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('hub_direct_port',8833))")"
 VIA=""
 if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
-  for p in "$PORT" "$GATE_PORT"; do
+  for p in "$PORT" "$GATE_PORT" "$DIRECT_PORT"; do
     firewall-cmd -q --add-port="$p/tcp" || true
     firewall-cmd -q --permanent --add-port="$p/tcp" && VIA=firewalld
   done
 elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow "$PORT/tcp" >/dev/null && ufw allow "$GATE_PORT/tcp" >/dev/null && VIA=ufw
+  ufw allow "$PORT/tcp" >/dev/null && ufw allow "$GATE_PORT/tcp" >/dev/null && ufw allow "$DIRECT_PORT/tcp" >/dev/null && VIA=ufw
 fi
 
 # --- CyberPanel menusu (yalnizca CyberPanel yoneticisine gorunur) ---
@@ -507,6 +520,7 @@ if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/
   # CyberPanel LE alamazsa kendinden imzali sertifika koyar: o durumda yeniden dene
   if [ -f "$MVH" ] && ! openssl x509 -in "/etc/letsencrypt/live/$MEET_HOST/fullchain.pem" -noout -issuer 2>/dev/null | grep -q "Let's Encrypt"; then
     cyberpanel issueSSL --domainName "$MEET_HOST" </dev/null >>"$CFG/meet-child.log" 2>&1 || true
+    MEET_SSL_NEW=1
   fi
   # 2) Docker (resmi depo); yoksa kurulur ve kaldirmada geri alinir
   if [ -f "$MVH" ]; then
@@ -598,6 +612,7 @@ PY
     if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
       firewall-cmd --permanent --add-port=10000/udp >/dev/null 2>&1 && firewall-cmd --reload >/dev/null 2>&1 || true
     fi
+    MVH_BEFORE="$(sha256sum "$MVH" | cut -c1-64)"
     python3 - "$MVH" "$MEET_PORT" <<'PY'
 import os, re, sys
 p, port = sys.argv[1:3]
@@ -637,8 +652,10 @@ open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
 os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)
 os.replace(p + ".tmp", p)
 PY
-    /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
-    sleep 3
+    if [ "$MVH_BEFORE" != "$(sha256sum "$MVH" | cut -c1-64)" ] || [ -n "${MEET_SSL_NEW:-}" ]; then
+      /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
+      sleep 3
+    fi
     code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$MEET_HOST:443:127.0.0.1" "https://$MEET_HOST/" || true)"
     if [ "$code" = 200 ]; then
       if [ ! -f "$MEET_FLAG" ]; then date -Iseconds > "$MEET_FLAG"; chmod 644 "$MEET_FLAG"; systemctl restart "$SLUG-hub"; fi   # ilk kez: programlar Toplanti'yi gorsun
@@ -650,6 +667,7 @@ fi
 # --- manifest ---
 MX_HAS=0; [ -f /etc/systemd/system/agfo-remote-matrix.service ] && MX_HAS=1
 MEET_HAS=0; [ -f "$DIR/meet/docker-compose.yml" ] && MEET_HAS=1
+export DIRECT_PORT
 python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" "$([ $EMBED_OK = 1 ] && echo "$EMBED_HOST")" "$MX_HAS" "$MX_PKG_PRE" "$MX_VER" "$MEET_HAS" "$MEET_HOST" "$MEET_DOCKER_PRE" "$MEET_CHILD_OURS" "$MEET_VER" <<'PY'
 import json, os, sys, datetime
 p, ver, port, via, menu, nodev, mcv, gport, dc, embed, mxhas, mxpre, mxver, meethas, meethost, dockpre, childours, meetver = sys.argv[1:19]
@@ -657,7 +675,7 @@ m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.no
      "server": "netcup",
      "paths": ["/opt/agfo-remote"],
      "units": ["agfo-remote.service", "agfo-remote-gate.service", "agfo-remote-hub.service", "agfo-remote-apply.path", "agfo-remote-apply.service", "agfo-remote-certwatch.service", "agfo-remote-certwatch.timer"],
-     "ports": [{"port": int(port), "via": via}, {"port": int(gport), "via": via}] if via else [],
+     "ports": [{"port": int(port), "via": via}, {"port": int(gport), "via": via}, {"port": int(os.environ.get("DIRECT_PORT") or 8833), "via": via}] if via else [],
      "users": ["agfo-remote"],
      "files_added": ["/etc/systemd/system/agfo-remote.service", "/etc/systemd/system/agfo-remote-gate.service", "/etc/systemd/system/agfo-remote-hub.service",
                      "/etc/systemd/system/agfo-remote-apply.path", "/etc/systemd/system/agfo-remote-apply.service", "/etc/systemd/system/agfo-remote-certwatch.service",

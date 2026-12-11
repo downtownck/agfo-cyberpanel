@@ -89,6 +89,7 @@ def main():
         cfg["embed_host"] = eh.strip()
     cfg.setdefault("embed_host", "")
     cfg["hub_port"] = int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132)
+    cfg["hub_direct_port"] = int(os.environ.get("AGFO_RMT_HUB_DIRECT_PORT") or cfg.get("hub_direct_port") or 8833)
     cfg["relay_port"] = int(os.environ.get("AGFO_RMT_RELAY_PORT") or cfg.get("relay_port") or 18131)
     # Matrix (Continuwuity): mesajlasma altyapisi; sunucu adi = embed_host, yalnizca 127.0.0.1'de dinler
     mx = cfg.setdefault("matrix", {})
@@ -153,6 +154,7 @@ def main():
         "mesh_url_embed": ("https://%s/" % cfg["embed_host"]) if cfg["embed_host"] else "",
         "mesh_port": port,
         "hub_port": int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132),
+        "hub_direct_port": int(os.environ.get("AGFO_RMT_HUB_DIRECT_PORT") or cfg.get("hub_direct_port") or 8833),
         "client_dir": "/opt/agfo-remote/client",
         "mesh_servername": host,
         "relay_port": int(os.environ.get("AGFO_RMT_RELAY_PORT") or cfg.get("relay_port") or 18131),

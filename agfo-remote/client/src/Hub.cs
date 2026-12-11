@@ -38,17 +38,55 @@ namespace AgfoRemote
             try { if (ws != null) ws.Abort(); } catch { }
         }
 
+        // Dogrudan baglanti (web sunucusunu atlar): sunucu "welcome" ile bildirir, burada hatirlanir.
+        // Iki kez baglanamazsa 10 dk normal yol kullanilir.
+        string direct;
+        int directFails;
+        DateTime directSkipUntil = DateTime.MinValue;
+        static string DirectFile { get { return System.IO.Path.Combine(Config.Dir, "hub-dogrudan.txt"); } }
+        public string Via { get; private set; }
+
+        public void SetDirect(string url)
+        {
+            url = (url ?? "").Trim();
+            if (url.Length > 0 && !url.StartsWith("wss://", StringComparison.OrdinalIgnoreCase)) return;
+            if (url == (direct ?? "")) return;
+            direct = url.Length > 0 ? url : null;
+            try { if (direct != null) File.WriteAllText(DirectFile, direct); else if (File.Exists(DirectFile)) File.Delete(DirectFile); } catch { }
+        }
+
         async Task Loop(CancellationToken ct)
         {
             int delay = 2;
+            try { string d = File.ReadAllText(DirectFile).Trim(); if (d.StartsWith("wss://")) direct = d; } catch { }
             while (!ct.IsCancellationRequested)
             {
                 string err = null;
+                bool useDirect = direct != null && DateTime.UtcNow > directSkipUntil;
                 try
                 {
                     ws = new ClientWebSocket();
                     ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
-                    await ws.ConnectAsync(new Uri(cfg.Server), ct);
+                    if (useDirect)
+                    {
+                        using (CancellationTokenSource to = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                        {
+                            to.CancelAfter(6000);
+                            bool okD = false;
+                            try { await ws.ConnectAsync(new Uri(direct), to.Token); okD = true; }
+                            catch (Exception) { if (ct.IsCancellationRequested) throw; }
+                            if (okD) { directFails = 0; Via = "dogrudan"; }
+                            else
+                            {
+                                if (++directFails >= 2) { directSkipUntil = DateTime.UtcNow.AddMinutes(10); directFails = 0; }
+                                try { ws.Dispose(); } catch { }
+                                ws = new ClientWebSocket();
+                                ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
+                                await ws.ConnectAsync(new Uri(cfg.Server), ct); Via = "web";
+                            }
+                        }
+                    }
+                    else { await ws.ConnectAsync(new Uri(cfg.Server), ct); Via = "web"; }
                     Post(delegate { if (State != null) State(true, ""); });
                     await SendJson(Json.Make("t", "hello", "key", cfg.Key, "mid", cfg.Id, "name", cfg.DeviceName ?? "",
                         "host", Environment.MachineName, "user", Environment.UserName, "ver", Program.Version, "mx", true, "sec", cfg.Secret ?? ""));

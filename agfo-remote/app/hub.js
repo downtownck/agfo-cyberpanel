@@ -213,6 +213,22 @@ const server = http.createServer((req, res) => {
 });
 const wss = new WS.Server({ server, path: '/hub', maxPayload: MAX_FRAME });
 
+// Dogrudan TLS portu: web sunucusundan (OLS) gecmez; OLS yeniden baslatmalari baglantiyi koparmaz.
+// Istemci once bunu dener, olmazsa https://<embed>/hub yoluna doner.
+let wssDirect = null;
+const DIRECT_PORT = parseInt(cfg.hub_direct_port || 0, 10);
+const DIRECT_URL = DIRECT_PORT && cfg.public_url ? 'wss://' + new URL(cfg.public_url).hostname + ':' + DIRECT_PORT + '/hub' : '';
+if (DIRECT_PORT && cfg.cert && cfg.key) {
+  try {
+    const https = require('https');
+    const tls = https.createServer({ cert: fs.readFileSync(cfg.cert), key: fs.readFileSync(cfg.key) }, (req, res) => { res.writeHead(404); res.end(); });
+    wssDirect = new WS.Server({ server: tls, path: '/hub', maxPayload: MAX_FRAME });
+    wssDirect.on('connection', (ws, req) => { ws.agfoDirect = true; delete req.headers['x-forwarded-for']; wss.emit('connection', ws, req); });
+    tls.on('error', (e) => log('dogrudan port hata ' + e.message));
+    tls.listen(DIRECT_PORT, cfg.bind || '0.0.0.0', () => log('dogrudan baglanti ' + DIRECT_URL));
+  } catch (e) { log('dogrudan port acilamadi ' + e.message); wssDirect = null; }
+}
+
 wss.on('connection', (ws, req) => {
   let me = null;
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',').pop().trim();
@@ -253,7 +269,7 @@ wss.on('connection', (ws, req) => {
       machines[cid] = { name, host, user, ver: me.ver, ip, key: a.label, last: Date.now(), sh: prevSh || (mid ? sh : null) || undefined };
       saveMachines();
       log('giris ' + name + ' (' + host + (user ? '/' + user : '') + ', ' + ip + ', ' + me.ver + ', ' + a.label + ')');
-      send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion(), meet: meetOn() });
+      send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion(), meet: meetOn(), direct: wssDirect ? DIRECT_URL : '' });
       if (MX && m.mx) mxSend(ws, cid, name);
       broadcastList();
       return;
@@ -371,13 +387,13 @@ wss.on('connection', (ws, req) => {
     }
   });
 
-  ws.on('close', () => {
+  ws.on('close', (code, reason) => {
     clearTimeout(helloTimer);
     if (me && clients.get(me.cid) === me) {
       clients.delete(me.cid);
       if (machines[me.cid]) { machines[me.cid].last = Date.now(); saveMachines(); }
       if (me.session) endSession(me.session, me.name + ' çevrimdışı oldu');
-      log('cikis ' + me.name);
+      log('cikis ' + me.name + ' kod=' + code + (ws.agfoPingLost ? ' ping-yanitsiz' : '') + (ws.agfoDirect ? ' dogrudan' : ' web') + (reason && reason.length ? ' ' + String(reason).slice(0, 80) : ''));
       broadcastList();
     }
   });
@@ -386,8 +402,8 @@ wss.on('connection', (ws, req) => {
 
 // olu baglantilari temizle
 setInterval(() => {
-  for (const ws of wss.clients) {
-    if (!ws.isAlive) { try { ws.terminate(); } catch (e) { } continue; }
+  for (const ws of [...wss.clients, ...(wssDirect ? wssDirect.clients : [])]) {
+    if (!ws.isAlive) { ws.agfoPingLost = true; try { ws.terminate(); } catch (e) { } continue; }
     ws.isAlive = false; try { ws.ping(); } catch (e) { }
   }
 }, 30000);
