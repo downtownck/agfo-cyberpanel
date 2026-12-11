@@ -7,6 +7,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -37,6 +38,8 @@ namespace AgfoRemote
         ShellHost shell;
         ClipSync clip;
         bool usedFiles, usedShell;
+        System.Net.Sockets.TcpListener lanListener;
+        volatile LanLink lan;
 
         public HostSession(Hub h, string sessionId, string peerName) { hub = h; sid = sessionId; peer = peerName; }
         public string Sid { get { return sid; } }
@@ -53,6 +56,7 @@ namespace AgfoRemote
             {
                 Native.Key(0x11, true); Native.Key(0x56, true); Native.Key(0x56, false); Native.Key(0x11, false);
             };
+            StartLan();
             worker = new Thread(Loop);
             worker.IsBackground = true;
             worker.Start();
@@ -66,6 +70,52 @@ namespace AgfoRemote
             if (files != null) { try { files.Stop(); } catch { } files = null; }
             if (shell != null) { try { shell.Stop(); } catch { } shell = null; }
             if (clip != null) { clip.Dispose(); clip = null; }
+            try { if (lanListener != null) lanListener.Stop(); } catch { }
+            lanListener = null;
+            LanLink l = lan; lan = null;
+            if (l != null) l.Close();
+        }
+
+        // Ayni agdaki izleyiciye dogrudan yol teklif et (izleyici baglanamazsa sunucu yolu surer)
+        void StartLan()
+        {
+            try
+            {
+                List<object> ips = LanLink.LocalIPs();
+                if (ips.Count == 0) return;
+                int port;
+                byte[] key = LanLink.NewKey();
+                lanListener = LanLink.Listen(out port);
+                LanLink.AcceptLoop(lanListener, key, OnLan);
+                hub.SendJson(Json.Make("t", "info", "e", "lan", "ips", ips, "port", port, "key", Convert.ToBase64String(key)));
+            }
+            catch (Exception ex) { Updater.Log("yerel ag dinlenemedi: " + ex.Message); }
+        }
+
+        void OnLan(LanLink l)
+        {
+            if (!running || lan != null) { l.Close(); return; }
+            l.Received += delegate (byte type, byte[] data)
+            {
+                if (type != LanLink.TJson) return;
+                Dictionary<string, object> m = Json.Parse(Encoding.UTF8.GetString(data));
+                if (m == null) return;
+                string t = Json.Str(m, "t");
+                if (t == "ack") { lock (gate) { credit = Math.Min(MaxCredit, credit + 1); Monitor.PulseAll(gate); } }
+                else if (t == "in") ApplyInput(m);
+            };
+            l.Closed += delegate
+            {
+                if (lan != l) return;
+                lan = null;
+                Updater.Log("yerel ag baglantisi kapandi, sunucu yoluna donuldu");
+                lock (gate) { credit = MaxCredit; Monitor.PulseAll(gate); }
+                ForceFull();
+            };
+            lan = l;
+            lock (gate) { credit = MaxCredit; Monitor.PulseAll(gate); }
+            ForceFull();
+            Updater.Log("yerel ag baglantisi: " + l.Remote);
         }
 
         FileHost Files()
@@ -136,6 +186,12 @@ namespace AgfoRemote
             }
             if (t == "in" && Json.Str(m, "e") == "q") { int q = Json.Int(m, "d"); if (q >= 0 && q <= 2 && q != mode) { mode = q; ForceFull(); lock (gate) Monitor.PulseAll(gate); } return; }
             if (t != "in" || !running) return;
+            ApplyInput(m);
+        }
+
+        void ApplyInput(Dictionary<string, object> m)
+        {
+            if (!running) return;
             string e = Json.Str(m, "e");
             switch (e)
             {
@@ -175,7 +231,8 @@ namespace AgfoRemote
                 if (msg != null)
                 {
                     lock (gate) credit--;
-                    hub.SendBinary(msg);
+                    LanLink l = lan;
+                    if (l == null || !l.Send(LanLink.TFrame, msg)) hub.SendBinary(msg);
                 }
                 int spent = (int)(DateTime.UtcNow - t0).TotalMilliseconds;
                 Thread.Sleep(Math.Max(5, ModeInterval[md] - spent));

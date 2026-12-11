@@ -76,6 +76,9 @@ namespace AgfoRemote
         public bool ControlOn { get { return control.Checked; } set { control.Checked = value; } }
         // Ctrl+V: bu bilgisayarin panosunda dosya varsa once karsiya gonderilir (true: yapistirmayi ustlendi)
         public Func<bool> PasteFiles;
+        // ayni agda dogrudan baglanti (varsa fare/klavye ve kare onayi bu yoldan gider)
+        public volatile LanLink Lan;
+        void Out(Dictionary<string, object> m) { LanLink l = Lan; if (l == null || !l.Alive || !l.SendJson(m)) hub.SendJson(m); }
         internal bool TryPaste() { try { return PasteFiles != null && control.Checked && PasteFiles(); } catch { return false; } }
 
         // Goruntu ayari: 0 Hiz, 1 Dengeli, 2 Kalite. Karsi tarafa bildirilir, bu bilgisayarda hatirlanir.
@@ -141,7 +144,7 @@ namespace AgfoRemote
                 }
             }
             catch { }
-            hub.SendJson(Json.Make("t", "ack"));
+            Out(Json.Make("t", "ack"));
             statFrames++; statBytes += data.Length;
             double sec = (DateTime.UtcNow - statT0).TotalSeconds;
             if (sec >= 1)
@@ -155,14 +158,14 @@ namespace AgfoRemote
         public void SendInput(string e, int x, int y, int b, int d, int vk)
         {
             if (!control.Checked) return;
-            hub.SendJson(Json.Make("t", "in", "e", e, "x", x, "y", y, "b", b, "d", d, "vk", vk));
+            Out(Json.Make("t", "in", "e", e, "x", x, "y", y, "b", b, "d", d, "vk", vk));
         }
 
         // odak kaybedilince karsida basili kalmis tus birakmamak icin
         void ReleaseModifiers()
         {
             int[] vks = { 0x10, 0x11, 0x12, 0x5B, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5 };
-            foreach (int vk in vks) hub.SendJson(Json.Make("t", "in", "e", "ku", "x", 0, "y", 0, "b", 0, "d", 0, "vk", vk));
+            foreach (int vk in vks) Out(Json.Make("t", "in", "e", "ku", "x", 0, "y", 0, "b", 0, "d", 0, "vk", vk));
         }
 
         public void CloseByServer(string reason) { Dispose(); }

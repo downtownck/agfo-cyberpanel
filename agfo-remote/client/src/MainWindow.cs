@@ -1226,7 +1226,7 @@ namespace AgfoRemote
             l.Children.Add(dot); l.Children.Add(st);
             bd.Children.Add(l);
             bar.Child = bd;
-            viewerForm.StatsChanged += delegate (string t) { st.Text = t; };
+            viewerForm.StatsChanged += delegate (string t) { st.Text = (vlan != null ? "Yerel ağ · " : "Sunucu üzerinden · ") + t; };
             d.Children.Add(bar); DockPanel.SetDock(bar, Dock.Top);
 
             // ekran + sagda acilir panel
@@ -1358,9 +1358,48 @@ namespace AgfoRemote
             return true;
         }
 
+        LanLink vlan;
+
+        // Ekran sahibi ayni agdaysa dogrudan baglan (olmazsa sunucu yolu surer)
+        void TryLan(Dictionary<string, object> m)
+        {
+            ViewerForm vf = viewerForm;
+            if (vf == null || vlan != null) return;
+            List<string> ips = new List<string>();
+            foreach (object o in Ui.Arr(m, "ips")) ips.Add(Convert.ToString(o));
+            byte[] key;
+            try { key = Convert.FromBase64String(Json.Str(m, "key")); } catch { return; }
+            int port = Json.Int(m, "port");
+            if (ips.Count == 0 || port <= 0 || key.Length != 32) return;
+            LanLink.Connect(ips, port, key, delegate (LanLink l)
+            {
+                l.Received += delegate (byte type, byte[] data)
+                {
+                    if (type == LanLink.TFrame) Dispatcher.BeginInvoke(new Action(delegate { if (viewerForm == vf && viewer != null) viewer.OnFrame(data); }));
+                };
+                l.Closed += delegate
+                {
+                    Dispatcher.BeginInvoke(new Action(delegate
+                    {
+                        if (vlan != l) return;
+                        vlan = null; vf.Lan = null;
+                        if (viewerForm == vf) SetStatus("Yerel ağ bağlantısı koptu · sunucu üzerinden devam", true);
+                    }));
+                };
+                Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if (viewerForm != vf) { l.Close(); return; }
+                    vlan = l; vf.Lan = l;
+                    Updater.Log("yerel ag baglantisi: " + l.Remote);
+                    SetStatus("Yerel ağ üzerinden bağlı (" + l.Remote + ")", true);
+                }));
+            });
+        }
+
         void ScreenInfo(Dictionary<string, object> m)
         {
             string e = Json.Str(m, "e");
+            if (e == "lan") { TryLan(m); return; }
             if (vclip == null) return;
             if (e == "clip") vclip.SetText(Json.Str(m, "s"));
             else if (e == "clipnote") SetStatus(Json.Str(m, "s"), false);
@@ -1374,6 +1413,8 @@ namespace AgfoRemote
 
         void StopScreenTools()
         {
+            LanLink vl = vlan; vlan = null;
+            if (vl != null) { try { vl.Close(); } catch { } }
             try { if (clipTx != null) clipTx.CancelAll(); } catch { }
             try { if (sideFiles != null) sideFiles.CloseByServer(null); } catch { }
             if (vclip != null) { vclip.Dispose(); vclip = null; }

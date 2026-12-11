@@ -15,6 +15,9 @@
 
 
 
+## 2.12.0 — 2026-12-11
+- Aynı ağda doğrudan bağlantı (istemci 2.2.0): ekran sahibi oturum başında yerel bir port açar, adreslerini ve oturuma özel anahtarı sunucu üzerinden bildirir; izleyici doğrudan bağlanabilirse ekran kareleri, fare/klavye ve kare onayları bu yoldan gider (AES-256 + HMAC-SHA256). Bağlanamazsa ya da bağlantı koparsa sunucu yolu sürer. Üst çubukta "Yerel ağ" / "Sunucu üzerinden" görünür.
+- Not: Windows güvenlik duvarı ekran sahibinde ilk seferde izin sorabilir; izin verilmezse sunucu yolu kullanılır.
 ## 2.11.0 — 2026-12-11
 - Güvenilir bilgisayarlar (istemci 2.1.0): bilgisayar sayfasında "Güvenilir bilgisayar" anahtarı — açıksa o bilgisayar bu bilgisayara izin sormadan bağlanır (ekran, dosyalar, komut satırı). İzin şeridinde "Her zaman izin ver". Liste yalnızca o bilgisayarda tutulur (guvenilir.json); bilgi çubuğu yine görünür.
 - Bilgisayar kimliği: her istemci gizli bir anahtar üretir (cihaz.json), hub ilk geleni kaydeder; aynı kimlikle başka cihaz bağlanamaz. Güvenilir bağlantı yalnızca kimliğini kanıtlamış bilgisayara açılır. Panelden "Sil" kaydı (ve anahtarı) sıfırlar.
