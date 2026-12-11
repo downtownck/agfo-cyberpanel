@@ -13,3 +13,4 @@ config.welcomePage = { disabled: true };
 config.legalUrls = {};
 config.deploymentUrls = {};
 config.mobileAppPromo = false;
+config.enableClosePage = true;

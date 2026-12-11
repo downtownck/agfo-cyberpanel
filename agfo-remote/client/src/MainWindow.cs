@@ -990,13 +990,76 @@ namespace AgfoRemote
             hub.SendJson(Json.Make("t", "call", "to", id));
         }
 
-        // Gorusme penceresi: Edge varsa uygulama penceresi olarak, yoksa varsayilan tarayicida
+        // Gorusme penceresi: Edge varsa ayri profille uygulama penceresi olarak (kamera/mikrofon izni bir kez sorulur),
+        // yoksa varsayilan tarayicida. Ahizeye basilinca sayfa "Toplanti bitti" olur; pencere burada kapatilir.
+        System.Diagnostics.Process meetProc;
+        DispatcherTimer meetWatch;
+
+        static string FindEdge()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\msedge.exe"))
+                {
+                    string v = k != null ? k.GetValue("") as string : null;
+                    if (!string.IsNullOrEmpty(v) && File.Exists(v.Trim('"'))) return v.Trim('"');
+                }
+            }
+            catch { }
+            foreach (Environment.SpecialFolder f in new[] { Environment.SpecialFolder.ProgramFilesX86, Environment.SpecialFolder.ProgramFiles })
+            {
+                try { string p = Path.Combine(Environment.GetFolderPath(f), @"Microsoft\Edge\Application\msedge.exe"); if (File.Exists(p)) return p; } catch { }
+            }
+            return null;
+        }
+
         void OpenMeeting(string url)
         {
             if (string.IsNullOrEmpty(url)) return;
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("msedge", "--app=\"" + url + "\" --new-window") { UseShellExecute = true }); return; } catch { }
+            bool busy = false;
+            try { busy = meetProc != null && !meetProc.HasExited; } catch { }
+            string edge = busy ? null : FindEdge();
+            if (edge != null)
+            {
+                try
+                {
+                    string prof = Path.Combine(Config.Dir, "toplanti-profil");
+                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(edge,
+                        "--app=\"" + url + "\" --user-data-dir=\"" + prof + "\" --no-first-run --no-default-browser-check");
+                    psi.UseShellExecute = false;
+                    meetProc = System.Diagnostics.Process.Start(psi);
+                    WatchMeeting();
+                    return;
+                }
+                catch (Exception ex) { Updater.Log("toplanti penceresi acilamadi: " + ex.Message); }
+            }
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
             catch (Exception ex) { SetStatus("Görüşme açılamadı: " + ex.Message, false); }
+        }
+
+        void WatchMeeting()
+        {
+            if (meetWatch == null)
+            {
+                meetWatch = new DispatcherTimer(); meetWatch.Interval = TimeSpan.FromSeconds(1);
+                meetWatch.Tick += delegate
+                {
+                    System.Diagnostics.Process p = meetProc;
+                    try
+                    {
+                        if (p == null || p.HasExited) { meetWatch.Stop(); meetProc = null; return; }
+                        p.Refresh();
+                        if ((p.MainWindowTitle ?? "").IndexOf("Toplantı bitti", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            try { p.CloseMainWindow(); } catch { }
+                            if (!p.WaitForExit(2000)) { try { p.Kill(); } catch { } }
+                            meetWatch.Stop(); meetProc = null;
+                        }
+                    }
+                    catch { meetWatch.Stop(); meetProc = null; }
+                };
+            }
+            meetWatch.Start();
         }
 
         void IncomingInvite(string id, string name, string text, string url, Action decline)
