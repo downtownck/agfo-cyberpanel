@@ -20,6 +20,7 @@ namespace AgfoRemote
         readonly Button connect;
         readonly CheckBox autostart;
         readonly NotifyIcon tray;
+        readonly LinkLabel nameLink;
         readonly bool startHidden;
         bool exiting;
         string myId = "";
@@ -52,12 +53,19 @@ namespace AgfoRemote
             title.Text = "AGFO Remote"; title.ForeColor = Color.White;
             title.Font = new Font("Segoe UI", 14f, FontStyle.Bold); title.AutoSize = true; title.Location = new Point(14, 13);
             head.Controls.Add(title);
+            nameLink = new LinkLabel();
+            nameLink.AutoSize = true; nameLink.LinkBehavior = LinkBehavior.NeverUnderline;
+            nameLink.LinkColor = Color.FromArgb(201, 205, 242); nameLink.ActiveLinkColor = Color.White;
+            nameLink.Font = new Font("Segoe UI", 9.5f); nameLink.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+            nameLink.LinkClicked += delegate { Rename(); };
+            head.Controls.Add(nameLink);
+            head.Resize += delegate { nameLink.Location = new Point(head.Width - nameLink.Width - 14, 20); };
 
             list = new ListView();
             list.View = View.Details; list.FullRowSelect = true; list.MultiSelect = false; list.HideSelection = false;
             list.HeaderStyle = ColumnHeaderStyle.Nonclickable; list.BorderStyle = BorderStyle.None;
             list.Dock = DockStyle.Fill; list.Font = new Font("Segoe UI", 10.5f);
-            list.Columns.Add("Kişi", 190); list.Columns.Add("Durum", 110); list.Columns.Add("Bilgisayar", 120);
+            list.Columns.Add("Ad", 170); list.Columns.Add("Durum", 100); list.Columns.Add("Bilgisayar", 150);
             list.DoubleClick += delegate { Connect(); };
             list.SelectedIndexChanged += delegate { UpdateButtons(); };
 
@@ -91,6 +99,7 @@ namespace AgfoRemote
             tray.Icon = SystemIcons.Application; tray.Text = "AGFO Remote"; tray.Visible = true;
             ContextMenu menu = new ContextMenu();
             menu.MenuItems.Add("Aç", delegate { ShowMain(); });
+            menu.MenuItems.Add("Adı değiştir", delegate { ShowMain(); Rename(); });
             menu.MenuItems.Add("Çıkış", delegate { exiting = true; Close(); });
             tray.ContextMenu = menu;
             tray.DoubleClick += delegate { ShowMain(); };
@@ -106,6 +115,15 @@ namespace AgfoRemote
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
+            if (string.IsNullOrEmpty(cfg.DeviceName))
+            {
+                cfg.DeviceName = Config.DefaultName();
+                if (!startHidden)
+                    using (NameForm nf = new NameForm(cfg.DeviceName))
+                        if (nf.ShowDialog(this) == DialogResult.OK) cfg.DeviceName = nf.Value;
+                cfg.SaveDevice();
+            }
+            ShowName();
             hub.Start();
             if (startHidden) BeginInvoke((MethodInvoker)delegate { Hide(); });
         }
@@ -125,6 +143,22 @@ namespace AgfoRemote
         }
 
         void ShowMain() { Show(); WindowState = FormWindowState.Normal; Activate(); }
+
+        void ShowName()
+        {
+            nameLink.Text = cfg.DeviceName + " · Değiştir";
+            nameLink.Location = new Point(nameLink.Parent.Width - nameLink.PreferredWidth - 14, 20);
+        }
+
+        void Rename()
+        {
+            using (NameForm nf = new NameForm(cfg.DeviceName))
+            {
+                if (nf.ShowDialog(this) != DialogResult.OK || nf.Value == cfg.DeviceName) return;
+                cfg.DeviceName = nf.Value; cfg.SaveDevice(); ShowName();
+                hub.SendJson(Json.Make("t", "rename", "name", cfg.DeviceName));
+            }
+        }
 
         void SetStatus(string s, Color c) { status.Text = s; status.ForeColor = c; }
 

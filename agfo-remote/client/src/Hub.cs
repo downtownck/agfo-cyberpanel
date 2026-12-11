@@ -50,7 +50,8 @@ namespace AgfoRemote
                     ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
                     await ws.ConnectAsync(new Uri(cfg.Server), ct);
                     Post(delegate { if (State != null) State(true, ""); });
-                    await SendJson(Json.Make("t", "hello", "token", cfg.Token, "host", Environment.MachineName, "ver", Program.Version));
+                    await SendJson(Json.Make("t", "hello", "key", cfg.Key, "mid", cfg.Id, "name", cfg.DeviceName ?? "",
+                        "host", Environment.MachineName, "user", Environment.UserName, "ver", Program.Version));
                     delay = 2;
                     await Receive(ct);
                 }

@@ -11,7 +11,7 @@ if not exist "%CSC%" (
   exit /b 1
 )
 if not exist "%SRC%agfo-remote.json" (
-  echo agfo-remote.json yok. Paketi kisisel linkinizden indirin.
+  echo agfo-remote.json yok. Paketi AGFO Remote panelinden yeniden indirin.
   pause
   exit /b 1
 )

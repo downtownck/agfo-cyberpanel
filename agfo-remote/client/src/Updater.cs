@@ -126,7 +126,7 @@ namespace AgfoRemote
         {
             Uri u = new Uri(cfg.Server);
             string scheme = u.Scheme == "ws" ? "http" : "https";
-            return scheme + "://" + u.Authority + "/k/" + Uri.EscapeDataString(cfg.Token) + "/guncelle.json";
+            return scheme + "://" + u.Authority + "/k/" + Uri.EscapeDataString(cfg.Key) + "/guncelle.json";
         }
 
         static string FindCsc()

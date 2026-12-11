@@ -5,6 +5,7 @@
 'use strict';
 const fs = require('fs');
 const https = require('https');
+const http = require('http');
 const net = require('net');
 const tls = require('tls');
 const crypto = require('crypto');
@@ -95,6 +96,37 @@ function rndToken(n) {
   const a = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'; let s = '';
   const b = crypto.randomBytes(n); for (let i = 0; i < n; i++) s += a[b[i] % a.length]; return s;
 }
+// Ekip anahtarlari: herkes ayni paketi kurar; paket bir anahtarla gelir (ortak ya da gruba ozel)
+const KEYS = path.join(path.dirname(CONF), 'keys.json');
+function loadKeys() { try { const d = JSON.parse(fs.readFileSync(KEYS, 'utf8')); return Array.isArray(d.keys) ? d.keys : []; } catch (e) { return []; } }
+function saveKeys(list) {
+  fs.writeFileSync(KEYS + '.tmp', JSON.stringify({ keys: list }, null, 1), { mode: 0o600 });
+  fs.renameSync(KEYS + '.tmp', KEYS);
+}
+function ensureKeys() {
+  if (loadKeys().length) return;
+  saveKeys([{ id: rndToken(8), label: 'Ortak', key: rndToken(32), created: new Date().toISOString() }]);
+  log('ortak anahtar olusturuldu');
+}
+function keyByValue(v) { return loadKeys().find((k) => typeof v === 'string' && k.key.length === v.length && crypto.timingSafeEqual(Buffer.from(k.key), Buffer.from(v))); }
+function keyRows() {
+  const ks = loadKeys(), pe = loadPeople();
+  let h = '<table>';
+  for (const k of ks) {
+    h += '<tr><td class="l"><b>' + esc(k.label) + '</b></td><td><code>' + esc(k.key.slice(0, 6)) + '…</code></td><td style="text-align:right;white-space:nowrap">' +
+      '<a class="btn copy" href="/ayarlar/paket.zip?t=' + esc(cfg.token) + '&amp;k=' + esc(k.id) + '">İndir</a> ' +
+      (ks.length > 1 ? '<button type="button" class="del" data-k="' + esc(k.id) + '">Sil</button>' : '') + '</td></tr>';
+  }
+  if (pe.length) h += '<tr><td class="l dim">Eski kişi linkleri</td><td class="dim">' + pe.length + '</td><td style="text-align:right"><button type="button" class="del" data-eski="1">Kaldır</button></td></tr>';
+  return h + '</table>';
+}
+function hubReq(method, p2, cb) {
+  const r = http.request({ host: '127.0.0.1', port: cfg.hub_port || 18132, path: p2, method, headers: { 'X-Agfo-Internal': cfg.token } }, (up) => {
+    let b = ''; up.setEncoding('utf8'); up.on('data', (c) => { b += c; }); up.on('end', () => { try { cb(null, JSON.parse(b)); } catch (e) { cb(e); } });
+  });
+  r.on('error', (e) => cb(e)); r.setTimeout(5000, () => r.destroy(new Error('zaman asimi'))); r.end();
+}
+
 function personBase() {
   return cfg.embed_host ? 'https://' + cfg.embed_host + '/' : String(cfg.public_url || '').replace(/\/?$/, '/');
 }
@@ -277,7 +309,7 @@ function makeZip(files) { // files: [{name, data(Buffer)}]
   return Buffer.concat(parts.concat([cd, end]));
 }
 function hubUrl() { return cfg.embed_host ? 'wss://' + cfg.embed_host + '/hub' : ''; }
-function clientPackage(p) {
+function clientPackage(p, key) {
   const base = cfg.client_dir || path.join(path.dirname(path.dirname(CONF)), 'client');
   const files = [];
   const walk = (dir, rel) => {
@@ -287,7 +319,8 @@ function clientPackage(p) {
     }
   };
   walk(base, '');
-  files.push({ name: 'AGFO-Remote/agfo-remote.json', data: Buffer.from(JSON.stringify({ server: hubUrl(), token: p.token, name: p.name }, null, 2) + '\r\n') });
+  const conf = key ? { server: hubUrl(), key: key.key } : { server: hubUrl(), token: p.token, name: p.name };
+  files.push({ name: 'AGFO-Remote/agfo-remote.json', data: Buffer.from(JSON.stringify(conf, null, 2) + '\r\n') });
   return makeZip(files);
 }
 
@@ -329,9 +362,17 @@ button:disabled{opacity:.6;cursor:wait}
 #msg{min-height:22px;font-weight:600}.ok{color:var(--ok)}.err{color:var(--err)}
 @media(max-width:560px){.row{grid-template-columns:1fr;gap:4px}}
 </style></head><body>
-<header><b>AGFO Remote</b><span>Ayarlar</span><span class="sp" style="flex:1"></span><a href="/baglan?t=${esc(cfg.token)}" style="color:#fff;background:rgba(255,255,255,.14);padding:7px 14px;border-radius:9px;font-weight:600">Bağlan</a></header>
+<header><b>AGFO Remote</b><span class="sp" style="flex:1"></span><a href="/go?t=${esc(cfg.token)}&amp;mesh=1" style="color:#fff;background:rgba(255,255,255,.14);padding:7px 14px;border-radius:9px;font-weight:600">MeshCentral</a></header>
 <main><form id="f" autocomplete="off">
 <input type="hidden" name="t" value="${esc(cfg.token)}">
+<div class="card"><h2>Uygulama</h2>
+<div id="kl">${keyRows()}</div>
+<div class="acts"><input id="kad" placeholder="Yeni anahtar adı" style="max-width:240px"><button type="button" class="test" id="bk">Ekle</button></div>
+<div id="km" class="msg"></div>
+</div>
+<div class="card"><h2>Bilgisayarlar</h2>
+<div id="ml" class="dim">Yükleniyor…</div>
+</div>
 <div class="card"><h2>Doğrulama</h2>
 <div class="row"><label for="mode">Yöntem</label><select id="mode" name="mode"><option value="off"${sel('off')}>Kapalı</option><option value="email"${sel('email')}>E-posta kodu</option><option value="app"${sel('app')}>Uygulama</option></select></div>
 <div class="row"><label for="remember_days">Hatırla (gün)</label><input id="remember_days" name="remember_days" type="number" min="0" max="30" value="${esc(sec.remember_days == null ? 1 : sec.remember_days)}"></div>
@@ -345,12 +386,6 @@ button:disabled{opacity:.6;cursor:wait}
 <div class="row"><label for="from">Gönderen</label><input id="from" name="from" value="${esc(sm.from)}"></div>
 <div class="row"><label for="tls">TLS</label><input id="tls" name="tls" type="checkbox"${['1', 'true', 'True', 'yes'].indexOf(String(sm.tls)) >= 0 ? ' checked' : ''}></div>
 </div>
-<div class="card"><h2>Kişiler</h2>
-<textarea id="kisiler" placeholder="Ad Soyad; e-posta"></textarea>
-<div class="acts"><button type="button" class="test" id="bk">Ekle</button></div>
-<div id="km" class="msg"></div>
-<div id="kl">${peopleRows()}</div>
-</div>
 <div class="card"><div id="msg" class="${st ? (st.ok ? 'ok' : 'err') : ''}">${st ? esc(st.message + ' · ' + st.time) : ''}</div>
 <div class="acts"><button type="button" class="test" id="bt">Test gönder</button><button type="submit" class="save" id="bs">Kaydet</button></div></div>
 </form></main>
@@ -359,13 +394,24 @@ const f=document.getElementById('f'),msg=document.getElementById('msg');
 function data(){const d=Object.fromEntries(new FormData(f));d.tls=document.getElementById('tls').checked?'1':'0';if(!d.pass)d.pass=null;return d}
 function show(t,ok){msg.textContent=t;msg.className=ok?'ok':'err'}
 async function post(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return r.json().catch(()=>({ok:false,message:'Hata '+r.status}))}
-const km=document.getElementById('km');
-document.getElementById('bk').onclick=async(e)=>{e.target.disabled=true;km.textContent='Ekleniyor…';km.className='msg ok';
-const r=await post('/ayarlar/kisiler',{t:f.t.value,lines:document.getElementById('kisiler').value});km.textContent=r.message;km.className='msg '+(r.ok?'ok':'err');
-if(r.html!=null){document.getElementById('kl').innerHTML=r.html;document.getElementById('kisiler').value=''}e.target.disabled=false};
-document.getElementById('kl').onclick=async(e)=>{const c=e.target.closest('.copy'),d=e.target.closest('.del');
-if(c){try{await navigator.clipboard.writeText(c.dataset.l);c.textContent='Kopyalandı'}catch(x){c.previousElementSibling;prompt('Link',c.dataset.l)}}
-if(d&&confirm('Silinsin mi?')){const r=await post('/ayarlar/kisi-sil',{t:f.t.value,id:d.dataset.id});if(r.html!=null)document.getElementById('kl').innerHTML=r.html;km.textContent=r.message;km.className='msg '+(r.ok?'ok':'err')}};
+const km=document.getElementById('km'),kl=document.getElementById('kl'),ml=document.getElementById('ml');
+function kmsg(r){km.textContent=r.message||'';km.className='msg '+(r.ok?'ok':'err');if(r.html!=null)kl.innerHTML=r.html}
+document.getElementById('bk').onclick=async(e)=>{const n=document.getElementById('kad');if(!n.value.trim())return;e.target.disabled=true;
+kmsg(await post('/ayarlar/anahtar',{t:f.t.value,label:n.value}));n.value='';e.target.disabled=false};
+kl.onclick=async(e)=>{const d=e.target.closest('.del');if(!d)return;
+if(d.dataset.k&&confirm('Bu anahtarla kurulan bilgisayarlar bağlanamaz. Silinsin mi?'))kmsg(await post('/ayarlar/anahtar-sil',{t:f.t.value,id:d.dataset.k}));
+if(d.dataset.eski&&confirm('Eski kişi linkleriyle bağlanan bilgisayarlar bağlanamaz. Kaldırılsın mı?'))kmsg(await post('/ayarlar/eski-sil',{t:f.t.value}))};
+function h(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function ago(t){if(!t)return'';const m=Math.round((Date.now()-t)/60000);return m<60?m+' dk önce':m<1440?Math.round(m/60)+' sa önce':Math.round(m/1440)+' gün önce'}
+async function machines(){try{const r=await (await fetch('/ayarlar/bilgisayarlar?t='+encodeURIComponent(f.t.value))).json();
+if(!r.ok){ml.textContent=r.message||'Alınamadı';return}
+const rows=r.rows.sort((a,b)=>(b.online-a.online)||String(a.name).localeCompare(String(b.name),'tr'));
+if(!rows.length){ml.textContent='Henüz bilgisayar yok';return}
+ml.className='';ml.innerHTML='<table>'+rows.map(m=>'<tr><td class="l"><b>'+h(m.name)+'</b><br><span class="dim">'+h(m.host)+(m.user?' · '+h(m.user):'')+'</span></td><td>'+
+(m.online?(m.busy?'<span class="ok">Oturumda</span>':'<span class="ok">Çevrimiçi</span>'):'<span class="dim">'+ago(m.last)+'</span>')+'<br><span class="dim">'+h(m.ver)+(m.key?' · '+h(m.key):'')+'</span></td>'+
+'<td style="text-align:right"><button type="button" class="del" data-m="'+h(m.id)+'">Sil</button></td></tr>').join('')+'</table>'}catch(x){ml.textContent='Alınamadı'}}
+ml.onclick=async(e)=>{const d=e.target.closest('.del');if(d&&confirm('Listeden silinsin mi?')){await post('/ayarlar/bilgisayar-sil',{t:f.t.value,id:d.dataset.m});machines()}};
+machines();setInterval(machines,10000);
 document.getElementById('bt').onclick=async(e)=>{e.target.disabled=true;show('Gönderiliyor…',true);const r=await post('/ayarlar/test',data());show(r.message,r.ok);e.target.disabled=false};
 f.onsubmit=async(e)=>{e.preventDefault();const b=document.getElementById('bs');b.disabled=true;show('Kaydediliyor…',true);
 const r=await post('/ayarlar',data());if(!r.ok){show(r.message,false);b.disabled=false;return}
@@ -422,6 +468,7 @@ const server = https.createServer({
     const r = checkToken(ip, url.searchParams.get('t'));
     if (r === 'locked') return send(res, 429, 'Cok fazla hatali deneme');
     if (r !== true) return send(res, 404);
+    if (url.searchParams.get('mesh') !== '1') return send(res, 200, settingsPage(), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME });
     const target = (viaEmbed(req) && cfg.mesh_url_embed ? cfg.mesh_url_embed : cfg.mesh_url) + '?key=' + encodeURIComponent(cfg.login_key) +
       '&login=' + encodeURIComponent(meshCookie(cfg.user));
     log('giris ' + ip + ' -> ' + cfg.user);
@@ -435,6 +482,22 @@ const server = https.createServer({
     if (r !== true) return send(res, 404);
     return send(res, 200, settingsPage(), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME });
   }
+  if (url.pathname === '/ayarlar/bilgisayarlar' && req.method === 'GET') {
+    if (checkToken(ip, url.searchParams.get('t')) !== true) return send(res, 404);
+    return hubReq('GET', '/hub/internal/list', (e, rows) => e ? json(res, 200, { ok: false, message: 'Hub yanıt vermedi' }) : json(res, 200, { ok: true, rows }));
+  }
+  if (url.pathname === '/ayarlar/paket.zip' && req.method === 'GET') {
+    if (checkToken(ip, url.searchParams.get('t')) !== true) return send(res, 404);
+    const k = loadKeys().find((x) => x.id === url.searchParams.get('k'));
+    if (!k) return send(res, 404);
+    try {
+      const z = clientPackage(null, k);
+      log('paket ' + ip + ' anahtar=' + k.label);
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': z.length, 'Cache-Control': 'no-store',
+        'Content-Disposition': 'attachment; filename="AGFO-Remote.zip"' });
+      return res.end(z);
+    } catch (e) { log('paket hata ' + e.message); return send(res, 500, 'Paket hazirlanamadi'); }
+  }
   if (url.pathname === '/ayarlar/durum' && req.method === 'GET') {
     if (checkToken(ip, url.searchParams.get('t')) !== true) return send(res, 404);
     const st = readStatus() || {};
@@ -444,7 +507,7 @@ const server = https.createServer({
   // kisi sayfasi (herkese acik, kisiye ozel token): program + 6 haneli kod
   const km = url.pathname.match(/^\/k\/([A-Za-z0-9]{20,64})(\/indir|\/paket\.zip|\/guncelle\.json)?$/);
   if (km && req.method === 'GET') {
-    const p = loadPeople().find((x) => x.token === km[1]);
+    const p = loadPeople().find((x) => x.token === km[1]) || (km[2] === '/guncelle.json' && keyByValue(km[1]) ? { name: 'anahtar ' + keyByValue(km[1]).label } : null);
     if (!p) return send(res, 404);
     if (km[2] === '/indir') { log('indir ' + ip + ' ' + p.name); return streamAgent(p, res); }
     if (km[2] === '/guncelle.json') {
@@ -496,19 +559,31 @@ const server = https.createServer({
     });
   }
 
-  if ((url.pathname === '/ayarlar/kisiler' || url.pathname === '/ayarlar/kisi-sil') && req.method === 'POST') {
+  if (['/ayarlar/anahtar', '/ayarlar/anahtar-sil', '/ayarlar/eski-sil', '/ayarlar/bilgisayar-sil'].indexOf(url.pathname) >= 0 && req.method === 'POST') {
     const origin = req.headers.origin;
     const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
     if (origin && origin !== 'https://' + host && origin !== 'https://' + req.headers.host) return send(res, 403);
-    return readBody(req, async (d) => {
+    return readBody(req, (d) => {
       if (!d || checkToken(ip, d.t) !== true) return send(res, 404);
       try {
-        if (url.pathname === '/ayarlar/kisiler') {
-          const r = await addPeople(d.lines);
-          return json(res, 200, { ok: !r.errors.length, message: r.added + ' kişi eklendi' + (r.errors.length ? ' · ' + r.errors.join(' · ') : ''), html: peopleRows() });
+        if (url.pathname === '/ayarlar/anahtar') {
+          const label = String(d.label || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40);
+          if (!label) return json(res, 200, { ok: false, message: 'Ad gerekli' });
+          const ks = loadKeys(); ks.push({ id: rndToken(8), label, key: rndToken(32), created: new Date().toISOString() }); saveKeys(ks);
+          log('anahtar eklendi ' + label);
+          return json(res, 200, { ok: true, message: 'Eklendi', html: keyRows() });
         }
-        const ok = await deletePerson(String(d.id || ''));
-        return json(res, 200, { ok, message: ok ? 'Silindi' : 'Bulunamadı', html: peopleRows() });
+        if (url.pathname === '/ayarlar/anahtar-sil') {
+          const ks = loadKeys(); if (ks.length < 2) return json(res, 200, { ok: false, message: 'Son anahtar silinemez', html: keyRows() });
+          const rest = ks.filter((k) => k.id !== String(d.id || '')); saveKeys(rest);
+          log('anahtar silindi ' + d.id);
+          return json(res, 200, { ok: rest.length < ks.length, message: rest.length < ks.length ? 'Silindi' : 'Bulunamadı', html: keyRows() });
+        }
+        if (url.pathname === '/ayarlar/eski-sil') {
+          savePeople([]); log('eski kisi linkleri kaldirildi');
+          return json(res, 200, { ok: true, message: 'Kaldırıldı', html: keyRows() });
+        }
+        return hubReq('POST', '/hub/internal/forget/' + encodeURIComponent(String(d.id || '')), (e) => json(res, 200, { ok: !e, message: e ? 'Silinemedi' : 'Silindi' }));
       } catch (e) { return json(res, 200, { ok: false, message: e.message }); }
     });
   }
@@ -556,4 +631,5 @@ if (cfg.relay_port && cfg.mesh_port) {
 
 server.headersTimeout = 10000;
 server.requestTimeout = 15000;
+try { ensureKeys(); } catch (e) { log('anahtar dosyasi yazilamadi ' + e.message); }
 server.listen(cfg.port, cfg.bind || '0.0.0.0', () => log('AGFO Remote gecidi ' + cfg.port + ' portunda'));

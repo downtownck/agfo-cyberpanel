@@ -3,6 +3,12 @@
 
 
 
+
+## 2.3.0 — 2026-12-11
+- Tek menü bağlantısı (CyberPanel + Domain Center): AGFO Remote paneli — Uygulama (anahtarlar, paket indir), Bilgisayarlar, doğrulama/e-posta; MeshCentral düğmesi.
+- Kişi linkleri yerine ekip anahtarları: herkes aynı paketi kurar; ortak anahtar ya da gruba özel ek anahtarlar. Eski kişi anahtarları geçiş için kabul edilir, panelden kaldırılabilir.
+- Her bilgisayar kalıcı kimlik + verdiği adla görünür (Windows kullanıcı ve bilgisayar adı da gösterilir); görülen bilgisayarlar listede kalır, panelden silinir.
+- İstemci 1.3.0: ilk açılışta bilgisayar adı sorulur, üst köşeden değiştirilir; ekip anahtarıyla bağlanır.
 ## 2.2.1 — 2026-12-11
 - Hub: bir kişi birden fazla bilgisayardan bağlanabilir (kimlik = kişi + bilgisayar adı). Aynı anahtarlı iki bilgisayarın birbirini sürekli düşürmesi giderildi; listede her bilgisayar ayrı satır, kişi kendi diğer bilgisayarına bağlanabilir.
 ## 2.2.0 — 2026-12-11

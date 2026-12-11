@@ -1,6 +1,7 @@
 // AGFO Remote Hub — kendi istemcimiz (AGFORemote.exe) icin bulusma ve aktarma sunucusu.
 // Kisi listesi + cevrimici durum, baglanti istegi -> izin, ekran (ikili) ve girdi (JSON) aktarimi.
-// Kimlik: geçidin kisi listesindeki (people.json) kisiye ozel token.
+// Kimlik: ekip anahtari (keys.json; ortak ya da gruba ozel). Eski kisi anahtarlari (people.json) gecis icin kabul edilir.
+// Her bilgisayar kendi kalici kimligiyle (mid) ve kullanicinin verdigi adla gorunur; gorulen bilgisayarlar machines.json'da.
 // Yalnizca 127.0.0.1'de dinler; disariya OpenLiteSpeed 'websocket /hub' yonergesiyle acilir.
 'use strict';
 const fs = require('fs');
@@ -12,6 +13,9 @@ const CONF = process.env.AGFO_RMT_GATE_CONFIG || '/opt/agfo-remote/gate/gate.jso
 const cfg = JSON.parse(fs.readFileSync(CONF, 'utf8'));
 const WS = require(path.join(cfg.mc_dir, 'node_modules', 'ws'));
 const PEOPLE = path.join(path.dirname(CONF), 'people.json');
+const KEYS = path.join(path.dirname(CONF), 'keys.json');
+const MACHINES = path.join(path.dirname(CONF), 'machines.json');
+const KEEP_DAYS = 60;
 const PORT = cfg.hub_port || 18132;
 const MAX_FRAME = 8 * 1024 * 1024;
 
@@ -31,24 +35,56 @@ function log(m) { process.stdout.write(new Date().toISOString() + ' ' + m + '\n'
 let people = [];
 function loadPeople() {
   try { people = JSON.parse(fs.readFileSync(PEOPLE, 'utf8')); } catch (e) { people = []; }
-  // silinen kisinin baglantisini kapat
+  dropInvalid();
+}
+let keys = [];
+function loadKeys() {
+  try { const d = JSON.parse(fs.readFileSync(KEYS, 'utf8')); keys = Array.isArray(d.keys) ? d.keys : []; } catch (e) { keys = []; }
+  dropInvalid();
+}
+// anahtari silinen ya da kisisi kaldirilan baglantilari kapat
+function dropInvalid() {
   for (const c of clients.values()) {
-    if (!people.some((p) => p.id === c.pid)) { try { c.ws.close(4001, 'silindi'); } catch (e) { } }
+    const ok = c.keyId ? keys.some((k) => k.id === c.keyId) : people.some((p) => p.id === c.pid);
+    if (!ok) { try { c.ws.close(4001, 'anahtar kaldirildi'); } catch (e) { } }
   }
   broadcastList();
 }
-// Bir kisi birden fazla bilgisayardan baglanabilir: anahtar = kisi id + bilgisayar adi (cid)
-const clients = new Map(); // cid -> {ws, cid, pid, name, host, session}
+function eqTok(a, b) { return typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b)); }
+// anahtar -> {keyId, label} ya da eski kisi -> {pid, name}
+function authKey(k) {
+  const key = keys.find((x) => eqTok(x.key, k));
+  if (key) return { keyId: key.id, label: key.label || '' };
+  const p = people.find((x) => eqTok(x.token, k));
+  if (p) return { pid: p.id, name: p.name, label: 'eski kişi linki' };
+  return null;
+}
+
+let machines = {};
+try { machines = JSON.parse(fs.readFileSync(MACHINES, 'utf8')) || {}; } catch (e) { machines = {}; }
+let saveTimer = null;
+function saveMachines() {
+  if (saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const cut = Date.now() - KEEP_DAYS * 86400000;
+    for (const k of Object.keys(machines)) if ((machines[k].last || 0) < cut && !clients.has(k)) delete machines[k];
+    try { fs.writeFileSync(MACHINES + '.tmp', JSON.stringify(machines, null, 1), { mode: 0o600 }); fs.renameSync(MACHINES + '.tmp', MACHINES); } catch (e) { log('kayit hata ' + e.message); }
+  }, 1500);
+}
+function cleanName(v) { return String(v || '').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 48); }
+// Anahtar = bilgisayarin kalici kimligi (cid = mid)
+const clients = new Map(); // cid -> {ws, cid, keyId|pid, name, host, user, session}
 const sessions = new Map(); // sid -> {sid, viewer: cid, host: cid, state}
 
 function send(ws, obj) { if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(obj)); } catch (e) { } } }
-function personById(id) { return people.find((p) => p.id === id); }
+function hostLabel(host, user) { return host + (user ? ' · ' + user : ''); }
 function peerList() {
   const out = [];
-  for (const p of people) {
-    const conns = [...clients.values()].filter((c) => c.pid === p.id);
-    if (!conns.length) out.push({ id: p.id, name: p.name, email: p.email || '', online: false, busy: false, host: '' });
-    for (const c of conns) out.push({ id: c.cid, name: p.name, email: p.email || '', online: true, busy: !!c.session, host: c.host });
+  for (const [cid, m] of Object.entries(machines)) {
+    const c = clients.get(cid);
+    out.push({ id: cid, name: (c ? c.name : m.name) || '?', online: !!c, busy: !!(c && c.session),
+      host: hostLabel(c ? c.host : m.host || '', c ? c.user : m.user || '') });
   }
   return out.sort((a, b) => (b.online - a.online) || a.name.localeCompare(b.name, 'tr') || a.host.localeCompare(b.host, 'tr'));
 }
@@ -64,10 +100,27 @@ function endSession(sid, reason) {
   log('oturum ' + sid + ' bitti (' + (reason || '') + ') ' + nameOf(s.viewer) + ' -> ' + nameOf(s.host));
   broadcastList();
 }
-function nameOf(cid) { const c = clients.get(cid); if (c) return c.name + (c.host ? ' (' + c.host + ')' : ''); const p = personById(cid); return p ? p.name : cid; }
+function nameOf(cid) { const c = clients.get(cid); if (c) return c.name + (c.host ? ' (' + c.host + ')' : ''); const m = machines[cid]; return m ? m.name : cid; }
 
+// Gecidin yonetim ekrani icin ic uclar (gecit tokeni basligi zorunlu)
+function internal(req) { return eqTok(String(req.headers['x-agfo-internal'] || ''), String(cfg.token || '')); }
 const server = http.createServer((req, res) => {
   if (req.url === '/hub/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + clients.size); }
+  if (req.url === '/hub/internal/list' && internal(req)) {
+    const rows = Object.entries(machines).map(([cid, m]) => {
+      const c = clients.get(cid);
+      return { id: cid, name: c ? c.name : m.name, host: c ? c.host : m.host, user: c ? c.user : m.user, ver: c ? c.ver : m.ver,
+        ip: c ? c.ip : m.ip, key: m.key || '', online: !!c, busy: !!(c && c.session), last: c ? Date.now() : m.last };
+    });
+    res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify(rows));
+  }
+  const fm = req.url.match(/^\/hub\/internal\/forget\/([A-Za-z0-9%._-]{1,300})$/);
+  if (fm && req.method === 'POST' && internal(req)) {
+    const cid = decodeURIComponent(fm[1]); const c = clients.get(cid);
+    if (c) { try { c.ws.close(4001, 'silindi'); } catch (e) { } }
+    delete machines[cid]; saveMachines(); broadcastList();
+    res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end('{"ok":true}');
+  }
   res.writeHead(404); res.end();
 });
 const wss = new WS.Server({ server, path: '/hub', maxPayload: MAX_FRAME });
@@ -92,18 +145,22 @@ wss.on('connection', (ws, req) => {
     let m; try { m = JSON.parse(data); } catch (e) { return; }
     if (!me) {
       if (m.t !== 'hello') return;
-      const p = people.find((x) => typeof m.token === 'string' && x.token.length === m.token.length &&
-        crypto.timingSafeEqual(Buffer.from(x.token), Buffer.from(m.token)));
-      if (!p) { log('red ' + ip); send(ws, { t: 'error', msg: 'Gecersiz anahtar' }); return ws.close(4003, 'anahtar'); }
+      const a = authKey(m.key || m.token);
+      if (!a) { log('red ' + ip); send(ws, { t: 'error', msg: 'Gecersiz anahtar' }); return ws.close(4003, 'anahtar'); }
       clearTimeout(helloTimer);
-      const host = String(m.host || '').slice(0, 64);
-      const cid = p.id + '|' + host.toLowerCase();
-      const old = clients.get(cid); // ayni kisi + ayni bilgisayar: eski baglanti kapanir
+      const host = cleanName(m.host).slice(0, 64), user = cleanName(m.user);
+      const mid = /^[A-Za-z0-9-]{8,64}$/.test(String(m.mid || '')) ? String(m.mid) : null;
+      // eski istemci (kimliksiz): kisi + bilgisayar adi
+      const cid = mid || ('eski:' + (a.pid || a.keyId) + ':' + host.toLowerCase());
+      const name = cleanName(m.name) || (machines[cid] && machines[cid].name) || a.name || user || host || 'Bilgisayar';
+      const old = clients.get(cid); // ayni bilgisayar yeniden baglandi: eski baglanti kapanir
       if (old) { clients.delete(cid); try { old.ws.close(4002, 'yeniden baglanildi'); } catch (e) { } if (old.session) endSession(old.session, 'yeniden baglanti'); }
-      me = { ws, cid, pid: p.id, name: p.name, host, ver: String(m.ver || ''), session: null };
+      me = { ws, cid, keyId: a.keyId || null, pid: a.pid || null, name, host, user, ip, ver: String(m.ver || '').slice(0, 16), session: null };
       clients.set(cid, me);
-      log('giris ' + p.name + ' (' + me.host + ', ' + ip + ', ' + me.ver + ')');
-      send(ws, { t: 'welcome', me: { id: cid, name: p.name }, cv: clientVersion() });
+      machines[cid] = { name, host, user, ver: me.ver, ip, key: a.label, last: Date.now() };
+      saveMachines();
+      log('giris ' + name + ' (' + host + (user ? '/' + user : '') + ', ' + ip + ', ' + me.ver + ', ' + a.label + ')');
+      send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion() });
       broadcastList();
       return;
     }
@@ -146,6 +203,13 @@ wss.on('connection', (ws, req) => {
         return;
       }
       case 'end': if (me.session) endSession(me.session, me.name + ' bitirdi'); return;
+      case 'rename': { // bilgisayarin gorunen adi
+        const n = cleanName(m.name); if (!n) return;
+        me.name = n; if (machines[me.cid]) machines[me.cid].name = n; saveMachines();
+        log('ad ' + me.host + ' -> ' + n);
+        send(ws, { t: 'welcome', me: { id: me.cid, name: n }, cv: clientVersion() });
+        return broadcastList();
+      }
       case 'ping': return send(ws, { t: 'pong' });
     }
   });
@@ -154,6 +218,7 @@ wss.on('connection', (ws, req) => {
     clearTimeout(helloTimer);
     if (me && clients.get(me.cid) === me) {
       clients.delete(me.cid);
+      if (machines[me.cid]) { machines[me.cid].last = Date.now(); saveMachines(); }
       if (me.session) endSession(me.session, me.name + ' çevrimdışı oldu');
       log('cikis ' + me.name);
       broadcastList();
@@ -171,5 +236,7 @@ setInterval(() => {
 }, 30000);
 
 loadPeople();
+loadKeys();
 fs.watchFile(PEOPLE, { interval: 2000 }, loadPeople);
+fs.watchFile(KEYS, { interval: 2000 }, loadKeys);
 server.listen(PORT, '127.0.0.1', () => log('AGFO Remote Hub 127.0.0.1:' + PORT));

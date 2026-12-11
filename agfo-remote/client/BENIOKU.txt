@@ -7,7 +7,8 @@ Kurulum:
    Windows uyari verirse: "Ek bilgi" > "Yine de calistir".
 
 Kullanim:
-- Listede cevrimici kisiler kalin yazilir. Cift tiklayinca karsi tarafa izin sorulur.
+- Ilk acilista bu bilgisayara bir ad verin (sonra ust kosedeki "Degistir" ile).
+- Listede cevrimici bilgisayarlar kalin yazilir. Cift tiklayinca karsi tarafa izin sorulur.
 - Size biri baglanmak isterse "Izin ver" ya da "Reddet" penceresi acilir.
 - Baglanti sirasinda ekranin ustunde "... ekraninizi goruyor  [Bitir]" cubugu gorunur.
 - Program saatin yanindaki simgede calismaya devam eder.
@@ -16,4 +17,4 @@ Guncelleme: otomatiktir. Sunucuda yeni surum olunca program kendini bu bilgisaya
 
 Kaldirma: %LOCALAPPDATA%\AGFO Remote\kaldir.bat
 
-agfo-remote.json kisiye ozeldir, baskasiyla paylasmayin.
+agfo-remote.json ekip anahtarini tasir; ekip disina vermeyin.
