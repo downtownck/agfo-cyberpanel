@@ -17,7 +17,7 @@
 #   AGFO_RMT_ADMIN_EMAIL=...     dogrulama kodunun gidecegi adres (varsayilan ckara@agfocert.com)
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 set -euo pipefail
-APP_VERSION="1.4.0"
+APP_VERSION="1.4.1"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -184,9 +184,10 @@ systemctl restart "$SLUG-gate"; sleep 2
 EMBED_OK=0
 VH="/usr/local/lsws/conf/vhosts/$EMBED_HOST/vhost.conf"
 if [ -n "$EMBED_HOST" ] && [ -f "$VH" ]; then
-  python3 - "$VH" "$PORT" "$GATE_PORT" <<'PY'
+  RELAY_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['relay_port'])")"
+  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" <<'PY'
 import os, re, sys
-p, port, gport = sys.argv[1:4]
+p, port, gport, rport = sys.argv[1:5]
 t = open(p).read()
 t = re.sub(r"\n?# agfo-remote-embed:start.*?# agfo-remote-embed:end\n?", "\n", t, flags=re.S)
 block = """
@@ -228,8 +229,12 @@ context / {
   handler                 agforemote
   addDefaultCharset       off
 }
+
+websocket / {
+  address                 127.0.0.1:%s
+}
 # agfo-remote-embed:end
-""" % (port, gport)
+""" % (port, gport, rport)
 st = os.stat(p)
 open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
 os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)
@@ -239,6 +244,7 @@ PY
   sleep 3
   code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EMBED_HOST:443:127.0.0.1" "https://$EMBED_HOST/health.ashx" || true)"
   [ "$code" = 200 ] && EMBED_OK=1 || say "UYARI: https://$EMBED_HOST yanit vermiyor ($code)"
+  ss -ltn "( sport = :$RELAY_PORT )" | grep -q LISTEN || say "UYARI: websocket aktarici (127.0.0.1:$RELAY_PORT) dinlemiyor"
 fi
 
 # --- port ---

@@ -1,5 +1,8 @@
 # AGFO Remote — Değişiklikler
 
+## 1.4.1 — 2026-12-11
+- Düzeltme: Domain Center içinde "Web soketine bağlanılamıyor". OpenLiteSpeed'in vekil bloğu WebSocket yanıtındaki `Connection: Upgrade` başlığını siliyordu. Artık WebSocket istekleri `websocket /` yönergesiyle geçidin yerel aktarıcısına (127.0.0.1:18131, şifresiz → TLS ile MeshCentral) gider.
+
 ## 1.4.0 — 2026-12-11
 - AGFO Domain Center içinde açılır: `https://remote.agfo.net.tr` (OpenLiteSpeed vekili; vhost'ta `# agfo-remote-embed:start/end` işaretli blok). `/go` ve `/ayarlar` geçide, geri kalanı MeshCentral'a gider.
 - CyberPanel'de `remote.agfo.net.tr` sitesi varsa kurulum onu kendiliğinden kullanır (`AGFO_RMT_EMBED_HOST`, "" kapatır).

@@ -5,6 +5,8 @@
 'use strict';
 const fs = require('fs');
 const https = require('https');
+const net = require('net');
+const tls = require('tls');
 const crypto = require('crypto');
 
 const CONF = process.env.AGFO_RMT_GATE_CONFIG || '/opt/agfo-remote/gate/gate.json';
@@ -229,6 +231,19 @@ const server = https.createServer({
   }
   send(res, 404);
 });
+
+// OpenLiteSpeed 'websocket' yonergesi arka uca yalnizca sifresiz baglanir: 127.0.0.1 uzerinde
+// sifresiz dinleyip baglantiyi TLS ile MeshCentral'a aktaran yerel aktarici (yalniz sunucu ici).
+if (cfg.relay_port && cfg.mesh_port) {
+  net.createServer((c) => {
+    c.setNoDelay(true);
+    const m = tls.connect({ host: '127.0.0.1', port: cfg.mesh_port, servername: cfg.mesh_servername || undefined, rejectUnauthorized: false });
+    m.setNoDelay(true);
+    c.pipe(m); m.pipe(c);
+    const end = () => { c.destroy(); m.destroy(); };
+    c.on('error', end); m.on('error', end); c.on('close', end); m.on('close', end);
+  }).listen(cfg.relay_port, '127.0.0.1', () => log('websocket aktarici 127.0.0.1:' + cfg.relay_port));
+}
 
 server.headersTimeout = 10000;
 server.requestTimeout = 15000;
