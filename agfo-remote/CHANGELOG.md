@@ -11,6 +11,9 @@
 
 
 
+
+## 2.7.3 — 2026-12-11
+- Matrix ilk kullanıcı anahtarı renk kodları temizlenerek okunur (Continuwuity anahtarı ANSI renk kodları arasında yazıyor; her yeniden başlatmada yenisi üretilir, en sonuncusu kullanılır).
 ## 2.7.2 — 2026-12-11
 - Matrix ilk kullanıcı anahtarı doğru okunur ("using the registration token …"); 2.7.1 "token you set" cümlesindeki "you" kelimesini alıyordu.
 - Yönetici hesabı açılamazsa kurulum durmaz (uyarı verir; mesajlar hub üzerinden çalışır).
