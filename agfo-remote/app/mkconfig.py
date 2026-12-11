@@ -163,7 +163,7 @@ def main():
         "meet_url": ("https://%s" % mt["host"]) if mt["host"] else "",
         "meet_app": mt["app_id"],
         "meet_secret": mt["secret"],
-        "meet_ok_file": os.path.join(os.path.dirname(agfo_path), "meet-ok"),
+        "meet_ok_file": os.path.join(os.path.dirname(gate_path), "meet-ok"),  # hub (agfo-remote kullanicisi) okuyabilsin
         "allow_ips": cfg["allow_ips"],
         "admin_email": cfg["admin_email"],
         "security": sec,

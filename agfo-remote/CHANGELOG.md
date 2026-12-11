@@ -15,6 +15,8 @@
 
 
 
+## 2.14.4 — 2026-12-11
+- Toplantı ve Görüntülü ara görünmüyordu: Jitsi hazır işareti hub'ın (agfo-remote kullanıcısı) okuyamadığı config klasöründeydi. İşaret gate klasörüne taşındı.
 ## 2.14.3 — 2026-12-11
 - Kurulum: hub, Jitsi bölümünden önce yeniden başladığı için programlar Toplantı ve Görüntülü ara düğmelerini görmüyordu (meet-ok kurulum başında siliniyordu). Artık yalnızca Jitsi çalışmıyorsa silinir; ilk kez hazır olduğunda hub yeniden başlatılır.
 ## 2.14.2 — 2026-12-11
