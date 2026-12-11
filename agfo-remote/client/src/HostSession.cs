@@ -254,9 +254,13 @@ namespace AgfoRemote
             btn.ForeColor = Color.White;
             btn.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             btn.SetBounds(360, 6, 88, 28);
+            btn.TabStop = false;
             btn.Click += delegate { if (EndClicked != null) EndClicked(this, EventArgs.Empty); };
             Controls.Add(btn);
         }
+
+        // Cubuk klavye odagini almaz: izin veren kisi o an Enter'a basarsa oturum kapanmasin
+        protected override bool ShowWithoutActivation { get { return true; } }
 
         protected override void OnHandleCreated(EventArgs e)
         {

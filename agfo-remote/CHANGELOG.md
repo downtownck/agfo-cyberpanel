@@ -5,6 +5,13 @@
 
 
 
+
+## 2.5.0 — 2026-12-11
+- İstemci 1.5.0: tek pencere, TeamViewer benzeri yerleşim — üst çubuk, sol menü (Uzaktan Bağlantı, Bilgisayarlar, Mesajlar, açık oturum), durum çubuğu (bağlantı + sürüm).
+- Uzaktan Bağlantı: Bu Bilgisayar kartı (ad yerinde değiştirilir), Gözetimsiz Erişim, Uzak Bilgisayara Bağlan (tür + bilgisayar + Bağlan), Hızlı İşlemler.
+- Ekran, dosyalar, komut satırı ve mesajlar pencere içinde; izin isteği ayrı pencere yerine üst şerit; ekranda Tam ekran.
+- Komut satırı düzeltmesi: her komut kendi PowerShell işleminde (-EncodedCommand) çalışır, klasör korunur, Durdur ile kesilir (sürekli açık PowerShell + stdin Windows'ta komutları bekletiyordu).
+- Bitir çubuğu gösterilirken odak almaz.
 ## 2.4.0 — 2026-12-11
 - İstemci 1.4.0: "Bağlan" menüsü (ve sağ tık) — Ekranı gör, Mesaj, Dosya gönder, Dosyalara eriş, Komut satırı.
 - Mesaj ve dosya gönderme izinsiz; gelen dosyalar İndirilenler\AGFO Remote'a iner (48 KB parçalar, 8 parça pencere, parça yerine yazılır).

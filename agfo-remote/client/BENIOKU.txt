@@ -7,9 +7,9 @@ Kurulum:
    Windows uyari verirse: "Ek bilgi" > "Yine de calistir".
 
 Kullanim:
-- Ilk acilista bu bilgisayara bir ad verin (sonra ust kosedeki "Degistir" ile).
+- Bilgisayarin adi "Uzaktan Baglanti" sayfasinda "Degistir" ile verilir.
 - Listede cevrimici bilgisayarlar kalin yazilir. Cift tiklayinca karsi tarafa izin sorulur.
-- Bilgisayari secip "Baglan" (ya da sag tik): Ekrani gor, Mesaj, Dosya gonder, Dosyalara eris, Komut satiri.
+- Tek pencere: Uzaktan Baglanti (tur + bilgisayar + Baglan), Bilgisayarlar, Mesajlar; acik oturum menude gorunur.
 - Mesaj ve dosya gondermede izin sorulmaz; gelen dosyalar Indirilenler\AGFO Remote klasorune iner.
 - Ekran, dosyalar ve komut satiri icin karsi taraftan izin istenir.
 - Size biri baglanmak isterse "Izin ver" ya da "Reddet" penceresi acilir.

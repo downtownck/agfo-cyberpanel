@@ -55,27 +55,4 @@ namespace AgfoRemote
             return u.Length > 0 ? u : Environment.MachineName;
         }
     }
-
-    // Bilgisayarin gorunen adini soran kucuk pencere
-    internal class NameForm : Form
-    {
-        readonly TextBox box;
-        public string Value { get { return box.Text.Trim(); } }
-
-        public NameForm(string current, string caption = "Bu bilgisayarın adı")
-        {
-            Text = "AGFO Remote"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen; ClientSize = new System.Drawing.Size(360, 130);
-            Font = new System.Drawing.Font("Segoe UI", 10f); BackColor = System.Drawing.Color.White; TopMost = true;
-            Label l = new Label(); l.Text = caption; l.AutoSize = true; l.Location = new System.Drawing.Point(14, 14);
-            l.Font = new System.Drawing.Font("Segoe UI", 10.5f, System.Drawing.FontStyle.Bold);
-            box = new TextBox(); box.Text = current; box.MaxLength = 48; box.Location = new System.Drawing.Point(16, 44); box.Width = 328;
-            Button ok = new Button(); ok.Text = "Kaydet"; ok.FlatStyle = FlatStyle.Flat; ok.FlatAppearance.BorderSize = 0;
-            ok.BackColor = System.Drawing.Color.FromArgb(255, 95, 61); ok.ForeColor = System.Drawing.Color.White;
-            ok.Size = new System.Drawing.Size(110, 32); ok.Location = new System.Drawing.Point(234, 86);
-            ok.Click += delegate { if (Value.Length > 0) { DialogResult = DialogResult.OK; Close(); } };
-            AcceptButton = ok;
-            Controls.Add(l); Controls.Add(box); Controls.Add(ok);
-        }
-    }
 }

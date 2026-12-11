@@ -108,21 +108,25 @@ namespace AgfoRemote
         }
     }
 
+    // Komut satiri: her komut kendi PowerShell isleminde (-EncodedCommand) calisir; bulunulan klasor komutlar arasinda tasinir.
+    // Surekli acik tek islem + stdin yontemi Windows'ta komutlari bekletebildigi icin kullanilmaz.
     internal class ShellHost : IHostSession
     {
         const string CwdMark = "@@AGFO-CWD@@";
         readonly Hub hub;
         readonly string peer;
+        readonly System.Threading.SynchronizationContext ui;
         BannerForm banner;
         Process proc;
-        readonly System.Threading.SynchronizationContext ui;
+        string cwd;
+        bool stopped;
 
         public ShellHost(Hub h, string peerName) { hub = h; peer = peerName; ui = System.Threading.SynchronizationContext.Current; }
 
         void Out(string kind, string s)
         {
             Dictionary<string, object> m = Json.Make("t", "opr", "o", kind, "s", s);
-            if (ui != null) ui.Post(delegate { hub.SendJson(m); }, null); else hub.SendJson(m);
+            if (ui != null) ui.Post(delegate { if (!stopped) hub.SendJson(m); }, null); else hub.SendJson(m);
         }
 
         public void Start()
@@ -130,53 +134,67 @@ namespace AgfoRemote
             banner = new BannerForm(peer + " komut satırınızı kullanıyor");
             banner.EndClicked += delegate { hub.SendJson(Json.Make("t", "end")); };
             banner.Show();
-            try
-            {
-                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoLogo -NoProfile -ExecutionPolicy Bypass -Command -");
-                psi.UseShellExecute = false; psi.CreateNoWindow = true;
-                psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
-                psi.StandardOutputEncoding = Encoding.UTF8; psi.StandardErrorEncoding = Encoding.UTF8;
-                psi.WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                proc = new Process(); proc.StartInfo = psi; proc.EnableRaisingEvents = true;
-                proc.OutputDataReceived += delegate (object s, DataReceivedEventArgs e)
-                {
-                    if (e.Data == null) return;
-                    if (e.Data.StartsWith(CwdMark)) Out("cwd", e.Data.Substring(CwdMark.Length));
-                    else Out("out", e.Data);
-                };
-                proc.ErrorDataReceived += delegate (object s, DataReceivedEventArgs e) { if (e.Data != null) Out("err", e.Data); };
-                proc.Exited += delegate { Out("exit", "Komut satırı kapandı"); };
-                proc.Start();
-                proc.BeginOutputReadLine(); proc.BeginErrorReadLine();
-                Exec("[Console]::OutputEncoding=[Text.Encoding]::UTF8");
-            }
-            catch (Exception ex) { Out("err", "PowerShell başlatılamadı: " + ex.Message); }
+            cwd = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            Out("cwd", cwd);
         }
 
-        // Komut UTF-8/base64 ile gecer; boylece Turkce karakterler konsol kod sayfasindan etkilenmez
         void Exec(string cmd)
         {
-            if (proc == null || proc.HasExited) return;
-            string b64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(cmd));
-            proc.StandardInput.WriteLine("try { Invoke-Expression ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('" + b64 + "'))) | Out-String -Stream -Width 200 } catch { Write-Error $_ }; Write-Output ('" + CwdMark + "' + (Get-Location).Path)");
-            proc.StandardInput.Flush();
+            if (proc != null) { Out("err", "Önceki komut sürüyor; bitmesini bekleyin ya da Durdur'a basın"); return; }
+            string script = "$ProgressPreference='SilentlyContinue'; Set-Location -LiteralPath '" + cwd.Replace("'", "''") + "'; " +
+                "try { & {\n" + cmd + "\n} 2>&1 | Out-String -Stream -Width 220 } catch { $_ | Out-String -Stream -Width 220 }; " +
+                "Write-Output ('" + CwdMark + "' + (Get-Location).Path)";
+            string enc = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+            try
+            {
+                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe", "-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand " + enc);
+                psi.UseShellExecute = false; psi.CreateNoWindow = true;
+                psi.RedirectStandardInput = true; psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
+                Encoding oem = Encoding.Default;
+                try { oem = Encoding.GetEncoding(System.Globalization.CultureInfo.CurrentCulture.TextInfo.OEMCodePage); } catch { }
+                psi.StandardOutputEncoding = oem; psi.StandardErrorEncoding = oem;
+                psi.WorkingDirectory = Directory.Exists(cwd) ? cwd : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                Process p = new Process(); p.StartInfo = psi; p.EnableRaisingEvents = true;
+                p.OutputDataReceived += delegate (object s, DataReceivedEventArgs e)
+                {
+                    if (e.Data == null) return;
+                    if (e.Data.StartsWith(CwdMark)) { string c = e.Data.Substring(CwdMark.Length).Trim(); if (c.Length > 0) { cwd = c; Out("cwd", c); } }
+                    else Out("out", e.Data);
+                };
+                p.ErrorDataReceived += delegate (object s, DataReceivedEventArgs e) { if (e.Data != null && e.Data.Trim().Length > 0) Out("err", e.Data); };
+                p.Exited += delegate
+                {
+                    if (ui != null) ui.Post(delegate { if (proc == p) proc = null; Out("done", ""); }, null);
+                    else { proc = null; Out("done", ""); }
+                };
+                proc = p;
+                p.Start();
+                try { p.StandardInput.Close(); } catch { }
+                p.BeginOutputReadLine(); p.BeginErrorReadLine();
+            }
+            catch (Exception ex) { proc = null; Out("err", "PowerShell başlatılamadı: " + ex.Message); Out("done", ""); }
+        }
+
+        void Kill()
+        {
+            Process p = proc; proc = null;
+            if (p == null) return;
+            try { if (!p.HasExited) p.Kill(); } catch { }
+            Out("err", "Komut durduruldu"); Out("done", "");
         }
 
         public void OnMessage(Dictionary<string, object> m)
         {
             string o = Json.Str(m, "o");
             if (o == "in") Exec(Json.Str(m, "s"));
-            else if (o == "stop") { Stop(); hub.SendJson(Json.Make("t", "end")); }
+            else if (o == "kill") Kill();
         }
 
         public void Stop()
         {
-            if (proc != null)
-            {
-                try { if (!proc.HasExited) proc.Kill(); } catch { }
-                try { proc.Dispose(); } catch { }
-                proc = null;
-            }
+            stopped = true;
+            Process p = proc; proc = null;
+            if (p != null) { try { if (!p.HasExited) p.Kill(); } catch { } }
             if (banner != null) { try { banner.Close(); } catch { } banner = null; }
         }
     }

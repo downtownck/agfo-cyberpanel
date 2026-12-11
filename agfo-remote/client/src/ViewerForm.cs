@@ -8,69 +8,79 @@ using System.Windows.Forms;
 
 namespace AgfoRemote
 {
-    internal class ViewerForm : Form, ISessionView
+    // Uzak ekran sayfasi (ana pencerenin icinde)
+    internal class ViewerForm : UserControl, ISessionView
     {
         readonly Hub hub;
         readonly string sid;
         readonly ScreenBox box;
         readonly CheckBox control;
         readonly Label stats;
-        bool closedByServer;
+        readonly Button full;
+        readonly Action onEnd;
+        readonly Action onFullscreen;
         Bitmap back;
+        Form hooked;
         int statFrames; long statBytes; DateTime statT0 = DateTime.UtcNow;
 
-        public ViewerForm(Hub h, string sessionId, string peer)
+        public ViewerForm(Hub h, string sessionId, string peer, Action endRequested, Action toggleFullscreen)
         {
-            hub = h; sid = sessionId;
-            Text = "AGFO Remote — " + peer;
-            Size = new Size(1280, 800);
-            StartPosition = FormStartPosition.CenterScreen;
+            hub = h; sid = sessionId; onEnd = endRequested; onFullscreen = toggleFullscreen;
             BackColor = Color.FromArgb(23, 32, 92);
-            KeyPreview = false;
 
             Panel bar = new Panel();
-            bar.Dock = DockStyle.Top; bar.Height = 38;
+            bar.Dock = DockStyle.Top; bar.Height = 40;
             bar.BackColor = Color.FromArgb(43, 26, 107);
 
             Label l = new Label();
             l.Text = peer; l.ForeColor = Color.White; l.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            l.AutoSize = true; l.Location = new Point(12, 10);
+            l.AutoSize = true; l.Location = new Point(12, 11);
             bar.Controls.Add(l);
 
             stats = new Label();
             stats.ForeColor = Color.FromArgb(201, 205, 242); stats.Font = new Font("Segoe UI", 9f);
-            stats.AutoSize = true; stats.Location = new Point(200, 12);
+            stats.AutoSize = true; stats.Location = new Point(220, 12);
             bar.Controls.Add(stats);
 
             control = new CheckBox();
             control.Text = "Kontrol"; control.Checked = true; control.ForeColor = Color.White;
-            control.Font = new Font("Segoe UI", 9.5f); control.AutoSize = true;
-            control.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            control.Location = new Point(bar.Width - 200, 10);
-            control.TabStop = false;
+            control.Font = new Font("Segoe UI", 9.5f); control.AutoSize = true; control.TabStop = false;
             bar.Controls.Add(control);
 
-            Button end = new Button();
-            end.Text = "Bitir"; end.FlatStyle = FlatStyle.Flat; end.FlatAppearance.BorderSize = 0;
-            end.BackColor = Color.FromArgb(255, 95, 61); end.ForeColor = Color.White;
-            end.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-            end.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            end.SetBounds(bar.Width - 100, 5, 88, 28);
-            end.TabStop = false;
-            end.Click += delegate { Close(); };
+            full = Ui.Btn("Tam ekran", Ui.Violet, 100); full.TabStop = false;
+            full.Click += delegate { if (onFullscreen != null) onFullscreen(); box.Focus(); };
+            bar.Controls.Add(full);
+
+            Button end = Ui.Btn("Bitir", Ui.Orange, 88); end.TabStop = false;
+            end.Click += delegate { if (onEnd != null) onEnd(); };
             bar.Controls.Add(end);
+            bar.Resize += delegate
+            {
+                end.Location = new Point(bar.Width - end.Width - 8, 5);
+                full.Location = new Point(end.Left - full.Width - 6, 5);
+                control.Location = new Point(full.Left - control.PreferredSize.Width - 12, 11);
+            };
 
             box = new ScreenBox(this);
             box.Dock = DockStyle.Fill;
             Controls.Add(box);
             Controls.Add(bar);
-            bar.Resize += delegate { control.Left = bar.Width - 200; end.Left = bar.Width - 100; };
-            Shown += delegate { box.Focus(); };
-            Deactivate += delegate { ReleaseModifiers(); };
         }
 
         public string Sid { get { return sid; } }
-        public bool ControlOn { get { return control.Checked; } }
+        public void SetFullscreenText(bool on) { full.Text = on ? "Küçült" : "Tam ekran"; }
+        public void FocusScreen() { box.Focus(); }
+
+        protected override void OnParentChanged(EventArgs e)
+        {
+            base.OnParentChanged(e);
+            Form f = FindForm();
+            if (f == hooked) return;
+            if (hooked != null) hooked.Deactivate -= OnDeactivate;
+            hooked = f;
+            if (hooked != null) hooked.Deactivate += OnDeactivate;
+        }
+        void OnDeactivate(object s, EventArgs e) { ReleaseModifiers(); }
 
         // Ileti: [tur=2][u16 W][u16 H][u16 adet] + adet x ([u16 x][u16 y][u16 w][u16 h][u32 boy][JPEG])
         public void OnReply(Dictionary<string, object> m) { }
@@ -124,21 +134,24 @@ namespace AgfoRemote
             hub.SendJson(Json.Make("t", "in", "e", e, "x", x, "y", y, "b", b, "d", d, "vk", vk));
         }
 
-        // pencere odagi kaybedince karsida basili kalmis tus birakmamak icin
+        // odak kaybedilince karsida basili kalmis tus birakmamak icin
         void ReleaseModifiers()
         {
             int[] vks = { 0x10, 0x11, 0x12, 0x5B, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5 };
             foreach (int vk in vks) hub.SendJson(Json.Make("t", "in", "e", "ku", "x", 0, "y", 0, "b", 0, "d", 0, "vk", vk));
         }
 
-        public void CloseByServer(string reason) { closedByServer = true; Close(); }
+        public void CloseByServer(string reason) { Dispose(); }
 
-        protected override void OnFormClosed(FormClosedEventArgs e)
+        protected override void Dispose(bool disposing)
         {
-            ReleaseModifiers();
-            if (!closedByServer) hub.SendJson(Json.Make("t", "end"));
-            box.SetImage(null); back = null;
-            base.OnFormClosed(e);
+            if (disposing)
+            {
+                try { ReleaseModifiers(); } catch { }
+                if (hooked != null) { hooked.Deactivate -= OnDeactivate; hooked = null; }
+                box.SetImage(null); back = null;
+            }
+            base.Dispose(disposing);
         }
     }
 
