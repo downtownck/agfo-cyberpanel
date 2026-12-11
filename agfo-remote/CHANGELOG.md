@@ -15,6 +15,9 @@
 
 
 
+## 2.10.2 — 2026-12-11
+- İstemci 2.0.3: kalıcı PowerShell oturumu açılmıyordu (Invoke ve Invoke<T> aynı ad, yansımada belirsiz eşleşme) — düzeltildi; 2.0.2'de eski tek komut kipine düşüyordu.
+- Read-Host ve Pause beklemez: soru ekrana yazılır, boş cevapla devam edilir.
 ## 2.10.1 — 2026-12-11
 - İstemci 2.0.2: komut satırı kalıcı PowerShell oturumunda çalışır (Windows PowerShell 5.1, program içinde) — değişkenler, fonksiyonlar ve klasör komutlar arasında korunur; tüm çıktı akışları (Write-Host dahil) görünür. Oturum açılamazsa eski tek komut kipine döner.
 - Komut kutusu çok satırlı: betik yapıştırılabilir; Enter çalıştırır, Shift+Enter yeni satır.

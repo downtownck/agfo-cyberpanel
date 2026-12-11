@@ -228,11 +228,16 @@ namespace AgfoRemote
     internal class PsSession : IDisposable
     {
         static readonly Type PsType, RfType;
+        static readonly System.Reflection.MethodInfo InvokeM;
         static PsSession()
         {
             System.Reflection.Assembly a = System.Reflection.Assembly.Load("System.Management.Automation, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
             PsType = a.GetType("System.Management.Automation.PowerShell", true);
             RfType = a.GetType("System.Management.Automation.Runspaces.RunspaceFactory", true);
+            // Invoke() ile Invoke<T>() ayni ada sahip: genel olmayan, parametresiz olani sec
+            foreach (System.Reflection.MethodInfo m in PsType.GetMethods())
+                if (m.Name == "Invoke" && !m.IsGenericMethodDefinition && m.GetParameters().Length == 0) { InvokeM = m; break; }
+            if (InvokeM == null) throw new Exception("PowerShell.Invoke bulunamadı");
         }
 
         readonly object runspace;
@@ -248,7 +253,10 @@ namespace AgfoRemote
             runspace.GetType().GetMethod("Open", Type.EmptyTypes).Invoke(runspace, null);
             object proxy = runspace.GetType().GetProperty("SessionStateProxy").GetValue(runspace, null);
             proxy.GetType().GetMethod("SetVariable", new[] { typeof(string), typeof(object) }).Invoke(proxy, new object[] { "__agfo", new AgfoShellSink(this) });
-            Invoke("$ProgressPreference='SilentlyContinue'; try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) } catch {}; try { Set-ExecutionPolicy -Scope Process Bypass -Force -ErrorAction SilentlyContinue } catch {}; Set-Location -LiteralPath '" + startDir.Replace("'", "''") + "'");
+            Invoke("$ProgressPreference='SilentlyContinue'; try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) } catch {}; try { Set-ExecutionPolicy -Scope Process Bypass -Force -ErrorAction SilentlyContinue } catch {}; Set-Location -LiteralPath '" + startDir.Replace("'", "''") + "'; " +
+                // klavyeden cevap bekleyen komutlar burada bekleyemez: soruyu yazip bos cevapla devam et
+                "function global:Read-Host { param([Parameter(Position=0)]$Prompt, [switch]$AsSecureString, [switch]$MaskInput) if ($Prompt) { $__agfo.Line([string]$Prompt + ' (uzaktan: bos cevap)') }; if ($AsSecureString) { New-Object Security.SecureString } else { '' } }; " +
+                "function global:Pause { }");
         }
 
         internal void Emit(string kind, string text) { if (!disposed) output(kind, text); }
@@ -264,7 +272,7 @@ namespace AgfoRemote
         void Invoke(string script)
         {
             object p = NewPs(script);
-            try { PsType.GetMethod("Invoke", Type.EmptyTypes).Invoke(p, null); }
+            try { InvokeM.Invoke(p, null); }
             finally { ((IDisposable)p).Dispose(); }
         }
 
@@ -283,7 +291,7 @@ namespace AgfoRemote
                 {
                     p = NewPs(script);
                     lock (lk) current = p;
-                    PsType.GetMethod("Invoke", Type.EmptyTypes).Invoke(p, null);
+                    InvokeM.Invoke(p, null);
                 }
                 catch (System.Reflection.TargetInvocationException ex)
                 {
