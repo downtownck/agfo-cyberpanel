@@ -15,6 +15,8 @@
 
 
 
+## 2.14.3 — 2026-12-11
+- Kurulum: hub, Jitsi bölümünden önce yeniden başladığı için programlar Toplantı ve Görüntülü ara düğmelerini görmüyordu (meet-ok kurulum başında siliniyordu). Artık yalnızca Jitsi çalışmıyorsa silinir; ilk kez hazır olduğunda hub yeniden başlatılır.
 ## 2.14.2 — 2026-12-11
 - Jitsi: alt alan adının sertifikası Let's Encrypt değilse (CyberPanel ilk denemede kendinden imzalı koyabiliyor) kurulum yeniden ister. Doğrulandı: https://meet.agfo.net.tr açılıyor, JWT ile giren toplantı sahibi oluyor, linkle gelen misafir toplantı sahibini bekliyor.
 ## 2.14.1 — 2026-12-11

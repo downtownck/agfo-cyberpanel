@@ -22,7 +22,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.14.2"
+APP_VERSION="2.14.3"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -488,7 +488,8 @@ MEET_OK=0; MEET_DOCKER_PRE=1; MEET_CHILD_OURS=0; MEET_HOST=""; MEET_VER="stable-
 MEET_HOST="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('meet',{}).get('host',''))")"
 MEET_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('meet',{}).get('web_port',18140))")"
 MEET_DATA=/var/lib/agfo-remote-meet
-rm -f "$CFG/meet-ok"
+# meet-ok: hub "Toplanti"yi bununla acar; hub bu bolumden once yeniden basladigi icin dosya ancak basarisizlikta silinir
+[ "${AGFO_RMT_MEET:-1}" = 1 ] || rm -f "$CFG/meet-ok"
 if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/dev/null; then
   MASTER="${MEET_HOST#*.}"
   MVH="/usr/local/lsws/conf/vhosts/$MEET_HOST/vhost.conf"
@@ -628,8 +629,11 @@ PY
     /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
     sleep 3
     code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$MEET_HOST:443:127.0.0.1" "https://$MEET_HOST/" || true)"
-    if [ "$code" = 200 ]; then date -Iseconds > "$CFG/meet-ok"; else MEET_OK=0; say "UYARI: https://$MEET_HOST yanit vermiyor ($code)"; fi
+    if [ "$code" = 200 ]; then
+      if [ ! -f "$CFG/meet-ok" ]; then date -Iseconds > "$CFG/meet-ok"; systemctl restart "$SLUG-hub"; fi   # ilk kez: programlar Toplanti'yi gorsun
+    else MEET_OK=0; say "UYARI: https://$MEET_HOST yanit vermiyor ($code)"; fi
   fi
+  [ "$MEET_OK" = 1 ] || rm -f "$CFG/meet-ok"
 fi
 
 # --- manifest ---
