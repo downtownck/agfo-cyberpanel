@@ -35,7 +35,9 @@ namespace AgfoRemote
         class Outgoing { public string Fid, Name, Path; public FileStream Fs; public long Size, Sent; public int Seq, Acked; public bool Ready, Eof; }
         class Incoming { public string Fid, Name, Path; public FileStream Fs; public long Size, Got; public int Count, Total = -1; public HashSet<int> Seen = new HashSet<int>(); }
 
-        public bool Busy { get { return outs.Count > 0 || ins.Count > 0; } }
+        DateTime lastActivity = DateTime.UtcNow;
+        // 2 dakikadir hareketsiz kalan aktarim "suruyor" sayilmaz (takili kalan aktarim guncellemeyi engellemesin)
+        public bool Busy { get { return (outs.Count > 0 || ins.Count > 0) && (DateTime.UtcNow - lastActivity).TotalMinutes < 2; } }
 
         public string SendFile(string path, string fid, Dictionary<string, object> extra)
         {
@@ -66,6 +68,7 @@ namespace AgfoRemote
         {
             string o = Json.Str(m, "o"), fid = Json.Str(m, "fid");
             if (fid.Length == 0) return false;
+            lastActivity = DateTime.UtcNow;
             Outgoing og; Incoming ic;
             switch (o)
             {

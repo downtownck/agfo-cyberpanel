@@ -6,6 +6,10 @@
 
 
 
+
+## 2.5.1 — 2026-12-11
+- İstemci 1.5.1: 2 dakikadır hareketsiz aktarım güncellemeyi engellemez (1.4.0'da takılı kalan aktarım otomatik güncellemeyi sürekli erteliyordu).
+- Güncelleme beklerken durum çubuğunda neden yazar; güncelleme kararları ve hataları %LOCALAPPDATA%\AGFO Remote\agfo-remote.log dosyasına yazılır.
 ## 2.5.0 — 2026-12-11
 - İstemci 1.5.0: tek pencere, TeamViewer benzeri yerleşim — üst çubuk, sol menü (Uzaktan Bağlantı, Bilgisayarlar, Mesajlar, açık oturum), durum çubuğu (bağlantı + sürüm).
 - Uzaktan Bağlantı: Bu Bilgisayar kartı (ad yerinde değiştirilir), Gözetimsiz Erişim, Uzak Bilgisayara Bağlan (tür + bilgisayar + Bağlan), Hızlı İşlemler.

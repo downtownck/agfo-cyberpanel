@@ -509,6 +509,7 @@ namespace AgfoRemote
                 case "welcome":
                     myId = Json.Str(Json.Obj(m, "me"), "id");
                     latest = Json.Str(m, "cv");
+                    Updater.Log("baglandi, surum " + Program.Version + ", sunucudaki " + latest);
                     TryUpdate();
                     break;
                 case "peers": FillPeers(m); break;
@@ -777,6 +778,9 @@ namespace AgfoRemote
             foreach (Transfers t in pushes.Values) if (t.Busy) moving = true;
             if (!SessionFree() || moving)
             {
+                string why = moving ? "dosya aktarımı sürüyor" : (host != null || viewer != null) ? "oturum açık" : "bağlantı isteği bekliyor";
+                Updater.Log("guncelleme ertelendi (" + latest + "): " + why);
+                versionText.Text = "Sürüm " + Program.Version + " · " + latest + " bekliyor (" + why + ")";
                 if (updTimer == null)
                 {
                     updTimer = new Timer(); updTimer.Interval = 60000;
@@ -786,6 +790,7 @@ namespace AgfoRemote
                 return;
             }
             if (updTimer != null) { updTimer.Stop(); updTimer.Dispose(); updTimer = null; }
+            versionText.Text = "Sürüm " + Program.Version + " · " + latest + " yükleniyor";
             bool hidden = !Visible;
             Updater.Start(cfg, latest, hidden,
                 delegate (string msg) { BeginInvoke((MethodInvoker)delegate { SetStatus(msg, true); }); },

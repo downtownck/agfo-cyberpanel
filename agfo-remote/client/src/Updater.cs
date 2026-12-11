@@ -32,6 +32,18 @@ namespace AgfoRemote
             return false;
         }
 
+        // Yerel kayit: %LOCALAPPDATA%\AGFO Remote\agfo-remote.log (en fazla ~200 KB)
+        public static void Log(string msg)
+        {
+            try
+            {
+                string p = Path.Combine(Config.Dir, "agfo-remote.log");
+                if (File.Exists(p) && new FileInfo(p).Length > 200 * 1024) File.Delete(p);
+                File.AppendAllText(p, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + msg + "\r\n", Encoding.UTF8);
+            }
+            catch { }
+        }
+
         public static bool ShouldRun(string remote)
         {
             return IsNewer(remote, Program.Version) && remote != failed && busy == 0;
@@ -45,6 +57,7 @@ namespace AgfoRemote
             {
                 try
                 {
+                    Log("guncelleme basliyor " + Program.Version + " -> " + remote);
                     progress("Güncelleme indiriliyor (" + remote + ")…");
                     string url = SourceUrl(cfg);
                     string body;
@@ -109,11 +122,13 @@ namespace AgfoRemote
                     run.UseShellExecute = false; run.CreateNoWindow = true;
                     run.WorkingDirectory = Config.Dir;
                     Process.Start(run);
+                    Log("guncelleme derlendi, yeniden baslatiliyor");
                     ready();
                 }
                 catch (Exception ex)
                 {
                     failed = remote;
+                    Log("guncelleme hatasi: " + ex.Message);
                     Interlocked.Exchange(ref busy, 0);
                     fail("Güncelleme yapılamadı: " + ex.Message);
                 }

@@ -17,7 +17,7 @@
 #   AGFO_RMT_ADMIN_EMAIL=...     dogrulama kodunun gidecegi adres (varsayilan ckara@agfocert.com)
 #   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 set -euo pipefail
-APP_VERSION="2.5.0"
+APP_VERSION="2.5.1"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
