@@ -1,5 +1,6 @@
 // AGFO Remote istemcisi - izleyen taraf: karsi ekrani gosterir, fare/klavyeyi gonderir
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -7,7 +8,7 @@ using System.Windows.Forms;
 
 namespace AgfoRemote
 {
-    internal class ViewerForm : Form
+    internal class ViewerForm : Form, ISessionView
     {
         readonly Hub hub;
         readonly string sid;
@@ -72,6 +73,8 @@ namespace AgfoRemote
         public bool ControlOn { get { return control.Checked; } }
 
         // Ileti: [tur=2][u16 W][u16 H][u16 adet] + adet x ([u16 x][u16 y][u16 w][u16 h][u32 boy][JPEG])
+        public void OnReply(Dictionary<string, object> m) { }
+
         public void OnFrame(byte[] data)
         {
             try

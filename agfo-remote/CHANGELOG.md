@@ -4,6 +4,12 @@
 
 
 
+
+## 2.4.0 — 2026-12-11
+- İstemci 1.4.0: "Bağlan" menüsü (ve sağ tık) — Ekranı gör, Mesaj, Dosya gönder, Dosyalara eriş, Komut satırı.
+- Mesaj ve dosya gönderme izinsiz; gelen dosyalar İndirilenler\AGFO Remote'a iner (48 KB parçalar, 8 parça pencere, parça yerine yazılır).
+- Dosyalara erişim (klasör gezme, indirme, yükleme, yeni klasör) ve komut satırı (PowerShell, kullanıcının yetkisiyle) karşı taraf izin verince açılır; karşı tarafta "Bitir" çubuğu gösterilir.
+- Hub: oturum türü (screen/files/shell), op/opr aktarımı yalnızca oturumdaki iki bilgisayar arasında; msg ve fx oturumsuz.
 ## 2.3.0 — 2026-12-11
 - Tek menü bağlantısı (CyberPanel + Domain Center): AGFO Remote paneli — Uygulama (anahtarlar, paket indir), Bilgisayarlar, doğrulama/e-posta; MeshCentral düğmesi.
 - Kişi linkleri yerine ekip anahtarları: herkes aynı paketi kurar; ortak anahtar ya da gruba özel ek anahtarlar. Eski kişi anahtarları geçiş için kabul edilir, panelden kaldırılabilir.

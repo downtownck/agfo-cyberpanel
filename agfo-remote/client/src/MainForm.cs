@@ -25,9 +25,13 @@ namespace AgfoRemote
         bool exiting;
         string myId = "";
         string waitingSid;
-        ViewerForm viewer;
-        HostSession host;
+        ISessionView viewer;
+        IHostSession host;
         AcceptForm asking;
+        readonly ContextMenuStrip actions;
+        readonly Dictionary<string, ChatForm> chats = new Dictionary<string, ChatForm>();
+        readonly Dictionary<string, Transfers> pushes = new Dictionary<string, Transfers>();
+        readonly Dictionary<string, string> names = new Dictionary<string, string>();
 
         static readonly Color Ink = Color.FromArgb(31, 37, 71);
         static readonly Color Violet = Color.FromArgb(90, 69, 240);
@@ -66,7 +70,29 @@ namespace AgfoRemote
             list.HeaderStyle = ColumnHeaderStyle.Nonclickable; list.BorderStyle = BorderStyle.None;
             list.Dock = DockStyle.Fill; list.Font = new Font("Segoe UI", 10.5f);
             list.Columns.Add("Ad", 170); list.Columns.Add("Durum", 100); list.Columns.Add("Bilgisayar", 150);
-            list.DoubleClick += delegate { Connect(); };
+            list.DoubleClick += delegate { Request("screen"); };
+            actions = new ContextMenuStrip();
+            actions.Font = new Font("Segoe UI", 10f);
+            actions.Items.Add("Ekranı gör", null, delegate { Request("screen"); });
+            actions.Items.Add("Mesaj", null, delegate { OpenChat(Selected(), true); });
+            actions.Items.Add("Dosya gönder", null, delegate { PickAndSend(Selected()); });
+            actions.Items.Add("Dosyalara eriş", null, delegate { Request("files"); });
+            actions.Items.Add("Komut satırı", null, delegate { Request("shell"); });
+            actions.Opening += delegate (object s, System.ComponentModel.CancelEventArgs e)
+            {
+                string id = Selected();
+                if (id == null) { e.Cancel = true; return; }
+                bool free = waitingSid == null && viewer == null && host == null;
+                actions.Items[0].Enabled = free; actions.Items[3].Enabled = free; actions.Items[4].Enabled = free;
+            };
+            list.MouseUp += delegate (object s, MouseEventArgs e)
+            {
+                if (e.Button != MouseButtons.Right) return;
+                ListViewItem it = list.GetItemAt(e.X, e.Y);
+                if (it == null) return;
+                it.Selected = true;
+                if (Selected() != null) actions.Show(list, e.Location);
+            };
             list.SelectedIndexChanged += delegate { UpdateButtons(); };
 
             Panel foot = new Panel();
@@ -76,7 +102,7 @@ namespace AgfoRemote
             connect.Text = "Bağlan"; connect.FlatStyle = FlatStyle.Flat; connect.FlatAppearance.BorderSize = 0;
             connect.BackColor = Orange; connect.ForeColor = Color.White; connect.Font = new Font("Segoe UI", 10.5f, FontStyle.Bold);
             connect.Anchor = AnchorStyles.Top | AnchorStyles.Right; connect.Size = new Size(120, 34);
-            connect.Click += delegate { if (waitingSid != null) Cancel(); else Connect(); };
+            connect.Click += delegate { if (waitingSid != null) Cancel(); else if (Selected() != null) actions.Show(connect, new Point(0, connect.Height)); };
             foot.Controls.Add(connect);
 
             status = new Label();
@@ -190,27 +216,61 @@ namespace AgfoRemote
                     UpdateButtons();
                     break;
                 case "answer":
-                    waitingSid = null; UpdateButtons();
-                    if (!Json.Bool(m, "ok")) { SetStatus(Json.Str(m, "msg"), Orange); break; }
-                    SetStatus("Bağlı", Ok);
-                    viewer = new ViewerForm(hub, Json.Str(m, "sid"), Json.Str(Json.Obj(m, "peer"), "name"));
-                    viewer.FormClosed += delegate { viewer = null; };
-                    viewer.Show(); viewer.Activate();
-                    break;
-                case "incoming": Incoming(Json.Str(m, "sid"), Json.Str(Json.Obj(m, "from"), "name")); break;
+                    {
+                        waitingSid = null; UpdateButtons();
+                        if (!Json.Bool(m, "ok")) { SetStatus(Json.Str(m, "msg"), Orange); break; }
+                        SetStatus("Bağlı", Ok);
+                        string pn = Json.Str(Json.Obj(m, "peer"), "name"), kind = Json.Str(m, "kind");
+                        Form f;
+                        if (kind == "files") f = new FilesForm(hub, pn);
+                        else if (kind == "shell") f = new ShellForm(hub, pn);
+                        else f = new ViewerForm(hub, Json.Str(m, "sid"), pn);
+                        viewer = (ISessionView)f;
+                        f.FormClosed += delegate { if (viewer == f) viewer = null; UpdateButtons(); };
+                        f.Show(); f.Activate();
+                        UpdateButtons();
+                        break;
+                    }
+                case "incoming": Incoming(Json.Str(m, "sid"), Json.Str(Json.Obj(m, "from"), "name"), Json.Str(m, "kind")); break;
                 case "start":
-                    EndHost();
-                    host = new HostSession(hub, Json.Str(m, "sid"), Json.Str(Json.Obj(m, "peer"), "name"));
-                    host.Start();
-                    break;
-                case "in": case "ack": if (host != null) host.OnMessage(m); break;
+                    {
+                        EndHost();
+                        string pn = Json.Str(Json.Obj(m, "peer"), "name"), kind = Json.Str(m, "kind");
+                        if (kind == "files") host = new FileHost(hub, pn);
+                        else if (kind == "shell") host = new ShellHost(hub, pn);
+                        else host = new HostSession(hub, Json.Str(m, "sid"), pn);
+                        host.Start();
+                        UpdateButtons();
+                        break;
+                    }
+                case "in": case "ack": case "op": if (host != null) host.OnMessage(m); break;
+                case "opr": if (viewer != null) viewer.OnReply(m); break;
+                case "msg":
+                    {
+                        Dictionary<string, object> from = Json.Obj(m, "from");
+                        ChatForm c = OpenChat(Json.Str(from, "id"), false, Json.Str(from, "name"));
+                        if (c == null) break;
+                        c.Incoming(Json.Str(m, "text"));
+                        SystemSounds.Asterisk.Play();
+                        if (!c.ContainsFocus) { try { Native.FlashWindow(c.Handle, true); } catch { } }
+                        break;
+                    }
+                case "fx":
+                    {
+                        Dictionary<string, object> from = Json.Obj(m, "from");
+                        string fidName = Json.Str(from, "name");
+                        names[Json.Str(from, "id")] = fidName;
+                        PushTx(Json.Str(from, "id")).Handle(m);
+                        break;
+                    }
                 case "info": break;
                 case "end":
                     string reason = Json.Str(m, "reason");
                     if (asking != null) { asking.Close(); asking = null; }
                     if (waitingSid != null) { waitingSid = null; UpdateButtons(); SetStatus(reason, Orange); }
                     EndViewer(reason);
-                    if (host != null) { EndHost(); tray.ShowBalloonTip(3000, "AGFO Remote", "Ekran paylaşımı bitti.", ToolTipIcon.Info); }
+                    if (host != null) { EndHost(); tray.ShowBalloonTip(3000, "AGFO Remote", "Oturum bitti.", ToolTipIcon.Info); }
+                    UpdateButtons();
                     break;
             }
         }
@@ -219,7 +279,77 @@ namespace AgfoRemote
 
         void EndViewer(string reason)
         {
-            if (viewer != null) { ViewerForm v = viewer; viewer = null; v.CloseByServer(reason); SetStatus(reason, Dim); }
+            if (viewer != null) { ISessionView v = viewer; viewer = null; v.CloseByServer(reason); SetStatus(reason, Dim); }
+        }
+
+        string Selected()
+        {
+            if (list.SelectedItems.Count == 0) return null;
+            ListViewItem it = list.SelectedItems[0];
+            if ((string)it.Tag == myId || it.SubItems[1].Text == "Çevrimdışı") return null;
+            return (string)it.Tag;
+        }
+
+        string NameOf(string id) { string n; return names.TryGetValue(id ?? "", out n) ? n : "Bilgisayar"; }
+
+        ChatForm OpenChat(string id, bool focus, string name = null)
+        {
+            if (string.IsNullOrEmpty(id)) return null;
+            if (name != null) names[id] = name;
+            ChatForm c;
+            if (!chats.TryGetValue(id, out c) || c.IsDisposed)
+            {
+                c = new ChatForm(hub, id, NameOf(id));
+                c.SendFileRequested += PickAndSend;
+                c.FormClosed += delegate { chats.Remove(id); };
+                chats[id] = c;
+            }
+            if (!c.Visible) c.Show();
+            if (focus) { c.WindowState = FormWindowState.Normal; c.Activate(); }
+            return c;
+        }
+
+        // izinsiz dosya gonderme: karsi bilgisayarda Indirilenler\AGFO Remote klasorune iner
+        Transfers PushTx(string id)
+        {
+            Transfers t;
+            if (pushes.TryGetValue(id, out t)) return t;
+            t = new Transfers(delegate (Dictionary<string, object> m) { m["t"] = "fx"; m["to"] = id; return hub.SendJson(m); },
+                delegate (Dictionary<string, object> m) { return System.IO.Path.Combine(Transfers.DownloadDir(), Transfers.SafeName(Json.Str(m, "name"))); });
+            DateTime last = DateTime.MinValue;
+            t.Progress += delegate (string fid, string name, bool inc, long done, long total)
+            {
+                if ((DateTime.Now - last).TotalMilliseconds < 400 && done < total) return;
+                last = DateTime.Now;
+                SetStatus((inc ? NameOf(id) + " dosya gönderiyor: " : "Gönderiliyor: ") + name + "  " + Transfers.Size(done) + " / " + Transfers.Size(total), Violet);
+            };
+            t.Finished += delegate (string fid, string name, bool inc, string path, string err)
+            {
+                string who = NameOf(id);
+                string line = err != null ? name + ": " + err : (inc ? who + " dosya gönderdi: " + path : "Gönderildi: " + name);
+                SetStatus(line, err != null ? Orange : Ok);
+                ChatForm c;
+                if (inc && err == null) OpenChat(id, false).Note(line);
+                else if (chats.TryGetValue(id, out c) && !c.IsDisposed) c.Note(line);
+            };
+            pushes[id] = t;
+            return t;
+        }
+
+        void PickAndSend(string id)
+        {
+            if (id == null) return;
+            using (OpenFileDialog d = new OpenFileDialog())
+            {
+                d.Multiselect = true; d.Title = NameOf(id) + " · dosya gönder";
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                Transfers t = PushTx(id);
+                foreach (string f in d.FileNames)
+                {
+                    try { t.SendFile(f, null, null); }
+                    catch (Exception ex) { SetStatus(System.IO.Path.GetFileName(f) + ": " + ex.Message, Orange); }
+                }
+            }
         }
         void EndHost() { if (host != null) { host.Stop(); host = null; } }
 
@@ -229,7 +359,9 @@ namespace AgfoRemote
         void TryUpdate()
         {
             if (!Updater.ShouldRun(latest)) return;
-            if (host != null || viewer != null || waitingSid != null || asking != null)
+            bool moving = false;
+            foreach (Transfers t in pushes.Values) if (t.Busy) moving = true;
+            if (host != null || viewer != null || waitingSid != null || asking != null || moving)
             {
                 if (updTimer == null)
                 {
@@ -264,6 +396,7 @@ namespace AgfoRemote
                     if (p == null) continue;
                     string id = Json.Str(p, "id");
                     bool me = id == myId, on = Json.Bool(p, "online"), busy = Json.Bool(p, "busy");
+                    names[id] = Json.Str(p, "name");
                     ListViewItem it = new ListViewItem(Json.Str(p, "name") + (me ? " (siz)" : ""));
                     it.SubItems.Add(me ? "Siz" : (!on ? "Çevrimdışı" : (busy ? "Oturumda" : "Çevrimiçi")));
                     it.SubItems.Add(Json.Str(p, "host"));
@@ -289,25 +422,24 @@ namespace AgfoRemote
                 ListViewItem it = list.SelectedItems[0];
                 ok = (string)it.Tag != myId && it.SubItems[1].Text == "Çevrimiçi";
             }
-            connect.Enabled = ok && viewer == null && host == null;
+            connect.Enabled = ok;
             connect.BackColor = connect.Enabled ? Orange : Color.FromArgb(200, 203, 220);
         }
 
-        void Connect()
+        void Request(string kind)
         {
-            if (list.SelectedItems.Count == 0 || waitingSid != null || viewer != null || host != null) return;
-            ListViewItem it = list.SelectedItems[0];
-            if ((string)it.Tag == myId || it.SubItems[1].Text != "Çevrimiçi") return;
-            hub.SendJson(Json.Make("t", "request", "to", (string)it.Tag));
+            string id = Selected();
+            if (id == null || waitingSid != null || viewer != null || host != null) return;
+            hub.SendJson(Json.Make("t", "request", "to", id, "kind", kind));
         }
 
         void Cancel() { hub.SendJson(Json.Make("t", "end")); }
 
-        void Incoming(string sid, string from)
+        void Incoming(string sid, string from, string kind)
         {
             if (asking != null) { asking.Close(); asking = null; }
             SystemSounds.Asterisk.Play();
-            asking = new AcceptForm(from);
+            asking = new AcceptForm(from, kind);
             asking.Answered += delegate (bool accept)
             {
                 hub.SendJson(Json.Make("t", "answer", "sid", sid, "accept", accept));
@@ -346,7 +478,7 @@ namespace AgfoRemote
         bool done;
         readonly Button reject;
 
-        public AcceptForm(string from)
+        public AcceptForm(string from, string kind)
         {
             Text = "AGFO Remote";
             FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
@@ -355,13 +487,13 @@ namespace AgfoRemote
             Icon = SystemIcons.Application;
 
             Label l = new Label();
-            l.Text = from + " ekranınıza bağlanmak istiyor.";
+            l.Text = kind == "files" ? from + " dosyalarınıza erişmek istiyor." : kind == "shell" ? from + " komut satırınızı kullanmak istiyor." : from + " ekranınıza bağlanmak istiyor.";
             l.Font = new Font("Segoe UI", 11.5f, FontStyle.Bold); l.ForeColor = Color.FromArgb(31, 37, 71);
             l.SetBounds(20, 22, 390, 54);
             Controls.Add(l);
 
             Label l2 = new Label();
-            l2.Text = "İzin verirseniz ekranınızı görebilir ve fare/klavyeyi kullanabilir.";
+            l2.Text = kind == "files" ? "İzin verirseniz klasörlerinizi görebilir, dosya indirip yükleyebilir." : kind == "shell" ? "İzin verirseniz bu bilgisayarda sizin yetkinizle komut çalıştırabilir." : "İzin verirseniz ekranınızı görebilir ve fare/klavyeyi kullanabilir.";
             l2.ForeColor = Color.FromArgb(91, 98, 133); l2.SetBounds(20, 76, 390, 40);
             Controls.Add(l2);
 

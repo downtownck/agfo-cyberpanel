@@ -62,12 +62,12 @@ namespace AgfoRemote
         readonly TextBox box;
         public string Value { get { return box.Text.Trim(); } }
 
-        public NameForm(string current)
+        public NameForm(string current, string caption = "Bu bilgisayarın adı")
         {
             Text = "AGFO Remote"; FormBorderStyle = FormBorderStyle.FixedDialog; MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen; ClientSize = new System.Drawing.Size(360, 130);
             Font = new System.Drawing.Font("Segoe UI", 10f); BackColor = System.Drawing.Color.White; TopMost = true;
-            Label l = new Label(); l.Text = "Bu bilgisayarın adı"; l.AutoSize = true; l.Location = new System.Drawing.Point(14, 14);
+            Label l = new Label(); l.Text = caption; l.AutoSize = true; l.Location = new System.Drawing.Point(14, 14);
             l.Font = new System.Drawing.Font("Segoe UI", 10.5f, System.Drawing.FontStyle.Bold);
             box = new TextBox(); box.Text = current; box.MaxLength = 48; box.Location = new System.Drawing.Point(16, 44); box.Width = 328;
             Button ok = new Button(); ok.Text = "Kaydet"; ok.FlatStyle = FlatStyle.Flat; ok.FlatAppearance.BorderSize = 0;

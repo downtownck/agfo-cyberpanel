@@ -12,7 +12,7 @@ using System.Windows.Forms;
 
 namespace AgfoRemote
 {
-    internal class HostSession
+    internal class HostSession : IHostSession
     {
         const int MaxWidth = 1600;
         const long Quality = 55L;
@@ -33,7 +33,7 @@ namespace AgfoRemote
         public void Start()
         {
             running = true;
-            banner = new BannerForm(peer);
+            banner = new BannerForm(peer + " ekranınızı görüyor");
             banner.EndClicked += delegate { hub.SendJson(Json.Make("t", "end")); };
             banner.Show();
             worker = new Thread(Loop);
@@ -226,7 +226,7 @@ namespace AgfoRemote
     {
         public event EventHandler EndClicked;
 
-        public BannerForm(string peer)
+        public BannerForm(string text)
         {
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
@@ -238,7 +238,7 @@ namespace AgfoRemote
             Location = new Point(wa.Left + (wa.Width - Width) / 2, wa.Top);
 
             Label l = new Label();
-            l.Text = peer + " ekranınızı görüyor";
+            l.Text = text;
             l.ForeColor = Color.White;
             l.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
             l.AutoSize = false;

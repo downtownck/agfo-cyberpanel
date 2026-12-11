@@ -9,6 +9,9 @@ Kurulum:
 Kullanim:
 - Ilk acilista bu bilgisayara bir ad verin (sonra ust kosedeki "Degistir" ile).
 - Listede cevrimici bilgisayarlar kalin yazilir. Cift tiklayinca karsi tarafa izin sorulur.
+- Bilgisayari secip "Baglan" (ya da sag tik): Ekrani gor, Mesaj, Dosya gonder, Dosyalara eris, Komut satiri.
+- Mesaj ve dosya gondermede izin sorulmaz; gelen dosyalar Indirilenler\AGFO Remote klasorune iner.
+- Ekran, dosyalar ve komut satiri icin karsi taraftan izin istenir.
 - Size biri baglanmak isterse "Izin ver" ya da "Reddet" penceresi acilir.
 - Baglanti sirasinda ekranin ustunde "... ekraninizi goruyor  [Bitir]" cubugu gorunur.
 - Program saatin yanindaki simgede calismaya devam eder.

@@ -170,12 +170,13 @@ wss.on('connection', (ws, req) => {
         if (!target) return send(ws, { t: 'answer', ok: false, msg: 'Kişi çevrimiçi değil' });
         if (target === me) return send(ws, { t: 'answer', ok: false, msg: 'Kendinize bağlanamazsınız' });
         if (me.session || target.session) return send(ws, { t: 'answer', ok: false, msg: 'Kişi şu an başka bir oturumda' });
+        const kind = ['screen', 'files', 'shell'].indexOf(m.kind) >= 0 ? m.kind : 'screen';
         const sid = crypto.randomBytes(8).toString('hex');
-        sessions.set(sid, { sid, viewer: me.cid, host: target.cid, state: 'ask' });
+        sessions.set(sid, { sid, viewer: me.cid, host: target.cid, state: 'ask', kind });
         me.session = sid; target.session = sid;
-        send(target.ws, { t: 'incoming', sid, from: { id: me.cid, name: me.name } });
-        send(ws, { t: 'waiting', sid, to: { id: target.cid, name: target.name } });
-        log('istek ' + nameOf(me.cid) + ' -> ' + nameOf(target.cid));
+        send(target.ws, { t: 'incoming', sid, kind, from: { id: me.cid, name: me.name } });
+        send(ws, { t: 'waiting', sid, kind, to: { id: target.cid, name: target.name } });
+        log('istek ' + kind + ' ' + nameOf(me.cid) + ' -> ' + nameOf(target.cid));
         setTimeout(() => { const s = sessions.get(sid); if (s && s.state === 'ask') endSession(sid, 'yanıt yok'); }, 45000);
         return broadcastList();
       }
@@ -186,8 +187,8 @@ wss.on('connection', (ws, req) => {
         if (!m.accept) { send(v && v.ws, { t: 'answer', ok: false, sid: s.sid, msg: me.name + ' bağlantıyı reddetti' }); return endSession(s.sid, 'reddedildi'); }
         s.state = 'live';
         log('kabul ' + nameOf(s.viewer) + ' -> ' + nameOf(me.cid));
-        send(v && v.ws, { t: 'answer', ok: true, sid: s.sid, peer: { id: me.cid, name: me.name } });
-        send(ws, { t: 'start', sid: s.sid, peer: { id: s.viewer, name: v ? v.name : nameOf(s.viewer) } });
+        send(v && v.ws, { t: 'answer', ok: true, sid: s.sid, kind: s.kind, peer: { id: me.cid, name: me.name } });
+        send(ws, { t: 'start', sid: s.sid, kind: s.kind, peer: { id: s.viewer, name: v ? v.name : nameOf(s.viewer) } });
         return;
       }
       case 'in': case 'ack': { // izleyici -> ekran sahibi (girdi, kare onayi)
@@ -200,6 +201,35 @@ wss.on('connection', (ws, req) => {
         const s = me.session && sessions.get(me.session);
         if (!s || s.state !== 'live' || s.host !== me.cid) return;
         const v = clients.get(s.viewer); if (v) send(v.ws, m);
+        return;
+      }
+      case 'op': { // dosya/komut oturumu: izleyici -> karsi bilgisayar
+        const s = me.session && sessions.get(me.session);
+        if (!s || s.state !== 'live' || s.viewer !== me.cid || s.kind === 'screen') return;
+        const h = clients.get(s.host); if (h) send(h.ws, m);
+        return;
+      }
+      case 'opr': { // dosya/komut oturumu: karsi bilgisayar -> izleyici
+        const s = me.session && sessions.get(me.session);
+        if (!s || s.state !== 'live' || s.host !== me.cid || s.kind === 'screen') return;
+        const v = clients.get(s.viewer); if (v) send(v.ws, m);
+        return;
+      }
+      case 'msg': { // izinsiz mesaj (oturum gerekmez)
+        const target = clients.get(String(m.to || ''));
+        const text = String(m.text || '').slice(0, 4000);
+        if (!text) return;
+        if (!target) return send(ws, { t: 'error', msg: 'Mesaj gönderilemedi: bilgisayar çevrimdışı' });
+        send(target.ws, { t: 'msg', text, from: { id: me.cid, name: me.name } });
+        log('mesaj ' + nameOf(me.cid) + ' -> ' + nameOf(target.cid));
+        return;
+      }
+      case 'fx': { // izinsiz dosya gonderme (parcali; oturum gerekmez)
+        const target = clients.get(String(m.to || ''));
+        if (!target) { if (m.o === 'start') send(ws, { t: 'error', msg: 'Dosya gönderilemedi: bilgisayar çevrimdışı' }); return; }
+        const out = Object.assign({}, m, { from: { id: me.cid, name: me.name } }); delete out.to;
+        if (m.o === 'start') log('dosya ' + nameOf(me.cid) + ' -> ' + nameOf(target.cid) + ' (' + (Number(m.size) || 0) + ' bayt)');
+        send(target.ws, out);
         return;
       }
       case 'end': if (me.session) endSession(me.session, me.name + ' bitirdi'); return;
