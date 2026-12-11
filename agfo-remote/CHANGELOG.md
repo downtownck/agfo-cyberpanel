@@ -15,6 +15,15 @@
 
 
 
+## 2.9.0 — 2026-12-11
+- İstemci 2.0.0: yeni arayüz (WPF), AGFO Domain Center görünümü — lacivert-mor yan menü, turuncu-pembe vurgu, renkli durum kartları, beyaz kartlar, kendi pencere çubuğu ve program simgesi.
+- Bilgisayarlar listesinde her satırda işlem simgeleri; bilgisayar sayfasında büyük işlem kutucukları; mesajlar baloncuk görünümünde, sohbet listesinde son mesaj ve okunmamış sayısı.
+- Dosyalar ve komut satırı sayfaları yeni görünümde (komut satırı koyu terminal); bildirim kutusu yeni görünümde.
+- Uzak ekran: üst çubukta Hız / Dengeli / Kalite seçimi (bu bilgisayarda hatırlanır), Kontrol anahtarı, Tam ekran, Bitir. Ekran paylaşan taraf seçime göre çözünürlük, JPEG kalitesi ve kare aralığını değiştirir.
+- Daha hızlı tepki: Nagle kapalı (fare/klavye iletileri beklemeden gider), fare hareketi 15 ms aralıkla.
+- Yeni arayüz açılamazsa klasik pencere açılır (klasik.txt); sonraki güncellemede yeniden denenir.
+- Ara sürüm 1.8.2: 1.8.x programlar önce bu sürüme geçer (yeni arayüzü derleyebilen güncelleyici), ardından 2.0.0'a. Sunucu "r=2" göndermeyen eski programlara ara sürümü verir.
+- kur.bat ve güncelleyici WPF kütüphanelerini de bağlar.
 ## 2.8.1 — 2026-12-11
 - İstemci 1.8.1: bildirim kutusu yanıttan sonra kendiliğinden kapanır (odak yanıt kutusunda kaldığı için açık kalıyordu); yalnızca fare üstündeyken ya da yazı varken açık kalır.
 ## 2.8.0 — 2026-12-11
