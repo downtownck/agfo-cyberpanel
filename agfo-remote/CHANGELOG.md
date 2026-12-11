@@ -15,6 +15,9 @@
 
 
 
+## 2.14.0 — 2026-12-11
+- İstemci 2.3.0: görüntülü arama (bilgisayar sayfasında "Görüntülü ara", listede ve sağ tık menüsünde); karşı tarafta sağ altta "… arıyor · Katıl / Reddet" (40 sn). Sol menüde "Toplantı": toplantı başlat, misafir linkini kopyala, bilgisayarları davet et ("… sizi toplantıya çağırıyor · Katıl"). Görüşme Edge uygulama penceresinde (yoksa varsayılan tarayıcıda) açılır.
+- Kurulum: Jitsi bölümünde yeni açılan alt alan adı DNS'te henüz çözülmezken kurulum duruyordu (pipefail) — düzeltildi.
 ## 2.13.0 — 2026-12-11
 - Jitsi Meet (sesli/görüntülü görüşme ve toplantı) sunucu tarafı: meet.agfo.net.tr alt alan adı (CyberPanel + PowerDNS + Let's Encrypt), Docker ile docker-jitsi-meet stable-11509-2, web yalnızca 127.0.0.1:18140, medya UDP 10000 (firewalld). Toplantıyı yalnızca AGFO Remote kullanıcıları açar (JWT); misafir link ile katılır, bekleme odası açık.
 - Hub: "call", "callreply", "meet", "meetinvite" iletileri; welcome'da meet bayrağı.

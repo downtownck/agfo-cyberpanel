@@ -22,7 +22,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.13.0"
+APP_VERSION="2.14.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -495,8 +495,8 @@ if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/
   # 1) alt alan adi: CyberPanel (OLS sanal sunucu + PowerDNS A kaydi) ve Let's Encrypt sertifikasi
   if [ ! -f "$MVH" ] && command -v cyberpanel >/dev/null && [ -d "/usr/local/lsws/conf/vhosts/$MASTER" ]; then
     MP="$(cat /etc/cyberpanel/mysqlPassword 2>/dev/null || true)"
-    MOWNER="$(mysql -uroot -p"$MP" -N -e "select a.userName from cyberpanel.websiteFunctions_websites w join cyberpanel.loginSystem_administrator a on a.id=w.admin_id where w.domain='$MASTER'" 2>/dev/null | head -1)"
-    MPHP="$(mysql -uroot -p"$MP" -N -e "select phpSelection from cyberpanel.websiteFunctions_websites where domain='$MASTER'" 2>/dev/null | head -1 | sed 's/PHP //')"
+    MOWNER="$(mysql -uroot -p"$MP" -N -e "select a.userName from cyberpanel.websiteFunctions_websites w join cyberpanel.loginSystem_administrator a on a.id=w.admin_id where w.domain='$MASTER'" 2>/dev/null | head -1 || true)"
+    MPHP="$(mysql -uroot -p"$MP" -N -e "select phpSelection from cyberpanel.websiteFunctions_websites where domain='$MASTER'" 2>/dev/null | head -1 | sed 's/PHP //' || true)"
     say "Jitsi: $MEET_HOST alt alan adi aciliyor (sahip ${MOWNER:-admin}, PHP ${MPHP:-8.3})"
     cyberpanel createChild --masterDomain "$MASTER" --childDomain "$MEET_HOST" --owner "${MOWNER:-admin}" --php "${MPHP:-8.3}" </dev/null >"$CFG/meet-child.log" 2>&1 || true
     if [ -f "$MVH" ]; then date -Iseconds > "$CFG/meet-child-ours"; else tail -5 "$CFG/meet-child.log"; say "UYARI: $MEET_HOST alt alan adi acilamadi"; fi
@@ -537,8 +537,9 @@ if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/
       rm -rf "$TMPM"
     fi
     if [ -f "$MD/docker-compose.yml" ]; then
-      PUB_IP="$(dig +short A "$MEET_HOST" 2>/dev/null | grep -E '^[0-9.]+$' | head -1)"
-      [ -n "$PUB_IP" ] || PUB_IP="$(hostname -I | awk '{print $1}')"
+      PUB_IP="$(dig +short A "$MEET_HOST" 2>/dev/null | grep -E '^[0-9.]+$' | head -1 || true)"
+      [ -n "$PUB_IP" ] || PUB_IP="$(dig +short A "$MASTER" 2>/dev/null | grep -E '^[0-9.]+$' | head -1 || true)"
+      [ -n "$PUB_IP" ] || PUB_IP="$(hostname -I | awk '{print $1}' || true)"
       install -d -m 0750 "$MEET_DATA"
       for d in web transcripts prosody/config prosody/prosody-plugins-custom jicofo jvb jigasi jibri; do mkdir -p "$MEET_DATA/$d"; done
       python3 - "$CFG/config.json" "$MD/.env" "$MEET_DATA" "$MEET_PORT" "$MEET_HOST" "$PUB_IP" <<'PY'

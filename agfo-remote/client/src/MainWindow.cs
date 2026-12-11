@@ -65,7 +65,7 @@ namespace AgfoRemote
         string machineId;
         TextBlock mName, mHost;
         Border mBadgeHost;
-        Tile mScreen, mFiles, mShell, mMsg, mSend;
+        Tile mScreen, mFiles, mShell, mMsg, mSend, mCall;
         Toggle mTrust;
         TextBlock mTrustSub;
 
@@ -162,6 +162,8 @@ namespace AgfoRemote
             sideMachines = new StackPanel(); sideMachines.Margin = new Thickness(0, 0, 0, 4);
             nav.Children.Add(sideMachines);
             nav.Children.Add(Nav("messages", "", "Mesajlar"));
+            NavItem nm = Nav("meet", "\uE716", "Toplantı"); nm.Visibility = Visibility.Collapsed;
+            nav.Children.Add(nm);
             NavItem ns = Nav("session", "", "Oturum"); ns.Visibility = Visibility.Collapsed;
             nav.Children.Add(ns);
 
@@ -223,6 +225,7 @@ namespace AgfoRemote
             pages["computers"] = BuildComputers();
             pages["messages"] = BuildMessages();
             pages["machine"] = BuildMachine();
+            pages["meet"] = BuildMeet();
             Grid sess = new Grid(); sess.Background = T.Content; pages["session"] = sess;
             foreach (FrameworkElement p in pages.Values) { p.Visibility = Visibility.Collapsed; pageHost.Children.Add(p); }
 
@@ -307,7 +310,7 @@ namespace AgfoRemote
 
         static readonly Dictionary<string, string> Titles = new Dictionary<string, string>
         {
-            { "home", "Uzaktan Bağlantı" }, { "computers", "Bilgisayarlar" }, { "messages", "Mesajlar" }, { "session", "Oturum" }, { "machine", "Bilgisayar" }
+            { "home", "Uzaktan Bağlantı" }, { "computers", "Bilgisayarlar" }, { "messages", "Mesajlar" }, { "session", "Oturum" }, { "machine", "Bilgisayar" }, { "meet", "Toplantı" }
         };
 
         void Go(string key)
@@ -560,6 +563,7 @@ namespace AgfoRemote
                     acts.Children.Add(IconAct("", "Komut satırı", free, delegate { Request(pp.Id, "shell"); }));
                     acts.Children.Add(IconAct("", "Mesaj", true, delegate { OpenChat(pp.Id, true); }));
                     acts.Children.Add(IconAct("", "Dosya gönder", true, delegate { PickAndSend(pp.Id); }));
+                    if (meetOn) acts.Children.Add(IconAct("\uE714", "Görüntülü ara", true, delegate { Call(pp.Id); }));
                     Grid.SetColumn(acts, 3); g.Children.Add(acts);
                 }
                 Row r = new Row(g);
@@ -597,6 +601,7 @@ namespace AgfoRemote
             cm.Items.Add(new Separator());
             cm.Items.Add(Menu("Mesaj", true, delegate { OpenChat(id, true); }));
             cm.Items.Add(Menu("Dosya gönder", true, delegate { PickAndSend(id); }));
+            if (meetOn) { cm.Items.Add(new Separator()); cm.Items.Add(Menu("Görüntülü ara", true, delegate { Call(id); })); }
             cm.PlacementTarget = at; cm.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
             cm.IsOpen = true;
         }
@@ -673,6 +678,8 @@ namespace AgfoRemote
             mMsg = new Tile("", "Mesaj gönder", T.Hot); mMsg.Click += delegate { OpenChat(machineId, true); };
             mSend = new Tile("", "Dosya gönder", T.Green); mSend.Click += delegate { PickAndSend(machineId); };
             w2.Children.Add(mMsg); w2.Children.Add(mSend);
+            mCall = new Tile("\uE714", "Görüntülü ara", T.Purple); mCall.Click += delegate { Call(machineId); };
+            w2.Children.Add(mCall);
             s.Children.Add(w2);
             return Scroll(s);
         }
@@ -699,6 +706,7 @@ namespace AgfoRemote
             bool on = p != null && p.Online, free = SessionFree() && on && !p.Busy;
             mScreen.Enabled = mFiles.Enabled = mShell.Enabled = free;
             mMsg.Enabled = mSend.Enabled = on;
+            mCall.Enabled = on && meetOn; mCall.Visibility = meetOn ? Visibility.Visible : Visibility.Collapsed;
             if (page == "machine") pageTitle.Text = mName.Text;
         }
 
@@ -966,6 +974,116 @@ namespace AgfoRemote
             });
         }
 
+        // ---------------- gorusme ve toplanti (Jitsi Meet) ----------------
+        bool meetOn;
+        string meetRoom, meetGuest, meetSelf;
+        readonly HashSet<string> invited = new HashSet<string>();
+        TextBlock meetState;
+        Border meetLinkBox;
+        TextBox meetLink;
+        StackPanel meetPeople;
+        Pill meetStart, meetRejoin;
+
+        void Call(string id)
+        {
+            if (id == null || !meetOn) return;
+            hub.SendJson(Json.Make("t", "call", "to", id));
+        }
+
+        // Gorusme penceresi: Edge varsa uygulama penceresi olarak, yoksa varsayilan tarayicida
+        void OpenMeeting(string url)
+        {
+            if (string.IsNullOrEmpty(url)) return;
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("msedge", "--app=\"" + url + "\" --new-window") { UseShellExecute = true }); return; } catch { }
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception ex) { SetStatus("Görüşme açılamadı: " + ex.Message, false); }
+        }
+
+        void IncomingInvite(string id, string name, string text, string url, Action decline)
+        {
+            if (toast == null)
+            {
+                toast = new ToastWindow();
+                toast.Reply += delegate (string p, string t) { SendTo(p, t); };
+                toast.OpenChat += delegate (string p) { ShowMain(); OpenChat(p, true); };
+            }
+            toast.ShowCall(id, name, text, "Katıl", delegate { OpenMeeting(url); }, decline);
+            if (!IsActive) { try { Native.FlashWindow(new WindowInteropHelper(this).Handle, true); } catch { } }
+        }
+
+        FrameworkElement BuildMeet()
+        {
+            StackPanel s = new StackPanel(); s.Margin = new Thickness(28, 24, 28, 24);
+            Border hero = new Border(); hero.Background = T.Purple; hero.CornerRadius = new CornerRadius(14); hero.Padding = new Thickness(26, 22, 26, 22);
+            hero.Effect = T.Shadow(); hero.Margin = new Thickness(0, 0, 0, 22);
+            DockPanel hd = new DockPanel();
+            meetStart = new Pill("Toplantı başlat", "", "hot"); meetStart.Padding = new Thickness(22, 10, 22, 11); meetStart.FontSizeText = 15;
+            meetStart.VerticalAlignment = VerticalAlignment.Center;
+            meetStart.Click += delegate { hub.SendJson(Json.Make("t", "meet")); };
+            hd.Children.Add(meetStart); DockPanel.SetDock(meetStart, Dock.Right);
+            StackPanel ht = new StackPanel();
+            ht.Children.Add(T.Tx("Toplantı", 26, Brushes.White, true));
+            meetState = T.Tx("Görüntülü ve sesli · ekran paylaşımı · misafir linki", 14, T.BA(215, 0xffffff), false);
+            ht.Children.Add(meetState);
+            hd.Children.Add(ht);
+            hero.Child = hd;
+            s.Children.Add(hero);
+
+            StackPanel lk = new StackPanel();
+            DockPanel lr = new DockPanel();
+            Pill copy = new Pill("Kopyala", "", "blue"); copy.Margin = new Thickness(8, 0, 0, 0);
+            copy.Click += delegate { try { System.Windows.Clipboard.SetText(meetLink.Text); SetStatus("Misafir linki kopyalandı", true); } catch { } };
+            meetRejoin = new Pill("Toplantıya dön", "", "outline"); meetRejoin.Margin = new Thickness(8, 0, 0, 0);
+            meetRejoin.Click += delegate { OpenMeeting(meetSelf); };
+            lr.Children.Add(meetRejoin); DockPanel.SetDock(meetRejoin, Dock.Right);
+            lr.Children.Add(copy); DockPanel.SetDock(copy, Dock.Right);
+            Field lf = new Field(""); meetLink = lf.Box; meetLink.IsReadOnly = true;
+            lr.Children.Add(lf);
+            lk.Children.Add(T.Caps("Misafir linki", T.Dim));
+            lk.Children.Add(lr);
+            meetLinkBox = T.Section("", "Davet", T.Violet, lk, null);
+            meetLinkBox.Margin = new Thickness(0, 0, 0, 22);
+            meetLinkBox.Visibility = Visibility.Collapsed;
+            s.Children.Add(meetLinkBox);
+
+            meetPeople = new StackPanel(); meetPeople.Margin = new Thickness(-12, 0, -12, 0);
+            Border pc = T.Section("", "Bilgisayarları davet et", T.Accent, meetPeople, null);
+            s.Children.Add(pc);
+            return Scroll(s);
+        }
+
+        void RefreshMeet()
+        {
+            if (meetPeople == null) return;
+            bool live = meetRoom != null;
+            meetLinkBox.Visibility = live ? Visibility.Visible : Visibility.Collapsed;
+            if (live) meetLink.Text = meetGuest;
+            meetStart.Text = live ? "Yeni toplantı" : "Toplantı başlat";
+            meetState.Text = live ? "Toplantı açık · linki paylaşın ya da bilgisayarları davet edin" : "Görüntülü ve sesli · ekran paylaşımı · misafir linki";
+            meetPeople.Children.Clear();
+            foreach (Peer p in peers)
+            {
+                if (p.Me || !p.Online) continue;
+                Peer pp = p;
+                DockPanel d = new DockPanel();
+                Border av = T.Avatar(p.Name, 34); av.Margin = new Thickness(0, 0, 12, 0);
+                d.Children.Add(av); DockPanel.SetDock(av, Dock.Left);
+                bool done = invited.Contains(p.Id);
+                Pill inv = new Pill(done ? "Davet edildi" : "Davet et", done ? "" : "", done ? "outline" : "blue");
+                inv.Enabled = live && !done; inv.VerticalAlignment = VerticalAlignment.Center;
+                inv.Click += delegate { hub.SendJson(Json.Make("t", "meetinvite", "room", meetRoom, "to", new List<object> { pp.Id })); invited.Add(pp.Id); RefreshMeet(); };
+                d.Children.Add(inv); DockPanel.SetDock(inv, Dock.Right);
+                StackPanel tx = new StackPanel(); tx.VerticalAlignment = VerticalAlignment.Center;
+                tx.Children.Add(T.Tx(p.Name, 14.5, T.Ink, true));
+                tx.Children.Add(T.Tx(p.Host, 12.5, T.Dim, false));
+                d.Children.Add(tx);
+                Row r = new Row(d); r.Cursor = Cursors.Arrow;
+                meetPeople.Children.Add(r);
+            }
+            if (meetPeople.Children.Count == 0) { TextBlock e = T.Tx("Çevrimiçi bilgisayar yok", 14, T.Dim, false); e.Margin = new Thickness(12, 4, 12, 4); meetPeople.Children.Add(e); }
+            else if (!live) { TextBlock e = T.Tx("Önce toplantıyı başlatın", 13, T.Dim, false); e.Margin = new Thickness(12, 6, 12, 0); meetPeople.Children.Add(e); }
+        }
+
         // ---------------- yasam dongusu ----------------
         protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
         {
@@ -1036,10 +1154,42 @@ namespace AgfoRemote
                 case "welcome":
                     myId = Json.Str(Json.Obj(m, "me"), "id");
                     latest = Json.Str(m, "cv");
+                    meetOn = Json.Bool(m, "meet");
+                    navs["meet"].Visibility = meetOn ? Visibility.Visible : Visibility.Collapsed;
+                    UpdateUi();
                     Updater.Log("baglandi, surum " + Program.Version + " (yeni arayuz), sunucudaki " + latest);
                     TryUpdate();
                     break;
                 case "peers": FillPeers(m); break;
+                case "call":
+                    {
+                        Dictionary<string, object> fr = Json.Obj(m, "from");
+                        string cid = Json.Str(fr, "id"), cname = Json.Str(fr, "name"), url = Json.Str(m, "url"), room = Json.Str(m, "room");
+                        names[cid] = cname;
+                        IncomingInvite(cid, cname, "Görüntülü arıyor", url, delegate { hub.SendJson(Json.Make("t", "callreply", "to", cid, "room", room, "ok", false)); });
+                        break;
+                    }
+                case "callurl":
+                    OpenMeeting(Json.Str(m, "url"));
+                    SetStatus(Json.Str(Json.Obj(m, "to"), "name") + " aranıyor…", true);
+                    break;
+                case "callreply":
+                    if (!Json.Bool(m, "ok")) { SetStatus(Json.Str(Json.Obj(m, "from"), "name") + " görüşmeyi kabul etmedi", false); Notify(Json.Str(Json.Obj(m, "from"), "id"), Json.Str(Json.Obj(m, "from"), "name"), "Görüşmeyi kabul etmedi", false); }
+                    break;
+                case "meeturl":
+                    meetRoom = Json.Str(m, "room"); meetGuest = Json.Str(m, "guest"); meetSelf = Json.Str(m, "url");
+                    invited.Clear();
+                    RefreshMeet();
+                    OpenMeeting(meetSelf);
+                    break;
+                case "meetinvite":
+                    {
+                        Dictionary<string, object> fr = Json.Obj(m, "from");
+                        string cid = Json.Str(fr, "id"), cname = Json.Str(fr, "name");
+                        names[cid] = cname;
+                        IncomingInvite(cid, cname, "Sizi toplantıya çağırıyor", Json.Str(m, "url"), null);
+                        break;
+                    }
                 case "error": Info(Json.Str(m, "msg"), true); break;
                 case "waiting":
                     waitingSid = Json.Str(m, "sid");
@@ -1533,6 +1683,7 @@ namespace AgfoRemote
             quickMsg.Enabled = quickFile.Enabled = targetId != null;
             if (waitingSid == null) connectBtn.Enabled = free && targetId != null && connected;
             RefreshComputers();
+            RefreshMeet();
             if (machineId != null) UpdateMachine();
         }
 
