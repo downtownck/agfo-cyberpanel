@@ -56,7 +56,7 @@ namespace AgfoRemote
             timer = new Timer(); timer.Interval = 1000;
             timer.Tick += delegate
             {
-                if (ContainsFocus || ClientRectangle.Contains(PointToClient(Cursor.Position)) || reply.TextLength > 0) return;
+                if (ClientRectangle.Contains(PointToClient(Cursor.Position)) || reply.TextLength > 0) return;
                 if (--left <= 0) Hide();
             };
         }

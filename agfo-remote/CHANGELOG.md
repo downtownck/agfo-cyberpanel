@@ -14,6 +14,9 @@
 
 
 
+
+## 2.8.1 — 2026-12-11
+- İstemci 1.8.1: bildirim kutusu yanıttan sonra kendiliğinden kapanır (odak yanıt kutusunda kaldığı için açık kalıyordu); yalnızca fare üstündeyken ya da yazı varken açık kalır.
 ## 2.8.0 — 2026-12-11
 - İstemci 1.8.0: gelen mesajda sağ alt köşede bildirim kutusu — gönderen, mesaj, yanıt kutusu + Gönder, Aç (sohbete gider). Odak çalmaz; üzerine gelince/yazarken açık kalır, ~15 sn sonra kapanır. O sohbet açık ve pencere öndeyse gösterilmez. Gelen dosya bildirimi de aynı kutuda.
 ## 2.7.4 — 2026-12-11
