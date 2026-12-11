@@ -1,5 +1,11 @@
 # AGFO Remote — Değişiklikler
 
+## 1.1.0 — 2026-12-11
+- Token'lı giriş: yeni giriş geçidi (`agfo-remote-gate`, HTTPS 8832). Menü linkindeki sabit token doğrulanır, her tıklamada 60 dakikalık **tek kullanımlık** MeshCentral jetonu üretilip panele yönlendirilir; şifre ve 2FA sorulmaz.
+- CyberPanel menüsü geçide gider (yalnızca CyberPanel yöneticisine görünür).
+- AGFO Domain Center menüsüne "Remote" girdisi (`/etc/agfo/dc-extra-links.json`, yalnızca bu aracın girdisi; kaldırmada silinir).
+- MeshCentral `loginCookieEncryptionKey` kurulumda üretilir ve korunur; geçit 10 hatalı denemede IP'yi 15 dk kilitler.
+
 ## 1.0.2 — 2026-12-11
 - Düzeltme: ilk yönetici hesabı adımı `timeout: failed to run command 'asuser'` hatasıyla duruyordu (`timeout` shell fonksiyonu çalıştıramaz); komut sırası `asuser timeout …` olarak düzeltildi.
 

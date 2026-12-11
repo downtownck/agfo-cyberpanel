@@ -27,6 +27,27 @@ fi
 rm -f /usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py
 rm -rf /var/lib/agfo/remote-menu
 
+# Domain Center kaydi (yalnizca bu aracin girdisi)
+if [ -f /etc/agfo/dc-extra-links.json ]; then
+  python3 - /etc/agfo/dc-extra-links.json <<'PY'
+import json, os, sys
+p = sys.argv[1]
+try:
+    items = json.load(open(p, encoding="utf-8"))
+except (OSError, ValueError):
+    sys.exit(0)
+if isinstance(items, list):
+    n = [e for e in items if not (isinstance(e, dict) and e.get("agfo_slug") == "agfo-remote")]
+    if n != items:
+        st = os.stat(p)
+        fd = os.open(p + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, st.st_mode & 0o7777)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(n, f, ensure_ascii=False, indent=1)
+        os.replace(p + ".tmp", p)
+PY
+  [ -x /usr/local/sbin/agfo-dc-tools-sync ] && /usr/local/sbin/agfo-dc-tools-sync >/dev/null 2>&1
+fi
+
 # yedek
 if [ "${AGFO_UNINSTALL_BACKUP:-0}" = 1 ] && [ -d "$DIR" ]; then
   B="/root/agfo-uninstall-$SLUG-$VER-$(date +%Y%m%d%H%M%S).tar.gz"
@@ -34,8 +55,8 @@ if [ "${AGFO_UNINSTALL_BACKUP:-0}" = 1 ] && [ -d "$DIR" ]; then
 fi
 
 # servisler
-systemctl disable --now agfo-remote-certwatch.timer agfo-remote >/dev/null 2>&1 || true
-rm -f /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-certwatch.service /etc/systemd/system/agfo-remote-certwatch.timer
+systemctl disable --now agfo-remote-certwatch.timer agfo-remote-gate agfo-remote >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-certwatch.service /etc/systemd/system/agfo-remote-certwatch.timer
 systemctl daemon-reload
 
 # port (manifestteki araclarla)
@@ -70,11 +91,12 @@ rm -f "$MANIFEST"
 
 # iz denetimi
 LEFT=""
-for f in /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-certwatch.timer \
+for f in /etc/systemd/system/agfo-remote.service /etc/systemd/system/agfo-remote-gate.service /etc/systemd/system/agfo-remote-certwatch.timer \
          /usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py /var/lib/agfo/menu.d/$SLUG.json /var/lib/agfo/remote-menu; do
   [ -e "$f" ] && LEFT="$LEFT $f"
 done
 [ -f "$TPL" ] && grep -q "agfo-menu:$SLUG:" "$TPL" && LEFT="$LEFT $TPL(menu blogu)"
+[ -f /etc/agfo/dc-extra-links.json ] && grep -q '"agfo-remote"' /etc/agfo/dc-extra-links.json && LEFT="$LEFT dc-extra-links(girdi)"
 if [ "${AGFO_KEEP_CONFIG:-0}" != 1 ]; then
   [ -e "$DIR" ] && LEFT="$LEFT $DIR"
   id agfo-remote >/dev/null 2>&1 && LEFT="$LEFT kullanici:agfo-remote"

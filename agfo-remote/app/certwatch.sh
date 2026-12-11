@@ -9,5 +9,5 @@ KEY="$(python3 -c "import json;print(json.load(open('$CFG'))['tls']['key'])")"
 if cmp -s "$CERT" "$DATA/webserver-cert-public.crt" && cmp -s "$KEY" "$DATA/webserver-cert-private.key"; then exit 0; fi
 install -m 0644 -o agfo-remote -g agfo-remote "$CERT" "$DATA/webserver-cert-public.crt"
 install -m 0600 -o agfo-remote -g agfo-remote "$KEY" "$DATA/webserver-cert-private.key"
-systemctl restart agfo-remote
+systemctl restart agfo-remote agfo-remote-gate
 echo "sertifika guncellendi, servis yeniden baslatildi"

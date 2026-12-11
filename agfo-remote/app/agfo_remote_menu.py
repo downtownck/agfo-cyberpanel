@@ -1,4 +1,7 @@
-"""AGFO Remote: CyberPanel menu linki (yalnizca CyberPanel yoneticisine)."""
+"""AGFO Remote: CyberPanel menu linki (yalnizca CyberPanel yoneticisine).
+
+Link giris gecidine gider; gecit her tiklamada tek kullanimlik MeshCentral jetonu uretir.
+"""
 import json, os, re, stat
 from urllib.parse import urlencode, urlsplit, urlunsplit
 from django import template
@@ -41,6 +44,6 @@ def agfo_remote_menu_url(context):
         token = auth.get('login_token') if isinstance(auth, dict) else None
         if auth.get('token_login') is not True or not isinstance(token, str) or re.fullmatch(r'[A-Za-z0-9_-]{32,256}', token) is None:
             return base
-        return base + '?' + urlencode({'key': token})
+        return base + '?' + urlencode({'t': token})
     except Exception:
         return ''

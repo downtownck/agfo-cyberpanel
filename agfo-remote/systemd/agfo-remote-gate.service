@@ -1,0 +1,15 @@
+[Unit]
+Description=AGFO Remote giris gecidi (token -> tek kullanimlik MeshCentral jetonu)
+After=network-online.target agfo-remote.service
+
+[Service]
+Type=simple
+User=agfo-remote
+Group=agfo-remote
+ExecStart=/opt/agfo-remote/node/bin/node /opt/agfo-remote/app/gate.js
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

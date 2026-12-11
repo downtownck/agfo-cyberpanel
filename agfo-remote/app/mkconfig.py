@@ -35,9 +35,10 @@ def save(path, data, mode):
 
 
 def main():
-    agfo_path, mc_path, host, port, cert, key = sys.argv[1:7]
+    agfo_path, mc_path, host, port, cert, key, gate_path, gate_port = sys.argv[1:9]
     allow = os.environ.get("AGFO_RMT_ALLOW_IPS", "")
     port = int(port)
+    gate_port = int(gate_port)
 
     cfg = load(agfo_path)
     cfg["port"] = port
@@ -53,7 +54,30 @@ def main():
     if allow:
         cfg["allow_ips"] = [x.strip() for x in allow.split(",") if x.strip()]
     cfg.setdefault("allow_ips", [])
+    # giris gecidi: menulerdeki sabit token -> her tiklamada tek kullanimlik MeshCentral jetonu
+    gate = cfg.setdefault("gate", {})
+    gate["port"] = gate_port
+    gate["public_url"] = "https://%s:%d/" % (host, gate_port)
+    gt = gate.get("token")
+    if not isinstance(gt, str) or len(gt) < 32 or not gt.isalnum():
+        gate["token"] = new_key() + new_key()[:8]
+    gate["user"] = os.environ.get("AGFO_RMT_GATE_USER") or gate.get("user") or "admin"
+    ck = gate.get("cookie_key")
+    if not isinstance(ck, str) or len(ck) != 160:
+        gate["cookie_key"] = secrets.token_hex(80)  # MeshCentral loginCookieEncryptionKey: 80 bayt
     save(agfo_path, cfg, 0o600)
+    save(gate_path, {
+        "port": gate_port,
+        "bind": "0.0.0.0",
+        "cert": os.path.join(os.path.dirname(mc_path), "webserver-cert-public.crt"),
+        "key": os.path.join(os.path.dirname(mc_path), "webserver-cert-private.key"),
+        "token": gate["token"],
+        "cookie_key": gate["cookie_key"],
+        "login_key": auth["login_token"],
+        "user": "user//" + gate["user"].lower(),
+        "mesh_url": cfg["public_url"],
+        "allow_ips": cfg["allow_ips"],
+    }, 0o600)
 
     mc = load(mc_path)
     mc["$schema"] = "https://raw.githubusercontent.com/Ylianst/MeshCentral/master/meshcentral-config-schema.json"
@@ -70,6 +94,7 @@ def main():
         "agentPong": 300,
         "npmPath": "/opt/agfo-remote/node/bin/npm",
         "cookieIpCheck": True,
+        "loginCookieEncryptionKey": gate["cookie_key"],
     })
     st.setdefault("autoBackup", {"backupIntervalHours": 24, "keepLastDaysBackup": 14,
                                  "backupPath": "/opt/agfo-remote/mc/meshcentral-backups"})

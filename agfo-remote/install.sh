@@ -5,6 +5,8 @@
 #
 # Ortam degiskenleri (hepsi istege bagli):
 #   AGFO_RMT_PORT=8831           dis port (web paneli + ajan baglantisi)
+#   AGFO_RMT_GATE_PORT=8832      giris gecidi portu (menu linki: token -> tek kullanimlik jeton)
+#   AGFO_RMT_GATE_USER=admin     gecidin oturum actigi MeshCentral kullanicisi
 #   AGFO_RMT_HOST=agfocert.net   panel ve ajanlarin baglanacagi alan adi
 #   AGFO_RMT_CERT / AGFO_RMT_KEY sertifika dosyalari (verilmezse LE / CyberPanel sertifikasi)
 #   AGFO_RMT_ALLOW_IPS=1.2.3.4   panele giris yapabilecek IP'ler (virgulle; ajanlari etkilemez)
@@ -12,7 +14,7 @@
 #   AGFO_RMT_MC_VERSION=1.3.2    MeshCentral surumu (verilmezse npm'deki en yeni)
 #   AGFO_RMT_ADMIN_EMAIL=...     ilk yonetici hesabinin e-postasi
 set -euo pipefail
-APP_VERSION="1.0.2"
+APP_VERSION="1.1.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -20,6 +22,9 @@ CFG="$DIR/config"
 MC="$DIR/mc"
 DATA="$MC/meshcentral-data"
 PORT="${AGFO_RMT_PORT:-8831}"
+GATE_PORT="${AGFO_RMT_GATE_PORT:-8832}"
+GATE_DIR="$DIR/gate"
+DC_EXTRA=/etc/agfo/dc-extra-links.json
 HOST="${AGFO_RMT_HOST:-agfocert.net}"
 NODE_MAJOR="${AGFO_RMT_NODE_MAJOR:-24}"
 CP=/usr/local/CyberCP/baseTemplate
@@ -37,6 +42,7 @@ die() { echo "[$SLUG] HATA: $*" >&2; exit 1; }
 for c in python3 curl tar sha256sum runuser; do command -v "$c" >/dev/null || die "$c yok"; done
 [ "$(tr -d '[:space:]' < "$HERE/VERSION")" = "$APP_VERSION" ] || die "VERSION ile APP_VERSION uyusmuyor"
 if ss -ltn "( sport = :$PORT )" 2>/dev/null | grep -q LISTEN && ! systemctl is-active -q "$SLUG"; then die "port $PORT dolu"; fi
+if ss -ltn "( sport = :$GATE_PORT )" 2>/dev/null | grep -q LISTEN && ! systemctl is-active -q "$SLUG-gate"; then die "port $GATE_PORT dolu"; fi
 case "$(uname -m)" in
   x86_64) NARCH=linux-x64 ;;
   aarch64) NARCH=linux-arm64 ;;
@@ -50,6 +56,7 @@ id agfo-remote >/dev/null 2>&1 || useradd --system --home-dir "$DIR" --shell /us
 install -d -m 0755 "$DIR" "$DIR/app" /var/lib/agfo/installed "/var/lib/agfo/packages/$SLUG"
 install -d -m 0700 "$CFG"
 install -d -m 0750 -o agfo-remote -g agfo-remote "$MC" "$DATA"
+install -d -m 0700 -o agfo-remote -g agfo-remote "$GATE_DIR"
 cp -a "$HERE/app/." "$DIR/app/"
 cp -a "$HERE/VERSION" "$HERE/uninstall.sh" "$HERE/README.md" "$DIR/"
 chown -R root:root "$DIR/app"; chmod 755 "$DIR/app"; chmod 0644 "$DIR/app/"*
@@ -93,7 +100,7 @@ if [ -z "$MC_VER" ]; then
 fi
 [ -n "$MC_VER" ] || die "MeshCentral surumu okunamadi (registry.npmjs.org erisimi?)"
 CUR_MC="$(python3 -c "import json;print(json.load(open('$MC/node_modules/meshcentral/package.json'))['version'])" 2>/dev/null || true)"
-systemctl stop "$SLUG" >/dev/null 2>&1 || true
+systemctl stop "$SLUG" "$SLUG-gate" >/dev/null 2>&1 || true
 if [ "$CUR_MC" != "$MC_VER" ]; then
   say "MeshCentral $MC_VER kuruluyor (onceki: ${CUR_MC:-yok})"
   ( cd "$MC" && asuser "$NPM" install --no-audit --no-fund --omit=dev "meshcentral@$MC_VER" > "$CFG/npm-install.log" 2>&1 ) || { tail -20 "$CFG/npm-install.log"; die "npm install meshcentral basarisiz"; }
@@ -114,8 +121,9 @@ if command -v openssl >/dev/null && ! openssl x509 -in "$CERT" -noout -checkhost
 fi
 
 # --- ayarlar ---
-PUBLIC_URL="$(python3 "$DIR/app/mkconfig.py" "$CFG/config.json" "$DATA/config.json" "$HOST" "$PORT" "$CERT" "$KEY")"
-chown agfo-remote:agfo-remote "$DATA/config.json"
+PUBLIC_URL="$(python3 "$DIR/app/mkconfig.py" "$CFG/config.json" "$DATA/config.json" "$HOST" "$PORT" "$CERT" "$KEY" "$GATE_DIR/gate.json" "$GATE_PORT")"
+chown agfo-remote:agfo-remote "$DATA/config.json" "$GATE_DIR/gate.json"
+GATE_URL="$(python3 -c "import json;c=json.load(open('$CFG/config.json'))['gate'];print(c['public_url']+'?t='+c['token'])")"
 install -m 0644 -o agfo-remote -g agfo-remote "$CERT" "$DATA/webserver-cert-public.crt"
 install -m 0600 -o agfo-remote -g agfo-remote "$KEY" "$DATA/webserver-cert-private.key"
 
@@ -136,9 +144,9 @@ fi
 chown -R agfo-remote:agfo-remote "$MC"
 
 # --- servisler ---
-cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
+cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-gate.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
 systemctl daemon-reload
-systemctl enable "$SLUG" >/dev/null 2>&1
+systemctl enable "$SLUG" "$SLUG-gate" >/dev/null 2>&1
 systemctl restart "$SLUG"
 systemctl enable --now agfo-remote-certwatch.timer >/dev/null 2>&1
 say "servis bekleniyor"
@@ -150,14 +158,18 @@ for _ in $(seq 1 120); do
   sleep 3
 done
 [ "$ok" = 1 ] || { journalctl -u "$SLUG" -n 30 --no-pager; die "MeshCentral yanit vermiyor"; }
+systemctl restart "$SLUG-gate"; sleep 2
+[ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$GATE_PORT/healthz" || true)" = 200 ] || { journalctl -u "$SLUG-gate" -n 20 --no-pager; die "giris gecidi yanit vermiyor"; }
 
 # --- port ---
 VIA=""
 if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
-  firewall-cmd -q --add-port="$PORT/tcp" || true
-  firewall-cmd -q --permanent --add-port="$PORT/tcp" && VIA=firewalld
+  for p in "$PORT" "$GATE_PORT"; do
+    firewall-cmd -q --add-port="$p/tcp" || true
+    firewall-cmd -q --permanent --add-port="$p/tcp" && VIA=firewalld
+  done
 elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-  ufw allow "$PORT/tcp" >/dev/null && VIA=ufw
+  ufw allow "$PORT/tcp" >/dev/null && ufw allow "$GATE_PORT/tcp" >/dev/null && VIA=ufw
 fi
 
 # --- CyberPanel menusu (yalnizca CyberPanel yoneticisine gorunur) ---
@@ -170,7 +182,8 @@ if [ -f "$TPL" ]; then
   python3 - "$CFG/config.json" "$MIRROR_DIR/access.json" <<'PY'
 import json, os, pwd, sys
 c = json.load(open(sys.argv[1]))
-m = {"public_url": c["public_url"], "port": c["port"], "auth": c["auth"]}
+g = c["gate"]
+m = {"public_url": g["public_url"], "port": g["port"], "auth": {"login_token": g["token"], "token_login": True}}
 fd = os.open(sys.argv[2] + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 os.write(fd, json.dumps(m, indent=2).encode()); os.close(fd)
 try:
@@ -220,6 +233,30 @@ J
   fi
 fi
 
+# --- Domain Center menusu (elle eklenen araclar dosyasi; giris anahtarli adres, 0600 root) ---
+DC_OK=0
+if [ -d /etc/agfo ] || [ -x /usr/local/sbin/agfo-dc-tools-sync ]; then
+  install -d -m 0755 /etc/agfo
+  python3 - "$DC_EXTRA" "$GATE_URL" <<'PY'
+import json, os, sys
+p, url = sys.argv[1:3]
+try:
+    items = json.load(open(p, encoding="utf-8"))
+    if not isinstance(items, list):
+        items = []
+except (OSError, ValueError):
+    items = []
+items = [e for e in items if not (isinstance(e, dict) and e.get("agfo_slug") == "agfo-remote")]
+items.append({"server": "Netcup", "label": "Remote", "icon": "display", "url": url, "agfo_slug": "agfo-remote"})
+fd = os.open(p + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w", encoding="utf-8") as f:
+    json.dump(items, f, ensure_ascii=False, indent=1)
+os.replace(p + ".tmp", p)
+PY
+  DC_OK=1
+  [ -x /usr/local/sbin/agfo-dc-tools-sync ] && /usr/local/sbin/agfo-dc-tools-sync >/dev/null 2>&1 || true
+fi
+
 # --- paket arsivi ---
 if [ -n "${AGFO_PKG_ZIP:-}" ] && [ -f "$AGFO_PKG_ZIP" ]; then
   cp -f "$AGFO_PKG_ZIP" "/var/lib/agfo/packages/$SLUG/$SLUG-$APP_VERSION.zip"
@@ -228,22 +265,23 @@ elif command -v zip >/dev/null; then
 fi
 
 # --- manifest ---
-python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" <<'PY'
+python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" <<'PY'
 import json, os, sys, datetime
-p, ver, port, via, menu, nodev, mcv = sys.argv[1:8]
+p, ver, port, via, menu, nodev, mcv, gport, dc = sys.argv[1:10]
 m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.now().isoformat(timespec="seconds"),
      "server": "netcup",
      "paths": ["/opt/agfo-remote"],
-     "units": ["agfo-remote.service", "agfo-remote-certwatch.service", "agfo-remote-certwatch.timer"],
-     "ports": [{"port": int(port), "via": via}] if via else [],
+     "units": ["agfo-remote.service", "agfo-remote-gate.service", "agfo-remote-certwatch.service", "agfo-remote-certwatch.timer"],
+     "ports": [{"port": int(port), "via": via}, {"port": int(gport), "via": via}] if via else [],
      "users": ["agfo-remote"],
-     "files_added": ["/etc/systemd/system/agfo-remote.service", "/etc/systemd/system/agfo-remote-certwatch.service",
+     "files_added": ["/etc/systemd/system/agfo-remote.service", "/etc/systemd/system/agfo-remote-gate.service", "/etc/systemd/system/agfo-remote-certwatch.service",
                      "/etc/systemd/system/agfo-remote-certwatch.timer", "/root/agfo-remote-credentials.txt"]
                     + (["/usr/local/CyberCP/baseTemplate/templatetags/agfo_remote_menu.py",
                         "/var/lib/agfo/menu.d/agfo-remote.json", "/var/lib/agfo/remote-menu/access.json"] if menu == "1" else []),
      "directories_added": ["/var/lib/agfo/remote-menu"] if menu == "1" else [],
      "files_patched": [{"path": "/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html",
                         "marker": "agfo-menu:agfo-remote"}] if menu == "1" else [],
+     "entries_added": [{"path": "/etc/agfo/dc-extra-links.json", "key": "agfo_slug", "value": "agfo-remote"}] if dc == "1" else [],
      "packages": [], "cron": [],
      "menu": "/var/lib/agfo/menu.d/agfo-remote.json", "shared": [],
      "upstream": {"node": nodev, "meshcentral": mcv}}
@@ -255,8 +293,9 @@ PY
 echo "============================================================"
 echo " AGFO Remote $APP_VERSION (MeshCentral $MC_VER, Node $NODE_VER)"
 echo " Panel      : $PUBLIC_URL  (giris anahtari olmadan 404 doner)"
-echo " Menu       : $([ $MENU_OK = 1 ] && echo 'CyberPanel -> AGFO Remote (yalnizca yonetici)' || echo 'eklenmedi')"
+echo " Giris      : token'li menu linki -> tek kullanimlik jeton (sifre/2FA sorulmaz), gecit portu $GATE_PORT"
+echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"
 [ -n "$NEWPW" ] && echo " Ilk giris  : $CRED  (ilk giriste 2FA kurulumu zorunlu)"
-[ -z "$VIA" ] && echo " UYARI: port $PORT sunucu icinde acilmadi (firewalld/ufw yok); dis guvenlik duvarinda TCP $PORT acin."
+[ -z "$VIA" ] && echo " UYARI: port $PORT/$GATE_PORT sunucu icinde acilmadi (firewalld/ufw yok); dis guvenlik duvarinda acin."
 echo " Kaldirma   : bash /opt/agfo-remote/uninstall.sh"
 echo "============================================================"
