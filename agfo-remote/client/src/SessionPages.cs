@@ -283,11 +283,14 @@ namespace AgfoRemote
 
             Border inRow = new Border(); inRow.Padding = new Thickness(16, 10, 16, 12); inRow.BorderBrush = T.BA(30, 0xffffff); inRow.BorderThickness = new Thickness(0, 1, 0, 0);
             DockPanel id = new DockPanel();
-            prompt = T.Tx("PS> ", 13.5, T.B(0x7cc4ff), true); prompt.FontFamily = T.Mono; prompt.VerticalAlignment = VerticalAlignment.Center;
+            prompt = T.Tx("PS> ", 13.5, T.B(0x7cc4ff), true); prompt.FontFamily = T.Mono; prompt.VerticalAlignment = VerticalAlignment.Top; prompt.Margin = new Thickness(0, 3, 0, 0);
             prompt.TextTrimming = TextTrimming.CharacterEllipsis; prompt.MaxWidth = 420;
             id.Children.Add(prompt); DockPanel.SetDock(prompt, Dock.Left);
             input = new TextBox(); input.Background = Brushes.Transparent; input.BorderThickness = new Thickness(0); input.Foreground = Brushes.White;
             input.CaretBrush = Brushes.White; input.FontFamily = T.Mono; input.FontSize = 13.5; input.Padding = new Thickness(4, 2, 4, 2);
+            // cok satirli betik yapistirilabilir: Enter gonderir, Shift+Enter yeni satir
+            input.AcceptsReturn = true; input.AcceptsTab = true; input.TextWrapping = TextWrapping.NoWrap;
+            input.MaxHeight = 160; input.VerticalScrollBarVisibility = ScrollBarVisibility.Auto; input.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
             input.PreviewKeyDown += OnKey;
             id.Children.Add(input);
             inRow.Child = id;
@@ -311,19 +314,20 @@ namespace AgfoRemote
 
         void OnKey(object s, KeyEventArgs e)
         {
+            if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) != 0) return; // yeni satir
             if (e.Key == Key.Enter)
             {
                 e.Handled = true;
-                string c = input.Text;
+                string c = input.Text.Replace("\r\n", "\n").TrimEnd();
                 if (c.Trim().Length == 0) return;
                 if (c.Trim() == "cls" || c.Trim() == "clear") { log.Clear(); input.Clear(); return; }
-                Append(prompt.Text + c);
+                Append(prompt.Text + c.Replace("\n", "\r\n>> "));
                 hub.SendJson(Json.Make("t", "op", "o", "in", "s", c));
                 history.Add(c); hpos = history.Count; input.Clear();
                 stop.Enabled = true;
             }
-            else if (e.Key == Key.Up && history.Count > 0) { e.Handled = true; hpos = Math.Max(0, hpos - 1); input.Text = history[hpos]; input.CaretIndex = input.Text.Length; }
-            else if (e.Key == Key.Down && history.Count > 0) { e.Handled = true; hpos = Math.Min(history.Count, hpos + 1); input.Text = hpos < history.Count ? history[hpos] : ""; input.CaretIndex = input.Text.Length; }
+            else if (e.Key == Key.Up && history.Count > 0 && input.LineCount <= 1) { e.Handled = true; hpos = Math.Max(0, hpos - 1); input.Text = history[hpos]; input.CaretIndex = input.Text.Length; }
+            else if (e.Key == Key.Down && history.Count > 0 && input.LineCount <= 1) { e.Handled = true; hpos = Math.Min(history.Count, hpos + 1); input.Text = hpos < history.Count ? history[hpos] : ""; input.CaretIndex = input.Text.Length; }
         }
 
         void Append(string line)

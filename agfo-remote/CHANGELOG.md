@@ -15,6 +15,9 @@
 
 
 
+## 2.10.1 — 2026-12-11
+- İstemci 2.0.2: komut satırı kalıcı PowerShell oturumunda çalışır (Windows PowerShell 5.1, program içinde) — değişkenler, fonksiyonlar ve klasör komutlar arasında korunur; tüm çıktı akışları (Write-Host dahil) görünür. Oturum açılamazsa eski tek komut kipine döner.
+- Komut kutusu çok satırlı: betik yapıştırılabilir; Enter çalıştırır, Shift+Enter yeni satır.
 ## 2.10.0 — 2026-12-11
 - İstemci 2.0.1: uzak ekran sayfasında Dosyalar ve PowerShell düğmeleri — ekranın sağında panel açılır, ayrıca izin istenmez (ekran oturumunun içinde çalışır). Karşı taraftaki bilgi çubuğu kullanılanı yazar ("· dosyalar", "· komut satırı").
 - Ortak pano (üst çubukta "Pano" anahtarı, varsayılan açık, bu bilgisayarda hatırlanır): kopyalanan metin iki yönde anında geçer; uzak bilgisayarda kopyalanan dosya/klasör buraya aktarılıp panoya konur; buradaki dosyalar uzak ekranda Ctrl+V ile önce aktarılır, gelince yapıştırılır. Sınır 200 MB.

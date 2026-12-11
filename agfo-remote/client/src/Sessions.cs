@@ -152,11 +152,16 @@ namespace AgfoRemote
                 banner.Show();
             }
             cwd = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            try { ps = new PsSession(cwd, delegate (string k, string t) { if (k == "cwd") cwd = t; Out(k, t); }); }
+            catch (Exception ex) { ps = null; Updater.Log("powershell oturumu acilamadi, tek komut kipine gecildi: " + ex.Message); }
             Out("cwd", cwd);
         }
 
+        PsSession ps;
+
         void Exec(string cmd)
         {
+            if (ps != null) { if (!ps.Run(cmd)) Out("err", "Önceki komut sürüyor; bitmesini bekleyin ya da Durdur'a basın"); return; }
             if (proc != null) { Out("err", "Önceki komut sürüyor; bitmesini bekleyin ya da Durdur'a basın"); return; }
             string script = "$ProgressPreference='SilentlyContinue'; Set-Location -LiteralPath '" + cwd.Replace("'", "''") + "'; " +
                 "try { & {\n" + cmd + "\n} 2>&1 | Out-String -Stream -Width 220 } catch { $_ | Out-String -Stream -Width 220 }; " +
@@ -194,6 +199,7 @@ namespace AgfoRemote
 
         void Kill()
         {
+            if (ps != null) { if (ps.Stop()) Out("err", "Komut durduruldu"); return; }
             Process p = proc; proc = null;
             if (p == null) return;
             try { if (!p.HasExited) p.Kill(); } catch { }
@@ -210,9 +216,117 @@ namespace AgfoRemote
         public void Stop()
         {
             stopped = true;
+            if (ps != null) { ps.Dispose(); ps = null; }
             Process p = proc; proc = null;
             if (p != null) { try { if (!p.HasExited) p.Kill(); } catch { } }
             if (banner != null) { try { banner.Close(); } catch { } banner = null; }
         }
+    }
+
+    // Kalici PowerShell oturumu (Windows PowerShell 5.1, bu islemin icinde). Degiskenler, fonksiyonlar ve klasor
+    // komutlar arasinda korunur; cok satirli betikler calisir. Kutuphane derleme gerektirmesin diye yansima ile kullanilir.
+    internal class PsSession : IDisposable
+    {
+        static readonly Type PsType, RfType;
+        static PsSession()
+        {
+            System.Reflection.Assembly a = System.Reflection.Assembly.Load("System.Management.Automation, Version=3.0.0.0, Culture=neutral, PublicKeyToken=31bf3856ad364e35");
+            PsType = a.GetType("System.Management.Automation.PowerShell", true);
+            RfType = a.GetType("System.Management.Automation.Runspaces.RunspaceFactory", true);
+        }
+
+        readonly object runspace;
+        readonly Action<string, string> output;  // tur (out, err, cwd, done), metin
+        readonly object lk = new object();
+        object current;
+        bool busy, disposed;
+
+        public PsSession(string startDir, Action<string, string> outp)
+        {
+            output = outp;
+            runspace = RfType.GetMethod("CreateRunspace", Type.EmptyTypes).Invoke(null, null);
+            runspace.GetType().GetMethod("Open", Type.EmptyTypes).Invoke(runspace, null);
+            object proxy = runspace.GetType().GetProperty("SessionStateProxy").GetValue(runspace, null);
+            proxy.GetType().GetMethod("SetVariable", new[] { typeof(string), typeof(object) }).Invoke(proxy, new object[] { "__agfo", new AgfoShellSink(this) });
+            Invoke("$ProgressPreference='SilentlyContinue'; try { [Console]::OutputEncoding = [Text.Encoding]::GetEncoding([Globalization.CultureInfo]::CurrentCulture.TextInfo.OEMCodePage) } catch {}; try { Set-ExecutionPolicy -Scope Process Bypass -Force -ErrorAction SilentlyContinue } catch {}; Set-Location -LiteralPath '" + startDir.Replace("'", "''") + "'");
+        }
+
+        internal void Emit(string kind, string text) { if (!disposed) output(kind, text); }
+
+        object NewPs(string script)
+        {
+            object p = PsType.GetMethod("Create", Type.EmptyTypes).Invoke(null, null);
+            PsType.GetProperty("Runspace").SetValue(p, runspace, null);
+            PsType.GetMethod("AddScript", new[] { typeof(string) }).Invoke(p, new object[] { script });
+            return p;
+        }
+
+        void Invoke(string script)
+        {
+            object p = NewPs(script);
+            try { PsType.GetMethod("Invoke", Type.EmptyTypes).Invoke(p, null); }
+            finally { ((IDisposable)p).Dispose(); }
+        }
+
+        // false: onceki komut suruyor
+        public bool Run(string cmd)
+        {
+            lock (lk) { if (busy || disposed) return false; busy = true; }
+            string script =
+                "try { . {\n" + cmd + "\n} *>&1 | Out-String -Stream -Width 220 | ForEach-Object { $__agfo.Line($_) } } " +
+                "catch { $_ | Out-String -Stream -Width 220 | ForEach-Object { $__agfo.Err($_) } }; " +
+                "$__agfo.Cwd((Get-Location).Path)";
+            System.Threading.Thread t = new System.Threading.Thread(delegate ()
+            {
+                object p = null;
+                try
+                {
+                    p = NewPs(script);
+                    lock (lk) current = p;
+                    PsType.GetMethod("Invoke", Type.EmptyTypes).Invoke(p, null);
+                }
+                catch (System.Reflection.TargetInvocationException ex)
+                {
+                    Exception e = ex.InnerException ?? ex;
+                    if (!(e.GetType().Name.Contains("PipelineStopped"))) Emit("err", e.Message);
+                }
+                catch (Exception ex) { Emit("err", ex.Message); }
+                finally
+                {
+                    lock (lk) { current = null; busy = false; }
+                    try { if (p != null) ((IDisposable)p).Dispose(); } catch { }
+                    Emit("done", "");
+                }
+            });
+            t.IsBackground = true;
+            t.Start();
+            return true;
+        }
+
+        public bool Stop()
+        {
+            object p;
+            lock (lk) p = current;
+            if (p == null) return false;
+            try { PsType.GetMethod("Stop", Type.EmptyTypes).Invoke(p, null); } catch { }
+            return true;
+        }
+
+        public void Dispose()
+        {
+            disposed = true;
+            Stop();
+            try { ((IDisposable)runspace).Dispose(); } catch { }
+        }
+    }
+
+    // PowerShell betiginin ciktiyi gonderdigi nesne ($__agfo)
+    public class AgfoShellSink
+    {
+        readonly PsSession s;
+        internal AgfoShellSink(object owner) { s = (PsSession)owner; }
+        public void Line(string t) { s.Emit("out", t ?? ""); }
+        public void Err(string t) { if (t != null && t.Trim().Length > 0) s.Emit("err", t); }
+        public void Cwd(string t) { if (!string.IsNullOrEmpty(t)) s.Emit("cwd", t); }
     }
 }
