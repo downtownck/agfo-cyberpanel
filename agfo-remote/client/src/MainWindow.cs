@@ -108,7 +108,7 @@ namespace AgfoRemote
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
 
             WindowChrome wc = new WindowChrome();
-            wc.CaptionHeight = 52; wc.ResizeBorderThickness = new Thickness(6); wc.GlassFrameThickness = new Thickness(0);
+            wc.CaptionHeight = 0; wc.ResizeBorderThickness = new Thickness(6); wc.GlassFrameThickness = new Thickness(0);
             wc.CornerRadius = new CornerRadius(0); wc.UseAeroCaptionButtons = false;
             WindowChrome.SetWindowChrome(this, wc);
 
@@ -134,6 +134,7 @@ namespace AgfoRemote
             TextBlock bt = T.Tx("AGFO Remote", 17, Brushes.White, true); bt.Margin = new Thickness(10, 0, 0, 1); bt.VerticalAlignment = VerticalAlignment.Center;
             brand.Children.Add(bt);
             sd.Children.Add(brand); DockPanel.SetDock(brand, Dock.Top);
+            brand.Background = Brushes.Transparent; brand.MouseLeftButtonDown += DragArea;
 
             // altta: bu bilgisayar + baglanti durumu
             Border me = new Border(); me.Margin = new Thickness(12, 8, 12, 14); me.Padding = new Thickness(12, 10, 12, 10);
@@ -178,6 +179,7 @@ namespace AgfoRemote
             pageTitle = T.Tx("", 18, T.Ink, true); pageTitle.VerticalAlignment = VerticalAlignment.Center; pageTitle.Margin = new Thickness(28, 0, 0, 2);
             tb.Children.Add(pageTitle);
             right.Children.Add(topBar); DockPanel.SetDock(topBar, Dock.Top);
+            topBar.MouseLeftButtonDown += DragArea;
 
             // izin istegi seridi
             acceptBar = new Border(); acceptBar.Visibility = Visibility.Collapsed; acceptBar.Background = T.B(0xfff1ec);
@@ -249,6 +251,31 @@ namespace AgfoRemote
             UpdateUi();
             if (!hidden) Show();
             hub.Start();
+        }
+
+        // ust cubuktan surukleme; cift tikla buyut/kucult
+        void DragArea(object s, MouseButtonEventArgs e)
+        {
+            if (fullscreen) return;
+            if (e.ClickCount == 2) { WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized; e.Handled = true; return; }
+            if (WindowState == WindowState.Maximized)
+            {
+                // buyutulmusken suruklenince eski boyuta donup imlecin altinda kal
+                Point p = e.GetPosition(this);
+                double rx = p.X / ActualWidth;
+                Point sp = PointToScreenDip(e);
+                WindowState = WindowState.Normal;
+                Left = sp.X - RestoreBounds.Width * rx; Top = sp.Y - 20;
+            }
+            try { DragMove(); } catch { }
+        }
+
+        Point PointToScreenDip(MouseButtonEventArgs e)
+        {
+            Point sp = PointToScreen(e.GetPosition(this));
+            PresentationSource src = PresentationSource.FromVisual(this);
+            if (src != null && src.CompositionTarget != null) sp = src.CompositionTarget.TransformFromDevice.Transform(sp);
+            return sp;
         }
 
         Pill WinBtn(string glyph)
