@@ -114,6 +114,7 @@ function keyRows() {
   let h = '<table>';
   for (const k of ks) {
     h += '<tr><td class="l"><b>' + esc(k.label) + '</b></td><td><code>' + esc(k.key.slice(0, 6)) + '…</code></td><td style="text-align:right;white-space:nowrap">' +
+      '<button type="button" class="copy" data-l="' + esc(personBase() + 'k/' + k.key + '/paket.zip') + '">Link</button> ' +
       '<a class="btn copy" href="/ayarlar/paket.zip?t=' + esc(cfg.token) + '&amp;k=' + esc(k.id) + '">İndir</a> ' +
       (ks.length > 1 ? '<button type="button" class="del" data-k="' + esc(k.id) + '">Sil</button>' : '') + '</td></tr>';
   }
@@ -398,7 +399,9 @@ const km=document.getElementById('km'),kl=document.getElementById('kl'),ml=docum
 function kmsg(r){km.textContent=r.message||'';km.className='msg '+(r.ok?'ok':'err');if(r.html!=null)kl.innerHTML=r.html}
 document.getElementById('bk').onclick=async(e)=>{const n=document.getElementById('kad');if(!n.value.trim())return;e.target.disabled=true;
 kmsg(await post('/ayarlar/anahtar',{t:f.t.value,label:n.value}));n.value='';e.target.disabled=false};
-kl.onclick=async(e)=>{const d=e.target.closest('.del');if(!d)return;
+kl.onclick=async(e)=>{const c=e.target.closest('button.copy');
+if(c){try{await navigator.clipboard.writeText(c.dataset.l);c.textContent='Kopyalandı';setTimeout(()=>c.textContent='Link',2000)}catch(x){prompt('İndirme linki',c.dataset.l)}return}
+const d=e.target.closest('.del');if(!d)return;
 if(d.dataset.k&&confirm('Bu anahtarla kurulan bilgisayarlar bağlanamaz. Silinsin mi?'))kmsg(await post('/ayarlar/anahtar-sil',{t:f.t.value,id:d.dataset.k}));
 if(d.dataset.eski&&confirm('Eski kişi linkleriyle bağlanan bilgisayarlar bağlanamaz. Kaldırılsın mı?'))kmsg(await post('/ayarlar/eski-sil',{t:f.t.value}))};
 function h(v){return String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -507,7 +510,18 @@ const server = https.createServer({
   // kisi sayfasi (herkese acik, kisiye ozel token): program + 6 haneli kod
   const km = url.pathname.match(/^\/k\/([A-Za-z0-9]{20,64})(\/indir|\/paket\.zip|\/guncelle\.json)?$/);
   if (km && req.method === 'GET') {
-    const p = loadPeople().find((x) => x.token === km[1]) || (km[2] === '/guncelle.json' && keyByValue(km[1]) ? { name: 'anahtar ' + keyByValue(km[1]).label } : null);
+    const kk = (km[2] === '/guncelle.json' || km[2] === '/paket.zip') ? keyByValue(km[1]) : null;
+    // sabit indirme linki: /k/<ekip anahtari>/paket.zip -> her zaman sunucudaki en guncel program
+    if (kk && km[2] === '/paket.zip') {
+      try {
+        const z = clientPackage(null, kk);
+        log('paket (sabit link) ' + ip + ' anahtar=' + kk.label);
+        res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': z.length, 'Cache-Control': 'no-store',
+          'Content-Disposition': 'attachment; filename="AGFO-Remote.zip"' });
+        return res.end(z);
+      } catch (e) { log('paket hata ' + e.message); return send(res, 500, 'Paket hazirlanamadi'); }
+    }
+    const p = loadPeople().find((x) => x.token === km[1]) || (kk ? { name: 'anahtar ' + kk.label } : null);
     if (!p) return send(res, 404);
     if (km[2] === '/indir') { log('indir ' + ip + ' ' + p.name); return streamAgent(p, res); }
     if (km[2] === '/guncelle.json') {

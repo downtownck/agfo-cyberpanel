@@ -32,8 +32,15 @@ namespace AgfoRemote
         readonly Panel statusDot;
         readonly Button acceptYes, acceptNo;
         readonly List<Button> navButtons = new List<Button>();
-        Button navHome, navComputers, navMessages, navSession;
-        Control pageHome, pageComputers, pageMessages, pageSession;
+        Button navHome, navComputers, navMessages, navSession, navMachine;
+        Control pageHome, pageComputers, pageMessages, pageSession, pageMachine;
+
+        // sol menude bagli bilgisayarlar + secilen bilgisayarin sayfasi
+        ListBox sideList;
+        string machineId;
+        Label mName, mHost, mState;
+        Button mScreen, mFiles, mShell, mMsg, mSend;
+        string menuTarget;
 
         // Uzaktan Baglanti sayfasi
         Label nameLabel, hostLabel;
@@ -123,11 +130,15 @@ namespace AgfoRemote
             pageComputers = BuildComputers();
             pageMessages = BuildMessages();
             pageSession = new Panel(); pageSession.Dock = DockStyle.Fill; pageSession.BackColor = Color.White;
-            foreach (Control p in new Control[] { pageHome, pageComputers, pageMessages, pageSession }) { p.Visible = false; content.Controls.Add(p); }
+            pageMachine = BuildMachine();
+            foreach (Control p in new Control[] { pageHome, pageComputers, pageMessages, pageSession, pageMachine }) { p.Visible = false; content.Controls.Add(p); }
             content.Controls.Add(acceptBar);
 
+            navMachine = Nav("", pageMachine); navMachine.Visible = false;
             navSession = Nav("Oturum", pageSession); navSession.Visible = false;
             navMessages = Nav("Mesajlar", pageMessages);
+            sideList = BuildSideList();
+            side.Controls.Add(sideList);
             navComputers = Nav("Bilgisayarlar", pageComputers);
             navHome = Nav("Uzaktan Bağlantı", pageHome);
             // Dock=Top: sonra eklenen ustte durur -> Uzaktan Baglanti, Bilgisayarlar, Mesajlar, Oturum
@@ -182,6 +193,7 @@ namespace AgfoRemote
                 n.Font = new Font("Segoe UI", 10.5f, on ? FontStyle.Bold : FontStyle.Regular);
                 ((Control)n.Tag).Visible = on;
             }
+            if (b != navMachine && sideList != null && sideList.SelectedIndex >= 0) { sideList.ClearSelected(); machineId = null; }
             if (b == navMessages) { if (chatPeer != null) { unread.Remove(chatPeer); RefreshConvs(); } }
             if (b == navSession && viewerPage is ViewerForm) ((ViewerForm)viewerPage).FocusScreen();
             if (b == navSession && viewerPage is ShellForm) ((ShellForm)viewerPage).FocusInput();
@@ -299,14 +311,14 @@ namespace AgfoRemote
             Panel listPad = new Panel(); listPad.Dock = DockStyle.Fill; listPad.Padding = new Padding(20, 0, 16, 0); listPad.Controls.Add(list);
 
             actions = new ContextMenuStrip(); actions.Font = new Font("Segoe UI", 10f);
-            actions.Items.Add("Ekranı gör", null, delegate { Request(SelectedId(), "screen"); });
-            actions.Items.Add("Dosyalara eriş", null, delegate { Request(SelectedId(), "files"); });
-            actions.Items.Add("Komut satırı", null, delegate { Request(SelectedId(), "shell"); });
-            actions.Items.Add("Mesaj", null, delegate { OpenChat(SelectedId(), true); });
-            actions.Items.Add("Dosya gönder", null, delegate { PickAndSend(SelectedId()); });
+            actions.Items.Add("Ekranı gör", null, delegate { Request(menuTarget, "screen"); });
+            actions.Items.Add("Dosyalara eriş", null, delegate { Request(menuTarget, "files"); });
+            actions.Items.Add("Komut satırı", null, delegate { Request(menuTarget, "shell"); });
+            actions.Items.Add("Mesaj", null, delegate { OpenChat(menuTarget, true); });
+            actions.Items.Add("Dosya gönder", null, delegate { PickAndSend(menuTarget); });
             actions.Opening += delegate (object s, System.ComponentModel.CancelEventArgs e)
             {
-                if (SelectedId() == null) { e.Cancel = true; return; }
+                if (menuTarget == null) { e.Cancel = true; return; }
                 bool free = SessionFree();
                 for (int i = 0; i < 3; i++) actions.Items[i].Enabled = free;
             };
@@ -316,7 +328,8 @@ namespace AgfoRemote
                 ListViewItem it = list.GetItemAt(e.X, e.Y);
                 if (it == null) return;
                 it.Selected = true;
-                if (SelectedId() != null) actions.Show(list, e.Location);
+                menuTarget = SelectedId();
+                if (menuTarget != null) actions.Show(list, e.Location);
             };
 
             Panel foot = new Panel(); foot.Dock = DockStyle.Bottom; foot.Height = 52; foot.BackColor = Ui.Side; foot.Padding = new Padding(20, 11, 16, 11);
@@ -338,6 +351,102 @@ namespace AgfoRemote
             if (list.SelectedItems.Count == 0) return null;
             Peer p = list.SelectedItems[0].Tag as Peer;
             return (p == null || p.Me || !p.Online) ? null : p.Id;
+        }
+
+        // ---------------- sol menude bagli bilgisayarlar ----------------
+        ListBox BuildSideList()
+        {
+            ListBox lb = new ListBox(); lb.Dock = DockStyle.Top; lb.BorderStyle = BorderStyle.None; lb.BackColor = Ui.Side;
+            lb.DrawMode = DrawMode.OwnerDrawFixed; lb.ItemHeight = 30; lb.IntegralHeight = false; lb.Height = 0;
+            lb.Margin = new Padding(0, 0, 0, 6); lb.Cursor = Cursors.Hand;
+            lb.DrawItem += delegate (object s, DrawItemEventArgs e)
+            {
+                if (e.Index < 0 || e.Index >= lb.Items.Count) return;
+                Peer p = (Peer)lb.Items[e.Index];
+                bool sel = (e.State & DrawItemState.Selected) != 0;
+                using (SolidBrush bg = new SolidBrush(sel ? Color.White : Ui.Side)) e.Graphics.FillRectangle(bg, e.Bounds);
+                if (sel) using (SolidBrush bar = new SolidBrush(Ui.Violet)) e.Graphics.FillRectangle(bar, e.Bounds.X, e.Bounds.Y + 6, 4, e.Bounds.Height - 12);
+                e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                using (SolidBrush dot = new SolidBrush(p.Busy ? Ui.Violet : Ui.Ok)) e.Graphics.FillEllipse(dot, e.Bounds.X + 30, e.Bounds.Y + 11, 9, 9);
+                TextRenderer.DrawText(e.Graphics, p.Name, new Font("Segoe UI", 10f, sel ? FontStyle.Bold : FontStyle.Regular),
+                    new Rectangle(e.Bounds.X + 46, e.Bounds.Y, e.Bounds.Width - 50, e.Bounds.Height), Ui.Ink,
+                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+            };
+            lb.MouseDown += delegate (object s, MouseEventArgs e)
+            {
+                int i = lb.IndexFromPoint(e.Location);
+                if (i < 0 || i >= lb.Items.Count) return;
+                Peer p = (Peer)lb.Items[i];
+                lb.SelectedIndex = i;
+                ShowMachine(p.Id);
+                if (e.Button == MouseButtons.Right) { menuTarget = p.Id; actions.Show(lb, e.Location); }
+            };
+            return lb;
+        }
+
+        void RefreshSideList()
+        {
+            List<Peer> on = new List<Peer>();
+            foreach (Peer p in peers) if (p.Online && !p.Me) on.Add(p);
+            sideList.BeginUpdate();
+            sideList.Items.Clear();
+            foreach (Peer p in on) { sideList.Items.Add(p); if (p.Id == machineId && pageMachine.Visible) sideList.SelectedItem = p; }
+            sideList.EndUpdate();
+            sideList.Height = Math.Min(on.Count, 10) * sideList.ItemHeight + (on.Count > 0 ? 4 : 0);
+            if (machineId != null) UpdateMachine();
+        }
+
+        Control BuildMachine()
+        {
+            Panel p = new Panel(); p.Dock = DockStyle.Fill; p.BackColor = Color.White; p.Padding = new Padding(28, 26, 28, 10);
+            FlowLayoutPanel f = new FlowLayoutPanel(); f.Dock = DockStyle.Fill; f.FlowDirection = FlowDirection.TopDown; f.WrapContents = false; f.AutoScroll = true;
+            mName = Ui.Title(""); mName.Font = new Font("Segoe UI", 20f, FontStyle.Bold); mName.Margin = new Padding(0, 0, 0, 2);
+            mHost = Ui.Small("", false); mHost.Font = new Font("Segoe UI", 10.5f); mHost.Margin = new Padding(2, 0, 0, 4);
+            mState = Ui.Small("", true); mState.Margin = new Padding(2, 0, 0, 24);
+            f.Controls.Add(mName); f.Controls.Add(mHost); f.Controls.Add(mState);
+            f.Controls.Add(Ui.Small("Uzaktan bağlantı (karşı taraftan izin istenir)", true));
+            FlowLayoutPanel r1 = new FlowLayoutPanel(); r1.AutoSize = true; r1.WrapContents = false; r1.Margin = new Padding(0, 8, 0, 22);
+            mScreen = Ui.Btn("Ekranı gör", Color.FromArgb(29, 120, 240), 150); mScreen.Height = 44; mScreen.Margin = new Padding(0, 0, 10, 0);
+            mFiles = Ui.Btn("Dosyalara eriş", Ui.Violet, 150); mFiles.Height = 44; mFiles.Margin = new Padding(0, 0, 10, 0);
+            mShell = Ui.Btn("Komut satırı", Ui.Violet, 150); mShell.Height = 44; mShell.Margin = new Padding(0);
+            mScreen.Click += delegate { Request(machineId, "screen"); };
+            mFiles.Click += delegate { Request(machineId, "files"); };
+            mShell.Click += delegate { Request(machineId, "shell"); };
+            r1.Controls.Add(mScreen); r1.Controls.Add(mFiles); r1.Controls.Add(mShell);
+            f.Controls.Add(r1);
+            f.Controls.Add(Ui.Small("İzinsiz", true));
+            FlowLayoutPanel r2 = new FlowLayoutPanel(); r2.AutoSize = true; r2.WrapContents = false; r2.Margin = new Padding(0, 8, 0, 0);
+            mMsg = Ui.Btn("Mesaj gönder", Ui.Orange, 150); mMsg.Height = 40; mMsg.Margin = new Padding(0, 0, 10, 0);
+            mSend = Ui.Btn("Dosya gönder", Ui.Orange, 150); mSend.Height = 40; mSend.Margin = new Padding(0);
+            mMsg.Click += delegate { OpenChat(machineId, true); };
+            mSend.Click += delegate { PickAndSend(machineId); };
+            r2.Controls.Add(mMsg); r2.Controls.Add(mSend);
+            f.Controls.Add(r2);
+            p.Controls.Add(f);
+            return p;
+        }
+
+        void ShowMachine(string id)
+        {
+            machineId = id;
+            UpdateMachine();
+            Select(navMachine);
+        }
+
+        void UpdateMachine()
+        {
+            Peer p = null;
+            foreach (Peer x in peers) if (x.Id == machineId) p = x;
+            if (p == null) { mName.Text = NameOf(machineId); mHost.Text = ""; mState.Text = "Çevrimdışı"; mState.ForeColor = Ui.Dim; }
+            else
+            {
+                mName.Text = p.Name; mHost.Text = p.Host;
+                mState.Text = !p.Online ? "Çevrimdışı" : p.Busy ? "Oturumda" : "Çevrimiçi";
+                mState.ForeColor = !p.Online ? Ui.Dim : p.Busy ? Ui.Violet : Ui.Ok;
+            }
+            bool on = p != null && p.Online, free = SessionFree() && on && !p.Busy;
+            mScreen.Enabled = mFiles.Enabled = mShell.Enabled = free;
+            mMsg.Enabled = mSend.Enabled = on;
         }
 
         // ---------------- Mesajlar ----------------
@@ -706,6 +815,7 @@ namespace AgfoRemote
             targetBox.EndUpdate();
 
             RefreshConvs();
+            RefreshSideList();
             UpdateUi();
         }
 
@@ -723,6 +833,7 @@ namespace AgfoRemote
             bool sel = SelectedId() != null;
             bScreen.Enabled = bFiles.Enabled = bShell.Enabled = sel && free;
             bMsg.Enabled = bSend.Enabled = sel;
+            if (machineId != null && mScreen != null) UpdateMachine();
         }
 
         string NameOf(string id) { string n; return names.TryGetValue(id ?? "", out n) ? n : "Bilgisayar"; }

@@ -7,6 +7,10 @@
 
 
 
+
+## 2.6.0 — 2026-12-11
+- İstemci 1.6.0: bağlı bilgisayarlar sol menüde "Bilgisayarlar" altında; tıklayınca sağda bilgisayar sayfası (Ekranı gör, Dosyalara eriş, Komut satırı, Mesaj gönder, Dosya gönder); sağ tıkla aynı işlemler.
+- Sabit indirme linki: /k/<ekip anahtarı>/paket.zip her zaman sunucudaki en güncel programı verir; panelde her anahtarın yanında "Link" (kopyala).
 ## 2.5.1 — 2026-12-11
 - İstemci 1.5.1: 2 dakikadır hareketsiz aktarım güncellemeyi engellemez (1.4.0'da takılı kalan aktarım otomatik güncellemeyi sürekli erteliyordu).
 - Güncelleme beklerken durum çubuğunda neden yazar; güncelleme kararları ve hataları %LOCALAPPDATA%\AGFO Remote\agfo-remote.log dosyasına yazılır.
