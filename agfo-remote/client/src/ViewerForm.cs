@@ -13,7 +13,10 @@ namespace AgfoRemote
         readonly string sid;
         readonly ScreenBox box;
         readonly CheckBox control;
+        readonly Label stats;
         bool closedByServer;
+        Bitmap back;
+        int statFrames; long statBytes; DateTime statT0 = DateTime.UtcNow;
 
         public ViewerForm(Hub h, string sessionId, string peer)
         {
@@ -32,6 +35,11 @@ namespace AgfoRemote
             l.Text = peer; l.ForeColor = Color.White; l.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
             l.AutoSize = true; l.Location = new Point(12, 10);
             bar.Controls.Add(l);
+
+            stats = new Label();
+            stats.ForeColor = Color.FromArgb(201, 205, 242); stats.Font = new Font("Segoe UI", 9f);
+            stats.AutoSize = true; stats.Location = new Point(200, 12);
+            bar.Controls.Add(stats);
 
             control = new CheckBox();
             control.Text = "Kontrol"; control.Checked = true; control.ForeColor = Color.White;
@@ -63,18 +71,48 @@ namespace AgfoRemote
         public string Sid { get { return sid; } }
         public bool ControlOn { get { return control.Checked; } }
 
-        public void OnFrame(byte[] jpeg)
+        // Ileti: [tur=2][u16 W][u16 H][u16 adet] + adet x ([u16 x][u16 y][u16 w][u16 h][u32 boy][JPEG])
+        public void OnFrame(byte[] data)
         {
             try
             {
-                Bitmap bmp;
-                using (MemoryStream ms = new MemoryStream(jpeg))
-                using (Image img = Image.FromStream(ms))
-                    bmp = new Bitmap(img);
-                box.SetImage(bmp);
+                using (MemoryStream ms = new MemoryStream(data))
+                using (BinaryReader br = new BinaryReader(ms))
+                {
+                    if (br.ReadByte() == 2)
+                    {
+                        int w = br.ReadUInt16(), h = br.ReadUInt16(), n = br.ReadUInt16();
+                        if (back == null || back.Width != w || back.Height != h)
+                        {
+                            Bitmap nb = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+                            using (Graphics g0 = Graphics.FromImage(nb)) g0.Clear(Color.Black);
+                            back = nb; box.SetImage(nb);
+                        }
+                        using (Graphics g = Graphics.FromImage(back))
+                        {
+                            for (int i = 0; i < n; i++)
+                            {
+                                int x = br.ReadUInt16(), y = br.ReadUInt16(), rw = br.ReadUInt16(), rh = br.ReadUInt16();
+                                int len = (int)br.ReadUInt32();
+                                byte[] j = br.ReadBytes(len);
+                                using (MemoryStream js = new MemoryStream(j))
+                                using (Image img = Image.FromStream(js))
+                                    g.DrawImage(img, new Rectangle(x, y, rw, rh));
+                            }
+                        }
+                        box.Invalidate();
+                    }
+                }
             }
             catch { }
             hub.SendJson(Json.Make("t", "ack"));
+            statFrames++; statBytes += data.Length;
+            double sec = (DateTime.UtcNow - statT0).TotalSeconds;
+            if (sec >= 1)
+            {
+                stats.Text = string.Format("{0:0} kare/sn · {1:0} KB/sn", statFrames / sec, statBytes / 1024.0 / sec);
+                statFrames = 0; statBytes = 0; statT0 = DateTime.UtcNow;
+            }
         }
 
         public void SendInput(string e, int x, int y, int b, int d, int vk)
@@ -96,7 +134,7 @@ namespace AgfoRemote
         {
             ReleaseModifiers();
             if (!closedByServer) hub.SendJson(Json.Make("t", "end"));
-            box.SetImage(null);
+            box.SetImage(null); back = null;
             base.OnFormClosed(e);
         }
     }

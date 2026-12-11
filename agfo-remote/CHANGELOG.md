@@ -1,5 +1,10 @@
 # AGFO Remote — Değişiklikler
 
+
+## 2.1.0 — 2026-12-11
+- İstemci 1.1.0: ekran 64×64 parçalara bölünüyor, yalnızca değişen parçalar gönderiliyor (fare hareketi birkaç KB).
+- Aynı anda 3 iletiye kadar yolda; sunucu gidiş-dönüşü beklenmiyor.
+- İzleyici üst çubuğunda anlık hız: kare/sn ve KB/sn.
 ## 2.0.0 — 2026-12-11
 - **AGFO Remote uygulaması** (kendi istemcimiz, `client/`): C# 5 / .NET Framework 4 WinForms, dış kütüphane yok. Kişi listesi ve çevrimiçi durum, çift tıkla bağlan, karşı tarafta izin penceresi (40 sn sonra kendiliğinden ret), ekran paylaşımı (JPEG, değişince gönderim, onaylı akış), fare/klavye (SendInput), "X ekranınızı görüyor · Bitir" çubuğu, sistem tepsisi, Windows ile başlat.
 - Kurulum: kişi linkinden kişiye özel `AGFO-Remote.zip` (kaynak + `kur.bat` + kişisel anahtar). `kur.bat` programı Windows'taki `csc.exe` ile o bilgisayarda derler, `%LOCALAPPDATA%\AGFO Remote` altına kurar, kısayol ve otomatik başlatma ekler. `kaldir.bat` kaldırır.

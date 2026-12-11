@@ -6,7 +6,7 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -15,7 +15,7 @@ namespace AgfoRemote
     internal class HostSession
     {
         const int MaxWidth = 1600;
-        const long Quality = 60L;
+        const long Quality = 55L;
 
         readonly Hub hub;
         readonly string sid;
@@ -23,9 +23,8 @@ namespace AgfoRemote
         BannerForm banner;
         Thread worker;
         volatile bool running;
-        int credit = 1;              // izleyici onayi gelmeden en fazla 1 kare
+        int credit = 3;              // izleyici onayi gelmeden en fazla 3 ileti yolda
         readonly object gate = new object();
-        byte[] lastHash;
         int lastW, lastH;
 
         public HostSession(Hub h, string sessionId, string peerName) { hub = h; sid = sessionId; peer = peerName; }
@@ -52,7 +51,8 @@ namespace AgfoRemote
         public void OnMessage(Dictionary<string, object> m)
         {
             string t = Json.Str(m, "t");
-            if (t == "ack") { lock (gate) { credit = 1; Monitor.PulseAll(gate); } return; }
+            if (t == "ack") { lock (gate) { credit = Math.Min(MaxCredit, credit + 1); Monitor.PulseAll(gate); } return; }
+            if (t == "in" && Json.Str(m, "e") == "full") { ForceFull(); return; }
             if (t != "in" || !running) return;
             string e = Json.Str(m, "e");
             switch (e)
@@ -66,12 +66,19 @@ namespace AgfoRemote
             }
         }
 
+        // Ekran parcalara (Tile x Tile) bolunur; yalnizca degisen parcalar, satir satir birlesik
+        // dikdortgenler halinde JPEG olarak gonderilir. Ileti bicimi (ikili):
+        //   [1 bayt tur=2][u16 W][u16 H][u16 adet] + adet x ([u16 x][u16 y][u16 w][u16 h][u32 boy][JPEG])
+        const int Tile = 64;
+        const int MaxCredit = 3;
+        byte[] prev;
+
         void Loop()
         {
             ImageCodecInfo jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/jpeg");
             EncoderParameters ep = new EncoderParameters(1);
             ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, Quality);
-            MD5 md5 = MD5.Create();
+            lock (gate) credit = MaxCredit;
             while (running)
             {
                 lock (gate)
@@ -80,58 +87,126 @@ namespace AgfoRemote
                     if (!running) break;
                 }
                 DateTime t0 = DateTime.UtcNow;
-                byte[] frame = null;
-                try { frame = Capture(jpeg, ep); } catch { }
-                if (frame != null)
+                byte[] msg = null;
+                try { msg = CaptureDiff(jpeg, ep); } catch { }
+                if (msg != null)
                 {
-                    byte[] h = md5.ComputeHash(frame);
-                    if (lastHash == null || !h.SequenceEqual(lastHash))
-                    {
-                        lastHash = h;
-                        lock (gate) credit = 0;
-                        hub.SendBinary(frame);
-                    }
+                    lock (gate) credit--;
+                    hub.SendBinary(msg);
                 }
                 int spent = (int)(DateTime.UtcNow - t0).TotalMilliseconds;
-                Thread.Sleep(Math.Max(40, 120 - spent));   // en fazla ~8-10 kare/sn
+                Thread.Sleep(Math.Max(15, 50 - spent));
             }
         }
 
-        byte[] Capture(ImageCodecInfo jpeg, EncoderParameters ep)
+        public void ForceFull() { prev = null; }
+
+        byte[] CaptureDiff(ImageCodecInfo jpeg, EncoderParameters ep)
         {
             Rectangle b = Screen.PrimaryScreen.Bounds;
-            using (Bitmap full = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb))
+            int w = b.Width, h = b.Height;
+            if (w > MaxWidth) { h = (int)((long)h * MaxWidth / w); w = MaxWidth; }
+            using (Bitmap frame = Grab(b, w, h))
             {
-                using (Graphics g = Graphics.FromImage(full))
-                {
-                    g.CopyFromScreen(b.Left, b.Top, 0, 0, b.Size, CopyPixelOperation.SourceCopy);
-                    DrawCursor(g, b);
-                }
-                int w = b.Width, h = b.Height;
-                if (w > MaxWidth) { h = (int)((long)h * MaxWidth / w); w = MaxWidth; }
                 if (w != lastW || h != lastH)
                 {
-                    lastW = w; lastH = h;
+                    lastW = w; lastH = h; prev = null;
                     hub.SendJson(Json.Make("t", "info", "w", w, "h", h, "sw", b.Width, "sh", b.Height));
                 }
-                using (MemoryStream ms = new MemoryStream())
+                Rectangle all = new Rectangle(0, 0, w, h);
+                BitmapData bd = frame.LockBits(all, ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                int stride = bd.Stride;
+                byte[] cur = new byte[stride * h];
+                Marshal.Copy(bd.Scan0, cur, 0, cur.Length);
+                frame.UnlockBits(bd);
+
+                int cols = (w + Tile - 1) / Tile, rows = (h + Tile - 1) / Tile;
+                List<Rectangle> rects = new List<Rectangle>();
+                if (prev == null || prev.Length != cur.Length)
                 {
-                    if (w == b.Width) full.Save(ms, jpeg, ep);
-                    else
+                    rects.Add(all);
+                }
+                else
+                {
+                    bool[] ch = new bool[cols];
+                    int changed = 0;
+                    for (int ty = 0; ty < rows; ty++)
                     {
-                        using (Bitmap small = new Bitmap(w, h, PixelFormat.Format24bppRgb))
+                        int y0 = ty * Tile, y1 = Math.Min(h, y0 + Tile);
+                        for (int tx = 0; tx < cols; tx++)
                         {
-                            using (Graphics g2 = Graphics.FromImage(small))
+                            int x0 = tx * Tile, bw = (Math.Min(w, x0 + Tile) - x0) * 3;
+                            bool diff = false;
+                            for (int y = y0; y < y1 && !diff; y++)
                             {
-                                g2.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                                g2.DrawImage(full, 0, 0, w, h);
+                                int o = y * stride + x0 * 3;
+                                for (int i = 0; i < bw; i++) { if (cur[o + i] != prev[o + i]) { diff = true; break; } }
                             }
-                            small.Save(ms, jpeg, ep);
+                            ch[tx] = diff;
+                            if (diff) changed++;
+                        }
+                        for (int tx = 0; tx < cols; )
+                        {
+                            if (!ch[tx]) { tx++; continue; }
+                            int s0 = tx; while (tx < cols && ch[tx]) tx++;
+                            int x0 = s0 * Tile, x1 = Math.Min(w, tx * Tile);
+                            rects.Add(new Rectangle(x0, y0, x1 - x0, y1 - y0));
                         }
                     }
+                    if (changed == 0) return null;
+                    if (changed * 10 > cols * rows * 6) { rects.Clear(); rects.Add(all); }
+                    else rects = MergeVertical(rects);
+                }
+                prev = cur;
+
+                using (MemoryStream ms = new MemoryStream())
+                using (BinaryWriter bw = new BinaryWriter(ms))
+                {
+                    bw.Write((byte)2); bw.Write((ushort)w); bw.Write((ushort)h); bw.Write((ushort)rects.Count);
+                    foreach (Rectangle r in rects)
+                    {
+                        byte[] j;
+                        using (Bitmap part = frame.Clone(r, PixelFormat.Format24bppRgb))
+                        using (MemoryStream js = new MemoryStream()) { part.Save(js, jpeg, ep); j = js.ToArray(); }
+                        bw.Write((ushort)r.X); bw.Write((ushort)r.Y); bw.Write((ushort)r.Width); bw.Write((ushort)r.Height);
+                        bw.Write((uint)j.Length); bw.Write(j);
+                    }
+                    bw.Flush();
                     return ms.ToArray();
                 }
             }
+        }
+
+        // Ayni x ve genislikteki ust uste dikdortgenleri birlestir (daha az JPEG basligi)
+        static List<Rectangle> MergeVertical(List<Rectangle> rs)
+        {
+            List<Rectangle> outp = new List<Rectangle>();
+            foreach (Rectangle r in rs)
+            {
+                int k = outp.FindIndex(o => o.X == r.X && o.Width == r.Width && o.Bottom == r.Y);
+                if (k >= 0) { Rectangle o = outp[k]; outp[k] = new Rectangle(o.X, o.Y, o.Width, o.Height + r.Height); }
+                else outp.Add(r);
+            }
+            return outp;
+        }
+
+        Bitmap Grab(Rectangle b, int w, int h)
+        {
+            Bitmap full = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb);
+            using (Graphics g = Graphics.FromImage(full))
+            {
+                g.CopyFromScreen(b.Left, b.Top, 0, 0, b.Size, CopyPixelOperation.SourceCopy);
+                DrawCursor(g, b);
+            }
+            if (w == b.Width) return full;
+            Bitmap small = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+            using (Graphics g2 = Graphics.FromImage(small))
+            {
+                g2.InterpolationMode = InterpolationMode.Bilinear;
+                g2.DrawImage(full, 0, 0, w, h);
+            }
+            full.Dispose();
+            return small;
         }
 
         static void DrawCursor(Graphics g, Rectangle b)
