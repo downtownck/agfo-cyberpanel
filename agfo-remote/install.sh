@@ -12,7 +12,7 @@
 #   AGFO_RMT_MC_VERSION=1.3.2    MeshCentral surumu (verilmezse npm'deki en yeni)
 #   AGFO_RMT_ADMIN_EMAIL=...     ilk yonetici hesabinin e-postasi
 set -euo pipefail
-APP_VERSION="1.0.1"
+APP_VERSION="1.0.2"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -124,10 +124,10 @@ NEWPW=""
 if [ ! -f "$CFG/admin-created" ]; then
   NEWPW="$(python3 -c "import secrets;print(secrets.token_urlsafe(18))")"
   say "ilk yonetici hesabi olusturuluyor (ilk calistirmada MeshCentral modulleri iner, birkac dakika surebilir)"
-  ( cd "$MC" && timeout 900 asuser \
+  ( cd "$MC" && asuser timeout 900 \
       "$NODE" node_modules/meshcentral --createaccount admin --pass "$NEWPW" \
       --email "${AGFO_RMT_ADMIN_EMAIL:-admin@agfocert.net}" --name "AGFO Admin" ) || die "yonetici hesabi olusturulamadi"
-  ( cd "$MC" && timeout 300 asuser \
+  ( cd "$MC" && asuser timeout 300 \
       "$NODE" node_modules/meshcentral --adminaccount admin ) || die "yonetici yetkisi verilemedi"
   date -Iseconds > "$CFG/admin-created"; chmod 600 "$CFG/admin-created"
   { echo "AGFO Remote ($TS)"; echo "Kullanici: admin"; echo "Sifre    : $NEWPW"; echo "Ilk giriste 2FA (TOTP) kurulumu zorunludur."; } >> "$CRED"

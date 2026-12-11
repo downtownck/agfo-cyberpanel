@@ -1,5 +1,8 @@
 # AGFO Remote — Değişiklikler
 
+## 1.0.2 — 2026-12-11
+- Düzeltme: ilk yönetici hesabı adımı `timeout: failed to run command 'asuser'` hatasıyla duruyordu (`timeout` shell fonksiyonu çalıştıramaz); komut sırası `asuser timeout …` olarak düzeltildi.
+
 ## 1.0.1 — 2026-12-11
 - Düzeltme: npm, root'a ait ev dizini yüzünden önbellek yazamıyor ve "MeshCentral sürümü okunamadı" hatasıyla duruyordu. HOME ve npm önbelleği artık agfo-remote'a ait `/opt/agfo-remote/mc` altında (kurulum ve servis).
 - Sürüm npm registry'den doğrudan okunur; npm hatası olursa çıktısı gösterilir, `npm install` günlüğü `config/npm-install.log`.
