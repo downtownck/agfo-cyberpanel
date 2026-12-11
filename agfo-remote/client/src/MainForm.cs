@@ -65,6 +65,7 @@ namespace AgfoRemote
         readonly Dictionary<string, StringBuilder> history = new Dictionary<string, StringBuilder>();
         // Matrix mesajlasma (sunucuda kalici gecmis, cevrimdisi teslim)
         Matrix mx;
+        ToastForm toast;
         readonly HashSet<string> mxSeen = new HashSet<string>();
         readonly HashSet<string> mxLoaded = new HashSet<string>();
         readonly Dictionary<string, int> unread = new Dictionary<string, int>();
@@ -535,7 +536,13 @@ namespace AgfoRemote
             if (chatPeer == null) return;
             string t = chatInput.Text.Trim();
             if (t.Length == 0) return;
-            string peer = chatPeer;
+            SendTo(chatPeer, t);
+            chatInput.Clear();
+        }
+
+        void SendTo(string peer, string t)
+        {
+            if (peer == null || t.Length == 0) return;
             if (mx != null)
             {
                 string txn = mx.NewTxn();
@@ -544,7 +551,6 @@ namespace AgfoRemote
             }
             else hub.SendJson(Json.Make("t", "msg", "to", peer, "text", t));
             AddLine(peer, "Siz: " + t.Replace("\n", "\r\n    "));
-            chatInput.Clear();
         }
 
         void RefreshConvs()
@@ -569,6 +575,21 @@ namespace AgfoRemote
 
         bool IsOnline(string id) { foreach (Peer p in peers) if (p.Id == id) return p.Online; return false; }
 
+        // Sag alt kosede bildirim (sohbet zaten acik ve pencere ondeyse gosterilmez)
+        void Notify(string peer, string from, string text, bool canReply)
+        {
+            bool looking = Visible && WindowState != FormWindowState.Minimized && ContainsFocus && pageMessages.Visible && chatPeer == peer;
+            if (looking) return;
+            if (toast == null || toast.IsDisposed)
+            {
+                toast = new ToastForm();
+                toast.Reply += delegate (string p, string t) { SendTo(p, t); };
+                toast.OpenChat += delegate (string p) { ShowMain(); OpenChat(p, true); };
+            }
+            toast.ShowMessage(peer, from, text, canReply);
+            if (!ContainsFocus) { try { Native.FlashWindow(Handle, true); } catch { } }
+        }
+
         // Matrix'ten gelen mesaj (canli ya da cevrimdisiyken birikmis)
         // Matrix kimligi kucuk harflidir; listedeki bilgisayar kimligine harften bagimsiz esle
         string ResolvePeer(string id)
@@ -589,9 +610,8 @@ namespace AgfoRemote
             if (m.Live && !m.FromMe)
             {
                 SystemSounds.Asterisk.Play();
-                if (!Visible || WindowState == FormWindowState.Minimized) tray.ShowBalloonTip(4000, NameOf(m.Peer), m.Body, ToolTipIcon.Info);
-                else if (!ContainsFocus) { try { Native.FlashWindow(Handle, true); } catch { } }
                 if (chatPeer == null) ShowChat(m.Peer);
+                Notify(m.Peer, NameOf(m.Peer), m.Body, true);
             }
         }
 
@@ -738,8 +758,7 @@ namespace AgfoRemote
                         if (chatPeer == null) ShowChat(id);
                         if (chatPeer == id && pageMessages.Visible) chatLog.SelectionStart = chatLog.TextLength;
                         SystemSounds.Asterisk.Play();
-                        if (!Visible || WindowState == FormWindowState.Minimized) tray.ShowBalloonTip(4000, nm, Json.Str(m, "text"), ToolTipIcon.Info);
-                        else if (!ContainsFocus) { try { Native.FlashWindow(Handle, true); } catch { } }
+                        Notify(id, nm, Json.Str(m, "text"), true);
                         break;
                     }
                 case "fx":
@@ -934,7 +953,7 @@ namespace AgfoRemote
                 string line = err != null ? name + ": " + err : (inc ? NameOf(id) + " dosya gönderdi: " + path : "Gönderildi: " + name);
                 SetStatus(line, err == null);
                 AddLine(id, "· " + line);
-                if (inc && err == null && (!Visible || WindowState == FormWindowState.Minimized)) tray.ShowBalloonTip(5000, "AGFO Remote", line, ToolTipIcon.Info);
+                if (inc && err == null) { SystemSounds.Asterisk.Play(); Notify(id, NameOf(id), "Dosya gönderdi: " + name + "\n" + Path.GetDirectoryName(path), false); }
             };
             pushes[id] = t;
             return t;

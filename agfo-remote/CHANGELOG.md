@@ -13,6 +13,9 @@
 
 
 
+
+## 2.8.0 — 2026-12-11
+- İstemci 1.8.0: gelen mesajda sağ alt köşede bildirim kutusu — gönderen, mesaj, yanıt kutusu + Gönder, Aç (sohbete gider). Odak çalmaz; üzerine gelince/yazarken açık kalır, ~15 sn sonra kapanır. O sohbet açık ve pencere öndeyse gösterilmez. Gelen dosya bildirimi de aynı kutuda.
 ## 2.7.4 — 2026-12-11
 - Matrix ilk kullanıcısı bekleyerek açılır (anahtar servis açıldıktan ~2 sn sonra yazılır ve her başlatmada yenilenir; en çok 10 deneme).
 - Doğrulandı (netcup, Continuwuity 26.11.1): hesap açma, alias'lı özel oda, davet/katılma, gönderme, eşitleme, transaction_id yankısı, geçmiş, Türkçe karakter.
