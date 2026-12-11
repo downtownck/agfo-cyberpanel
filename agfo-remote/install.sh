@@ -64,6 +64,9 @@ install -d -m 0750 -o agfo-remote -g agfo-remote "$MC" "$DATA"
 install -d -m 0700 -o agfo-remote -g agfo-remote "$GATE_DIR"
 cp -a "$HERE/app/." "$DIR/app/"
 rm -rf "$DIR/client" && cp -a "$HERE/client" "$DIR/client" && chown -R root:root "$DIR/client" && chmod -R u=rwX,go=rX "$DIR/client"
+# 1.8.x programlar once bu ara surume gecer (yeni arayuzu derleyebilen guncelleyici), sonra en guncel surume
+rm -rf "$DIR/client-gecis"
+if [ -d "$HERE/client-gecis" ]; then cp -a "$HERE/client-gecis" "$DIR/client-gecis" && chown -R root:root "$DIR/client-gecis" && chmod -R u=rwX,go=rX "$DIR/client-gecis"; fi
 cp -a "$HERE/VERSION" "$HERE/uninstall.sh" "$HERE/README.md" "$DIR/"
 chown -R root:root "$DIR/app"; chmod 755 "$DIR/app"; chmod 0644 "$DIR/app/"*
 

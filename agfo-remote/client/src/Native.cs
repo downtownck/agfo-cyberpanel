@@ -76,5 +76,7 @@ namespace AgfoRemote
         static int Clamp(int v) { return v < 0 ? 0 : (v > 65535 ? 65535 : v); }
 
         [DllImport("user32.dll")] public static extern bool FlashWindow(IntPtr hWnd, bool invert);
+        [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int index);
+        [DllImport("user32.dll")] public static extern int SetWindowLong(IntPtr hWnd, int index, int value);
     }
 }

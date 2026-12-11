@@ -81,6 +81,7 @@ namespace AgfoRemote
             if (hooked != null) hooked.Deactivate += OnDeactivate;
         }
         void OnDeactivate(object s, EventArgs e) { ReleaseModifiers(); }
+        public void ReleaseKeys() { ReleaseModifiers(); }
 
         // Ileti: [tur=2][u16 W][u16 H][u16 adet] + adet x ([u16 x][u16 y][u16 w][u16 h][u32 boy][JPEG])
         public void OnReply(Dictionary<string, object> m) { }

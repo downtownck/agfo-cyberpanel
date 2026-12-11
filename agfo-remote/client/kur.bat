@@ -18,7 +18,8 @@ if not exist "%SRC%agfo-remote.json" (
 echo AGFO Remote derleniyor...
 taskkill /im AGFORemote.exe /f >nul 2>&1
 if not exist "%DEST%" mkdir "%DEST%"
-"%CSC%" /nologo /target:winexe /optimize+ /out:"%DEST%\AGFORemote.exe" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll "%SRC%src\*.cs"
+for %%I in ("%CSC%") do set "WPF=%%~dpIWPF"
+"%CSC%" /nologo /target:winexe /optimize+ /out:"%DEST%\AGFORemote.exe" /lib:"%WPF%" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll "%SRC%src\*.cs"
 if errorlevel 1 (
   echo.
   echo Derleme basarisiz. Bu pencerenin ekran goruntusunu gonderin.
@@ -28,6 +29,7 @@ if errorlevel 1 (
 copy /y "%SRC%agfo-remote.json" "%DEST%\agfo-remote.json" >nul
 copy /y "%SRC%kaldir.bat" "%DEST%\kaldir.bat" >nul
 if exist "%DEST%\guncelleme" rmdir /s /q "%DEST%\guncelleme"
+if exist "%DEST%\klasik.txt" del /q "%DEST%\klasik.txt"
 powershell -NoProfile -ExecutionPolicy Bypass -Command "$w=New-Object -ComObject WScript.Shell; foreach($d in @([Environment]::GetFolderPath('Programs'),[Environment]::GetFolderPath('Desktop'))){ $s=$w.CreateShortcut((Join-Path $d 'AGFO Remote.lnk')); $s.TargetPath=(Join-Path $env:LOCALAPPDATA 'AGFO Remote\AGFORemote.exe'); $s.Save() }"
 reg add "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v AGFORemote /t REG_SZ /d "\"%DEST%\AGFORemote.exe\" /gizli" /f >nul
 start "" "%DEST%\AGFORemote.exe"

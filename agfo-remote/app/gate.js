@@ -526,7 +526,10 @@ const server = https.createServer({
     if (km[2] === '/indir') { log('indir ' + ip + ' ' + p.name); return streamAgent(p, res); }
     if (km[2] === '/guncelle.json') {
       try {
-        const base = path.join(cfg.client_dir || path.join(path.dirname(path.dirname(CONF)), 'client'), 'src');
+        const cdir = cfg.client_dir || path.join(path.dirname(path.dirname(CONF)), 'client');
+        // r=2 gondermeyen eski programlar (1.8.1 ve oncesi) yeni arayuzu derleyemez: once ara surume gecerler
+        const bridge = path.join(path.dirname(cdir), 'client-gecis', 'src');
+        const base = (url.searchParams.get('r') !== '2' && fs.existsSync(bridge)) ? bridge : path.join(cdir, 'src');
         const files = {};
         for (const f of fs.readdirSync(base)) if (/^[A-Za-z0-9_]+\.cs$/.test(f)) files[f] = fs.readFileSync(path.join(base, f), 'utf8');
         const m = (files['Program.cs'] || '').match(/Version\s*=\s*"([0-9.]+)"/);

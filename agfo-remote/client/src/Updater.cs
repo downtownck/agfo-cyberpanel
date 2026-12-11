@@ -89,8 +89,7 @@ namespace AgfoRemote
                     string csc = FindCsc();
                     if (csc == null) throw new Exception("derleyici bulunamadı");
                     string outExe = Path.Combine(dir, "AGFORemote.exe");
-                    ProcessStartInfo psi = new ProcessStartInfo(csc,
-                        "/nologo /target:winexe /optimize+ /out:\"" + outExe + "\" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll \"" + Path.Combine(src, "*.cs") + "\"");
+                    ProcessStartInfo psi = new ProcessStartInfo(csc, CompileArgs(csc, outExe, Path.Combine(src, "*.cs")));
                     psi.UseShellExecute = false; psi.CreateNoWindow = true;
                     psi.RedirectStandardOutput = true; psi.RedirectStandardError = true;
                     string log;
@@ -115,6 +114,7 @@ namespace AgfoRemote
                     sb.Append("set n=0\r\n");
                     sb.Append(":kopyala\r\n");
                     sb.Append("copy /y \"" + outExe + "\" \"" + exe + "\" >nul 2>&1 || (set /a n+=1 & ping -n 2 127.0.0.1 >nul & if !n! lss 15 goto kopyala)\r\n");
+                    sb.Append("del /q \"" + Path.Combine(Config.Dir, "klasik.txt") + "\" >nul 2>&1\r\n");
                     sb.Append("start \"\" \"" + exe + "\"" + (hidden ? " /gizli" : "") + "\r\n");
                     File.WriteAllText(cmd, sb.ToString(), Encoding.ASCII);
 
@@ -137,11 +137,21 @@ namespace AgfoRemote
             t.Start();
         }
 
+        // Derleme komutu: WinForms + yeni arayuz (WPF) kutuphaneleri. kur.bat ile ayni liste.
+        public static string CompileArgs(string csc, string outExe, string sources)
+        {
+            string wpf = Path.Combine(Path.GetDirectoryName(csc), "WPF");
+            return "/nologo /target:winexe /optimize+ /out:\"" + outExe + "\" /lib:\"" + wpf + "\"" +
+                " /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll" +
+                " /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll" +
+                " \"" + sources + "\"";
+        }
+
         static string SourceUrl(Config cfg)
         {
             Uri u = new Uri(cfg.Server);
             string scheme = u.Scheme == "ws" ? "http" : "https";
-            return scheme + "://" + u.Authority + "/k/" + Uri.EscapeDataString(cfg.Key) + "/guncelle.json";
+            return scheme + "://" + u.Authority + "/k/" + Uri.EscapeDataString(cfg.Key) + "/guncelle.json?r=2";
         }
 
         static string FindCsc()
