@@ -15,6 +15,8 @@
 
 
 
+## 2.14.5 — 2026-12-11
+- Toplantı sayfasında Jitsi markası kaldırıldı: uygulama adı "AGFO Toplantı", Jitsi filigranı/logosu, "uygulamayı indir" tanıtımı, karşılama sayfası ve dış bağlantılar (gravatar, giphy) kapalı; sekme başlığı ve simge AGFO. Dosyalar: app/meet/ (kurulumda Jitsi web ayar klasörüne yazılır, değiştiyse web kapsayıcısı yeniden başlar).
 ## 2.14.4 — 2026-12-11
 - Toplantı ve Görüntülü ara görünmüyordu: Jitsi hazır işareti hub'ın (agfo-remote kullanıcısı) okuyamadığı config klasöründeydi. İşaret gate klasörüne taşındı.
 ## 2.14.3 — 2026-12-11

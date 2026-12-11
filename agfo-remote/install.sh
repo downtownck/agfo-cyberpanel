@@ -22,7 +22,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.14.4"
+APP_VERSION="2.14.5"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -71,7 +71,7 @@ rm -rf "$DIR/client" && cp -a "$HERE/client" "$DIR/client" && chown -R root:root
 rm -rf "$DIR/client-gecis"
 if [ -d "$HERE/client-gecis" ]; then cp -a "$HERE/client-gecis" "$DIR/client-gecis" && chown -R root:root "$DIR/client-gecis" && chmod -R u=rwX,go=rX "$DIR/client-gecis"; fi
 cp -a "$HERE/VERSION" "$HERE/uninstall.sh" "$HERE/README.md" "$DIR/"
-chown -R root:root "$DIR/app"; chmod 755 "$DIR/app"; chmod 0644 "$DIR/app/"*
+chown -R root:root "$DIR/app"; find "$DIR/app" -type d -exec chmod 755 {} +; find "$DIR/app" -type f -exec chmod 0644 {} +
 
 # --- Node.js (kendi dizininde; sistem paketi kurulmaz) ---
 NODE_VER="$(curl -fsSL https://nodejs.org/dist/index.json | python3 -c "
@@ -546,6 +546,12 @@ if [ "${AGFO_RMT_MEET:-1}" = 1 ] && [ -n "$MEET_HOST" ] && command -v apt-get >/
       install -d -m 0750 "$MEET_DATA"
       for d in web web/custom-ca storage/web storage/transcripts storage/prosody tmp/web-load-test transcripts prosody/config prosody/prosody-plugins-custom prosody/custom-ca \
                jicofo jicofo/custom-ca jvb jvb/custom-ca jigasi jibri; do mkdir -p "$MEET_DATA/$d"; done
+      # AGFO markasi: Jitsi adi, filigran, uygulama tanitimi kapali; baslik ve simge AGFO
+      mkdir -p "$MEET_DATA/web/nginx"
+      BRAND_OLD="$(cat "$MEET_DATA/web/custom-config.js" "$MEET_DATA/web/custom-interface_config.js" "$MEET_DATA/web/nginx/custom-meet.conf" "$MEET_DATA/web/agfo-favicon.svg" 2>/dev/null | sha256sum)"
+      install -m 0644 "$DIR/app/meet/custom-config.js" "$DIR/app/meet/custom-interface_config.js" "$DIR/app/meet/agfo-favicon.svg" "$MEET_DATA/web/"
+      install -m 0644 "$DIR/app/meet/custom-meet.conf" "$MEET_DATA/web/nginx/"
+      BRAND_NEW="$(cat "$MEET_DATA/web/custom-config.js" "$MEET_DATA/web/custom-interface_config.js" "$MEET_DATA/web/nginx/custom-meet.conf" "$MEET_DATA/web/agfo-favicon.svg" 2>/dev/null | sha256sum)"
       chown -R 1000:1000 "$MEET_DATA"   # kapsayicilar uid 1000 ile calisir
       python3 - "$CFG/config.json" "$MD/.env" "$MEET_DATA" "$MEET_PORT" "$MEET_HOST" "$PUB_IP" <<'PY'
 import json, os, sys
@@ -580,6 +586,10 @@ PY
         done
         [ "$MEET_OK" = 1 ] && break
       done
+      if [ "$MEET_OK" = 1 ] && [ "$BRAND_OLD" != "$BRAND_NEW" ]; then
+        ( cd "$MD" && docker compose -p agfo-meet --env-file .env restart web ) </dev/null >>"$CFG/meet-up.log" 2>&1 || true
+        sleep 5
+      fi
       [ "$MEET_OK" = 1 ] || { tail -8 "$CFG/meet-up.log"; say "UYARI: Jitsi web yanit vermiyor"; }
     fi
   fi
