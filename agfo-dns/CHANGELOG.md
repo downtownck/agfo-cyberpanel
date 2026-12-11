@@ -1,5 +1,9 @@
 # Changelog
 
+## Araç menüsü eşitleyicisi — 2026-12-11
+
+- AGFO Remote (ve Ayarlar ekranı) `remote.agfo.net.tr` üzerinden Domain Center içinde açılır (`agfocert.net:8832` → `remote.agfo.net.tr`).
+
 ## 1.3.0 — 2026-12-10
 
 - Amazon SES girişi: `/agfo/smtp/save|test|remove|status`. Şifre panelin ön kapısından doğrudan Postfix'e yazılır (0600), PHP'ye ve kayıtlara geçmez. Amazon girişi kabul etmeden hiçbir ayar değişmez; hata olursa eski ayar geri yüklenir.

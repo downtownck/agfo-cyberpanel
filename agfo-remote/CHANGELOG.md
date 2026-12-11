@@ -1,5 +1,12 @@
 # AGFO Remote — Değişiklikler
 
+## 1.4.0 — 2026-12-11
+- AGFO Domain Center içinde açılır: `https://remote.agfo.net.tr` (OpenLiteSpeed vekili; vhost'ta `# agfo-remote-embed:start/end` işaretli blok). `/go` ve `/ayarlar` geçide, geri kalanı MeshCentral'a gider.
+- CyberPanel'de `remote.agfo.net.tr` sitesi varsa kurulum onu kendiliğinden kullanır (`AGFO_RMT_EMBED_HOST`, "" kapatır).
+- MeshCentral yalnız `https://agfo.net.tr` tarafından çerçevelenebilir (`allowedFramingOrigins`), vekil adresi güvenilir (`trustedProxy`).
+- Geçit, vekil arkasında istemci adresini X-Forwarded-For'dan alır ve girişi gelinen adrese yönlendirir.
+- Domain Center menü girdisi `/go` yoluyla (çerçeve eşlemesi için).
+
 ## 1.3.0 — 2026-12-11
 - Doğrulama varsayılan **kapalı**. Yöntem (Kapalı / E-posta kodu / Uygulama), hatırlama süresi, kod adresi ve e-posta hesabı (SMTP) yeni **AGFO Remote Ayarlar** ekranından seçilir; "Test gönder" ile kaydetmeden denenir.
 - Ayarlar geçitte (`/ayarlar?t=…`); kayıt `agfo-remote-apply.path` ile root tarafından uygulanır (`app/apply.sh`), MeshCentral yeniden başlatılır, sonuç ekranda görünür.

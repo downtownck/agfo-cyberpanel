@@ -48,6 +48,20 @@ PY
   [ -x /usr/local/sbin/agfo-dc-tools-sync ] && /usr/local/sbin/agfo-dc-tools-sync >/dev/null 2>&1
 fi
 
+# Domain Center icinde acilis: vekil blogu
+for VH in /usr/local/lsws/conf/vhosts/*/vhost.conf; do
+  [ -f "$VH" ] && grep -q "agfo-remote-embed:start" "$VH" || continue
+  python3 - "$VH" <<'PY'
+import os, re, sys
+p = sys.argv[1]; t = open(p).read()
+n = re.sub(r"\n?# agfo-remote-embed:start.*?# agfo-remote-embed:end\n?", "\n", t, flags=re.S)
+st = os.stat(p); open(p + ".tmp", "w").write(n)
+os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid); os.replace(p + ".tmp", p)
+PY
+  RELOAD_LSWS=1
+done
+[ "${RELOAD_LSWS:-0}" = 1 ] && { /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws; }
+
 # yedek
 if [ "${AGFO_UNINSTALL_BACKUP:-0}" = 1 ] && [ -d "$DIR" ]; then
   B="/root/agfo-uninstall-$SLUG-$VER-$(date +%Y%m%d%H%M%S).tar.gz"

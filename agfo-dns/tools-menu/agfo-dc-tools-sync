@@ -26,7 +26,8 @@ EXTRA = [  # not in the CyberPanel menu, useful next to it
 EXTRA_FILE = '/etc/agfo/dc-extra-links.json'  # elle eklenen araçlar (giriş anahtarlı adres içerir; 0600 root)
 SELF = ('//agfo.net.tr', 'agfocert.net:8827')
 # Tools served on an agfo.net.tr subdomain (same site as Domain Center): opened inside Domain Center.
-EMBED = {'agfocert.net:8829': 'sites.agfo.net.tr', 'agfocert.net:8823': 'firewall.agfo.net.tr'}
+EMBED = {'agfocert.net:8829': 'sites.agfo.net.tr', 'agfocert.net:8823': 'firewall.agfo.net.tr',
+         'agfocert.net:8832': 'remote.agfo.net.tr'}
 # Retired from the Domain Center menu (merged into AGFO Security / Firewall AI).
 RENAME = {'Site Center': 'WP Control Center'}  # older menu text on the other server
 HIDE = {'SafeGuard', 'WordPress Backup'}  # WordPress Backup: WP Control Center → Yedekler

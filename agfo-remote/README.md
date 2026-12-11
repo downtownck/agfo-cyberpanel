@@ -31,6 +31,11 @@ Menülerdeki link `https://agfocert.net:8832/?t=…` adresine gider. Geçit toke
 her tıklamada 60 dakikalık tek kullanımlık MeshCentral jetonu üretir ve panele yönlendirir;
 şifre ve 2FA sorulmaz. Geçit token'ı `config/config.json` → `gate.token` içindedir.
 
+## Domain Center içinde
+
+`https://remote.agfo.net.tr` OpenLiteSpeed vekiliyle yayınlanır: `/go` ve `/ayarlar` geçide, geri kalanı
+MeshCentral'a. Domain Center menüsündeki Remote ve Remote Ayarlar bu adresten çerçevede açılır.
+
 ## Güvenlik
 
 - Panel adresi giriş anahtarı (`?key=…`) olmadan 404 döner; anahtar `config/config.json` içindedir.

@@ -25,7 +25,18 @@ function meshCookie(user) {
 }
 
 function clientIp(req) {
-  return (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+  // OpenLiteSpeed vekili (remote.agfo.net.tr) arkasinda gercek adres X-Forwarded-For'un son degeri
+  if ((ip === '127.0.0.1' || ip === '::1') && req.headers['x-forwarded-for']) {
+    const xs = String(req.headers['x-forwarded-for']).split(',');
+    return xs[xs.length - 1].trim();
+  }
+  return ip;
+}
+
+function viaEmbed(req) {
+  const h = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0].toLowerCase();
+  return !!cfg.embed_host && h === cfg.embed_host.toLowerCase();
 }
 
 function send(res, code, body, headers) {
@@ -172,7 +183,7 @@ const server = https.createServer({
     const r = checkToken(ip, url.searchParams.get('t'));
     if (r === 'locked') return send(res, 429, 'Cok fazla hatali deneme');
     if (r !== true) return send(res, 404);
-    const target = cfg.mesh_url + '?key=' + encodeURIComponent(cfg.login_key) +
+    const target = (viaEmbed(req) && cfg.mesh_url_embed ? cfg.mesh_url_embed : cfg.mesh_url) + '?key=' + encodeURIComponent(cfg.login_key) +
       '&login=' + encodeURIComponent(meshCookie(cfg.user));
     log('giris ' + ip + ' -> ' + cfg.user);
     return send(res, 302, '', { Location: target });
@@ -193,7 +204,8 @@ const server = https.createServer({
   }
   if ((url.pathname === '/ayarlar' || url.pathname === '/ayarlar/test') && req.method === 'POST') {
     const origin = req.headers.origin;
-    if (origin && origin !== 'https://' + req.headers.host) return send(res, 403);
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    if (origin && origin !== 'https://' + host && origin !== 'https://' + req.headers.host) return send(res, 403);
     return readBody(req, (d) => {
       if (!d || checkToken(ip, d.t) !== true) return send(res, 404);
       if (url.pathname === '/ayarlar/test') return sendTest(d, res);

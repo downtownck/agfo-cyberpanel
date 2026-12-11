@@ -83,6 +83,11 @@ def main():
         sec["remember_days"] = max(0, min(30, int(sec.get("remember_days", 1))))
     except (TypeError, ValueError):
         sec["remember_days"] = 1
+    # Domain Center icinde acilis: agfo.net.tr alt alan adi (OpenLiteSpeed vekili)
+    eh = os.environ.get("AGFO_RMT_EMBED_HOST")
+    if eh is not None:
+        cfg["embed_host"] = eh.strip()
+    cfg.setdefault("embed_host", "")
     save(agfo_path, cfg, 0o600)
     save(gate_path, {
         "port": gate_port,
@@ -94,6 +99,8 @@ def main():
         "login_key": auth["login_token"],
         "user": "user//" + gate["user"].lower(),
         "mesh_url": cfg["public_url"],
+        "embed_host": cfg["embed_host"],
+        "mesh_url_embed": ("https://%s/" % cfg["embed_host"]) if cfg["embed_host"] else "",
         "allow_ips": cfg["allow_ips"],
         "admin_email": cfg["admin_email"],
         "security": sec,
@@ -120,6 +127,12 @@ def main():
         "cookieIpCheck": True,
         "loginCookieEncryptionKey": gate["cookie_key"],
     })
+    if cfg["embed_host"]:
+        st["allowedFramingOrigins"] = "https://agfo.net.tr"
+        st["trustedProxy"] = "127.0.0.1"
+    else:
+        st.pop("allowedFramingOrigins", None)
+        st.pop("trustedProxy", None)
     st.setdefault("autoBackup", {"backupIntervalHours": 24, "keepLastDaysBackup": 14,
                                  "backupPath": "/opt/agfo-remote/mc/meshcentral-backups"})
     if cfg["allow_ips"]:
