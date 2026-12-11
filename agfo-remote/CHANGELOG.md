@@ -1,5 +1,12 @@
 # AGFO Remote — Değişiklikler
 
+## 1.2.0 — 2026-12-11
+- Uygulama (TOTP) 2FA zorunluluğu kaldırıldı; şifreyle girişte yalnızca e-posta kodu, "hatırla" ile günde bir kez (`twoFactorCookieDurationDays: 1`).
+- Kod adresi varsayılan ckara@agfocert.com (`AGFO_RMT_ADMIN_EMAIL`); SMTP varsayılan yerel Postfix 127.0.0.1:25 (`AGFO_RMT_SMTP_*`).
+- Kurulum, MeshCentral durmuşken hesabı ayarlar (`app/setuser.js`): e-posta doğrulanmış, e-posta 2FA açık, TOTP ve yedek kodlar kaldırılır. Diğer 2FA türleri kapalı ve kilitli.
+- Ajan davet kodları açıldı (cihazı kalıcı kurmadan, süreli davetle bağlama).
+- Token'lı menü girişi değişmedi (şifre ve kod sorulmaz).
+
 ## 1.1.0 — 2026-12-11
 - Token'lı giriş: yeni giriş geçidi (`agfo-remote-gate`, HTTPS 8832). Menü linkindeki sabit token doğrulanır, her tıklamada 60 dakikalık **tek kullanımlık** MeshCentral jetonu üretilip panele yönlendirilir; şifre ve 2FA sorulmaz.
 - CyberPanel menüsü geçide gider (yalnızca CyberPanel yöneticisine görünür).

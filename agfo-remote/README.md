@@ -23,7 +23,7 @@ bash install.sh
 `AGFO_RMT_ADMIN_EMAIL`, `AGFO_RMT_GATE_PORT`, `AGFO_RMT_GATE_USER`.
 
 İlk kurulumda yönetici şifresi `/root/agfo-remote-credentials.txt` dosyasına yazılır.
-İlk girişte 2FA (TOTP) kurulumu zorunludur.
+Şifreyle girişte e-posta kodu istenir; "hatırla" işaretlenirse günde bir kez.
 
 ## Token'lı giriş
 
@@ -34,10 +34,15 @@ her tıklamada 60 dakikalık tek kullanımlık MeshCentral jetonu üretir ve pan
 ## Güvenlik
 
 - Panel adresi giriş anahtarı (`?key=…`) olmadan 404 döner; anahtar `config/config.json` içindedir.
-- Zorunlu 2FA, yeni hesap kaydı kapalı, `AGFO_RMT_ALLOW_IPS` ile panel girişi IP'ye bağlanabilir (ajanları etkilemez).
+- Şifreyle girişte e-posta kodu (günde bir kez), yeni hesap kaydı kapalı, `AGFO_RMT_ALLOW_IPS` ile panel girişi IP'ye bağlanabilir (ajanları etkilemez).
 - Uzak masaüstü açıkken kullanıcının ekranında "AGFO Remote" gizlilik çubuğu görünür.
 
 ## Bilgisayar ekleme
+
+Kalıcı kurulum gerekmez: cihaz grubunda **Davet** ile süreli bağlantı oluşturun; karşı taraf
+indirdiği ajanda **Connect** (kurmadan bağlan) seçer, pencere kapanınca bağlantı biter.
+
+Kalıcı kurulum için:
 
 Panel → "Yeni cihaz grubu" → "Ajan kur" → Windows → indirilen `agforemote` kurulum dosyası PC'de yönetici olarak çalıştırılır.
 

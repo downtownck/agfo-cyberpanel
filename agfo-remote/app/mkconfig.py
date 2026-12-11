@@ -65,6 +65,16 @@ def main():
     ck = gate.get("cookie_key")
     if not isinstance(ck, str) or len(ck) != 160:
         gate["cookie_key"] = secrets.token_hex(80)  # MeshCentral loginCookieEncryptionKey: 80 bayt
+    # e-posta dogrulamasi: kodun gidecegi adres ve SMTP (varsayilan: sunucudaki yerel Postfix)
+    cfg["admin_email"] = os.environ.get("AGFO_RMT_ADMIN_EMAIL") or cfg.get("admin_email") or "ckara@agfocert.com"
+    smtp = cfg.setdefault("smtp", {})
+    for k, env, default in (("host", "AGFO_RMT_SMTP_HOST", "127.0.0.1"), ("port", "AGFO_RMT_SMTP_PORT", "25"),
+                            ("from", "AGFO_RMT_SMTP_FROM", "AGFO Remote <noreply@agfocert.net>"),
+                            ("user", "AGFO_RMT_SMTP_USER", ""), ("pass", "AGFO_RMT_SMTP_PASS", ""),
+                            ("tls", "AGFO_RMT_SMTP_TLS", "0")):
+        if os.environ.get(env) is not None:
+            smtp[k] = os.environ[env]
+        smtp.setdefault(k, default)
     save(agfo_path, cfg, 0o600)
     save(gate_path, {
         "port": gate_port,
@@ -103,6 +113,13 @@ def main():
     else:
         st.pop("userAllowedIP", None)
 
+    m = {"host": smtp["host"], "port": int(smtp["port"]), "from": smtp["from"],
+         "tls": str(smtp["tls"]) in ("1", "true", "yes"), "tlscertcheck": False}
+    if smtp.get("user"):
+        m["user"] = smtp["user"]
+        m["pass"] = smtp.get("pass", "")
+    mc["smtp"] = m
+
     domains = mc.setdefault("domains", {})
     d = domains.setdefault("", {})
     d.update({
@@ -112,9 +129,14 @@ def main():
         "loginKey": [auth["login_token"]],
         "userSessionIdleTimeout": 60,
         "desktopPrivacyBarText": "AGFO Remote - uzaktan oturum acik",
+        "twoFactorCookieDurationDays": 1,
+        "agentInviteCodes": True,
     })
     pr = d.setdefault("passwordRequirements", {})
-    pr.update({"min": 12, "force2factor": True})
+    # yalnizca e-posta kodu; uygulama/SMS/yedek kod yok; "1 gun hatirla"
+    pr.update({"min": 12, "force2factor": False, "email2factor": True, "otp2factor": False,
+               "backupcode2factor": False, "sms2factor": False, "msg2factor": False,
+               "duo2factor": False, "push2factor": False, "lock2factor": True})
     ac = d.setdefault("agentCustomization", {})
     ac.update({
         "displayName": "AGFO Remote Agent",

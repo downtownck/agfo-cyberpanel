@@ -12,9 +12,10 @@
 #   AGFO_RMT_ALLOW_IPS=1.2.3.4   panele giris yapabilecek IP'ler (virgulle; ajanlari etkilemez)
 #   AGFO_RMT_NODE_MAJOR=24       Node.js LTS ana surumu (>=22.21 gerekli)
 #   AGFO_RMT_MC_VERSION=1.3.2    MeshCentral surumu (verilmezse npm'deki en yeni)
-#   AGFO_RMT_ADMIN_EMAIL=...     ilk yonetici hesabinin e-postasi
+#   AGFO_RMT_ADMIN_EMAIL=...     dogrulama kodunun gidecegi adres (varsayilan ckara@agfocert.com)
+#   AGFO_RMT_SMTP_HOST/PORT/USER/PASS/FROM/TLS  kod e-postasi icin SMTP (varsayilan yerel Postfix 127.0.0.1:25)
 set -euo pipefail
-APP_VERSION="1.1.0"
+APP_VERSION="1.2.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -123,6 +124,8 @@ fi
 # --- ayarlar ---
 PUBLIC_URL="$(python3 "$DIR/app/mkconfig.py" "$CFG/config.json" "$DATA/config.json" "$HOST" "$PORT" "$CERT" "$KEY" "$GATE_DIR/gate.json" "$GATE_PORT")"
 chown agfo-remote:agfo-remote "$DATA/config.json" "$GATE_DIR/gate.json"
+ADMIN_EMAIL="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['admin_email'])")"
+GATE_USER="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['gate']['user'])")"
 GATE_URL="$(python3 -c "import json;c=json.load(open('$CFG/config.json'))['gate'];print(c['public_url']+'?t='+c['token'])")"
 install -m 0644 -o agfo-remote -g agfo-remote "$CERT" "$DATA/webserver-cert-public.crt"
 install -m 0600 -o agfo-remote -g agfo-remote "$KEY" "$DATA/webserver-cert-private.key"
@@ -134,14 +137,17 @@ if [ ! -f "$CFG/admin-created" ]; then
   say "ilk yonetici hesabi olusturuluyor (ilk calistirmada MeshCentral modulleri iner, birkac dakika surebilir)"
   ( cd "$MC" && asuser timeout 900 \
       "$NODE" node_modules/meshcentral --createaccount admin --pass "$NEWPW" \
-      --email "${AGFO_RMT_ADMIN_EMAIL:-admin@agfocert.net}" --name "AGFO Admin" ) || die "yonetici hesabi olusturulamadi"
+      --email "$ADMIN_EMAIL" --name "AGFO Admin" ) || die "yonetici hesabi olusturulamadi"
   ( cd "$MC" && asuser timeout 300 \
       "$NODE" node_modules/meshcentral --adminaccount admin ) || die "yonetici yetkisi verilemedi"
   date -Iseconds > "$CFG/admin-created"; chmod 600 "$CFG/admin-created"
-  { echo "AGFO Remote ($TS)"; echo "Kullanici: admin"; echo "Sifre    : $NEWPW"; echo "Ilk giriste 2FA (TOTP) kurulumu zorunludur."; } >> "$CRED"
+  { echo "AGFO Remote ($TS)"; echo "Kullanici: admin"; echo "Sifre    : $NEWPW"; echo "Sifreyle giriste gunde bir kez $ADMIN_EMAIL adresine kod gelir."; } >> "$CRED"
   chmod 600 "$CRED"
 fi
 chown -R agfo-remote:agfo-remote "$MC"
+
+# --- e-posta dogrulamasi: TOTP kaldirilir, kod e-postayla gelir (MeshCentral durmusken) ---
+( cd "$MC" && asuser "$NODE" "$DIR/app/setuser.js" "$MC" "$GATE_USER" "$ADMIN_EMAIL" ) || die "hesap e-posta dogrulamasina ayarlanamadi"
 
 # --- servisler ---
 cp "$HERE/systemd/agfo-remote.service" "$HERE/systemd/agfo-remote-gate.service" "$HERE/systemd/agfo-remote-certwatch.service" "$HERE/systemd/agfo-remote-certwatch.timer" /etc/systemd/system/
@@ -158,6 +164,7 @@ for _ in $(seq 1 120); do
   sleep 3
 done
 [ "$ok" = 1 ] || { journalctl -u "$SLUG" -n 30 --no-pager; die "MeshCentral yanit vermiyor"; }
+MAILOK="$(journalctl -u "$SLUG" --since "-10min" --no-pager 2>/dev/null | grep -o 'SMTP mail server .*' | tail -1 || true)"
 systemctl restart "$SLUG-gate"; sleep 2
 [ "$(curl -sk -o /dev/null -w '%{http_code}' "https://127.0.0.1:$GATE_PORT/healthz" || true)" = 200 ] || { journalctl -u "$SLUG-gate" -n 20 --no-pager; die "giris gecidi yanit vermiyor"; }
 
@@ -294,6 +301,8 @@ echo "============================================================"
 echo " AGFO Remote $APP_VERSION (MeshCentral $MC_VER, Node $NODE_VER)"
 echo " Panel      : $PUBLIC_URL  (giris anahtari olmadan 404 doner)"
 echo " Giris      : token'li menu linki -> tek kullanimlik jeton (sifre/2FA sorulmaz), gecit portu $GATE_PORT"
+echo " Sifreyle   : gunde bir kez $ADMIN_EMAIL adresine kod (giriste 'hatirla' isaretlenmeli)"
+echo " E-posta    : ${MAILOK:-SMTP durumu henuz loglanmadi (journalctl -u agfo-remote | grep SMTP)}"
 echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"
 [ -n "$NEWPW" ] && echo " Ilk giris  : $CRED  (ilk giriste 2FA kurulumu zorunlu)"
 [ -z "$VIA" ] && echo " UYARI: port $PORT/$GATE_PORT sunucu icinde acilmadi (firewalld/ufw yok); dis guvenlik duvarinda acin."
