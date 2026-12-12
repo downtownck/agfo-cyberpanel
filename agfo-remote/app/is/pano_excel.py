@@ -25,6 +25,7 @@ MONTHS = {"OCAK": 1, "ŞUBAT": 2, "SUBAT": 2, "MART": 3, "NİSAN": 4, "NISAN": 4
 MARK = re.compile(r"<!--agfo:([a-z]+)=([^>]*?)-->")
 SHEET_OUT = "PANO"
 LOOKBACK_DAYS = 7
+HORIZON_DAYS = 60   # Pano'ya yalniz onumuzdeki 60 gune kadar baslayan maddeler gelir (gun ilerledikce yenileri eklenir)
 
 
 def jload(p, d):
@@ -269,7 +270,7 @@ def extract(sheets):
                     continue
                 end_c = span.get((c, r), (c, r))[0]
                 start, end = dates[c], dates.get(end_c, dates[c])
-                if end < today - datetime.timedelta(days=LOOKBACK_DAYS):
+                if end < today - datetime.timedelta(days=LOOKBACK_DAYS) or start > today + datetime.timedelta(days=HORIZON_DAYS):
                     continue
                 ref = "%s%d" % (col_name(c), r) + ("" if end_c == c else ":%s%d" % (col_name(end_c), span[(c, r)][1]))
                 key = "%s|%s" % (name, ref)
@@ -299,14 +300,38 @@ def title_for(it):
     return t
 
 
+def public_url(u):
+    m = re.search(r"docs\.google\.com/spreadsheets/d/([A-Za-z0-9_-]+)", u) or re.search(r"[?&]id=([A-Za-z0-9_-]+)", u)
+    if m and "google" in u:
+        return "https://drive.google.com/uc?export=download&id=" + m.group(1)
+    return u
+
+
+def onedrive_ready():
+    conf = jload(CONF_P, {})
+    return bool(conf.get("share_url") and conf.get("client_id") and jload(TOK_P, None))
+
+
 def sync():
     conf, state = jload(CONF_P, {}), jload(STATE_P, {"cells": {}})
     pid = json.load(open(os.path.join(CFG, "pano.json")))["project_id"]
-    did, iid = drive_item()
-    s, data = g("GET", "/drives/%s/items/%s/content" % (did, iid), raw=True)
-    if s != 200:
-        raise SystemExit("Excel indirilemedi: %s" % s)
-    items, names = extract(read_xlsx(data))
+    items, names, did, iid = {}, set(), None, None
+    # herkese acik baglantili takvimler (ornek: Google Drive'daki 2027 takvimi): yalniz okunur
+    for u in conf.get("acik", []):
+        s, data = http("GET", public_url(u), headers={"User-Agent": "AGFO-Pano"}, raw=True)
+        if s != 200 or not data[:2] == b"PK":
+            print("indirilemedi (%s): %s" % (s, u[:80])); continue
+        it, nm = extract(read_xlsx(data)); items.update(it); names |= nm
+    # Microsoft hesabiyla baglanan OneDrive takvimi (okuma + PANO sayfasi)
+    if onedrive_ready():
+        did, iid = drive_item()
+        s, data = g("GET", "/drives/%s/items/%s/content" % (did, iid), raw=True)
+        if s != 200:
+            print("OneDrive Excel indirilemedi: %s" % s)
+        else:
+            it, nm = extract(read_xlsx(data)); items.update(it); names |= nm
+    if not conf.get("acik") and not onedrive_ready():
+        print("takvim kaynagi yok; atlandi"); return
     esleme = conf.get("esleme", {})
     s, users = vk("GET", "/projects/%d/projectusers" % pid)
     uid = {u["username"]: u["id"] for u in (users or [])}
@@ -361,7 +386,7 @@ def sync():
     state["names"] = sorted(names)
     state["last"] = datetime.datetime.now().isoformat(timespec="seconds")
     jsave(STATE_P, state)
-    wrote = write_pano_sheet(did, iid, pid)
+    wrote = write_pano_sheet(did, iid, pid) if did else 0
     print("Excel: %d madde · %d yeni konu · %d güncellendi · %d kaldırıldı · PANO sayfası %d satır" % (len(items), made, changed, gone, wrote))
     miss = sorted(n for n in names if n not in esleme)
     if miss:
@@ -428,9 +453,16 @@ elif CMD == "esleme":
     miss = [n for n in state.get("names", []) if n not in conf.get("esleme", {})]
     if miss:
         print("eslenmemis: " + ", ".join(miss))
+elif CMD == "acik-ekle" and ARGS:
+    conf = jload(CONF_P, {})
+    if ARGS[0] not in conf.setdefault("acik", []):
+        conf["acik"].append(ARGS[0])
+    jsave(CONF_P, conf); print("acik takvim eklendi (%d)" % len(conf["acik"]))
+elif CMD == "acik-sil" and ARGS:
+    conf = jload(CONF_P, {})
+    conf["acik"] = [u for u in conf.get("acik", []) if u != ARGS[0]]
+    jsave(CONF_P, conf); print("kaldirildi")
 elif CMD == "senkron":
-    if not jload(TOK_P, None) or not jload(CONF_P, {}).get("share_url"):
-        print("Excel baglantisi kurulmamis; atlandi"); sys.exit(0)
     sync()
 else:
-    raise SystemExit("komut: giris | ayar <client_id> <link> | esle \"Ad\" kullanici | esleme | senkron")
+    raise SystemExit("komut: acik-ekle <link> | acik-sil <link> | giris | ayar <client_id> <link> | esle \"Ad\" kullanici | esleme | senkron")
