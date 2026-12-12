@@ -204,6 +204,7 @@ function refresh(keepOpen) {
 }
 
 function start() {
+  if (!S.project) { $app.innerHTML = ""; $app.appendChild(el("div", { cls: "empty", style: "padding-top:30vh", text: "Pano yükleniyor…" })); }
   api("GET", "/user").then(function (me) {
     S.me = me;
     return api("GET", "/projects?per_page=200");

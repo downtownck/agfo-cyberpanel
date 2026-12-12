@@ -273,8 +273,18 @@ def extract(sheets):
                 if end < today - datetime.timedelta(days=LOOKBACK_DAYS) or start > today + datetime.timedelta(days=HORIZON_DAYS):
                     continue
                 ref = "%s%d" % (col_name(c), r) + ("" if end_c == c else ":%s%d" % (col_name(end_c), span[(c, r)][1]))
-                key = "%s|%s" % (name, ref)
-                items[key] = {"sheet": name, "ref": ref, "kind": kind, "who": who, "text": re.sub(r"\s+", " ", v),
+                text = re.sub(r"\s+", " ", v)
+                if kind == "denetim":
+                    # ayni denetim/egitim birden fazla denetcinin satirindaysa tek konu, cok gorevli
+                    key = "%s|denetim|%s|%s|%s" % (name, hashlib.sha1(text.lower().encode()).hexdigest()[:12], start, end)
+                    if key in items:
+                        if who and who not in items[key]["who"].split(" / "):
+                            items[key]["who"] += " / " + who
+                        items[key]["ref"] += "," + ref
+                        continue
+                else:
+                    key = "%s|%s" % (name, ref)
+                items[key] = {"sheet": name, "ref": ref, "kind": kind, "who": who, "text": text,
                               "start": start.isoformat(), "end": end.isoformat()}
     return items, names
 
@@ -300,6 +310,8 @@ def title_for(it):
         return "Evrak hazırlama: %s — %s" % (t, it["who"])
     if it["kind"] == "gonderim":
         return "İlgililere gönderim: %s — %s" % (t, it["who"])
+    if it["kind"] == "denetim" and it["who"] and " / " in it["who"]:
+        return t
     if it["kind"] in ("denetim", "not"):
         return "%s — %s" % (t, it["who"])
     return t
@@ -359,6 +371,8 @@ def sync():
                     if user in uid and uid[user] not in have:
                         if vk("PUT", "/tasks/%d/assignees" % rec["task"], {"user_id": uid[user]})[0] not in (200, 201):
                             ok = False
+                        else:
+                            vk("PUT", "/tasks/%d/comments" % rec["task"], {"comment": "<p>Excel takviminden atandı</p><!--agfo:cagri=%d--><!--agfo:sozk=%d@%s-->" % (uid[user], uid[user], it["end"])})
                 if ok:
                     rec["sig"] = sig
                 continue

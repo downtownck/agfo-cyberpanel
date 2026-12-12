@@ -15,6 +15,8 @@
 
 
 
+## 2.22.4 — 2026-12-12
+- Takvim: aynı denetim/eğitim birden fazla denetçinin satırındaysa Pano'da tek konu olur, tüm denetçiler görevli olarak atanır. Web pano açılırken "Pano yükleniyor…" gösterir.
 ## 2.22.3 — 2026-12-12
 - Takvim eşitlemesi: Vikunja'nın "database is locked" yanıtında yeniden denenir; ataması yarım kalan konular sonraki turda tamamlanır; aynı anda iki eşitleme çalışmaz.
 ## 2.22.2 — 2026-12-12
