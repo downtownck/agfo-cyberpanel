@@ -160,6 +160,7 @@ namespace AgfoRemote
             menu.MenuItems.Add("Çıkış", delegate { exiting = true; Close(); });
             tray.ContextMenu = menu;
             tray.DoubleClick += delegate { ShowMain(); };
+            Program.ShowRequested += delegate { try { if (IsHandleCreated) BeginInvoke(new Action(ShowMain)); } catch { } };
             tray.BalloonTipClicked += delegate { ShowMain(); };
 
             hub = new Hub(cfg);

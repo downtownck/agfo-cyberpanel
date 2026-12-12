@@ -15,6 +15,8 @@
 
 
 
+## 2.15.1 — 2026-12-12
+- Program 2.4.1: program zaten açıkken yeniden başlatılınca "zaten açık" uyarısı yerine açık olan pencere öne gelir.
 ## 2.15.0 — 2026-12-11
 - Bağlantı kopmaları: programlar artık sunucuya web sunucusunu (OpenLiteSpeed) atlayan doğrudan TLS portundan (8833) bağlanır; sunucudaki başka işler web sunucusunu yeniden başlatınca bağlantı kopmaz. Port kapalıysa eski yola döner.
 - Kurulum hub'ı, geçidi ve web sunucusunu yalnızca ilgili dosya ya da ayar değiştiyse yeniden başlatır; her güncellemede bağlı programlar düşmez.

@@ -10,20 +10,44 @@ namespace AgfoRemote
 {
     internal static class Program
     {
-        public const string Version = "2.4.0";
+        public const string Version = "2.4.1";
 
         [STAThread]
+        // ikinci kez acilinca calisan programin penceresi one gelir (arka plan is parcacigindan cagrilir)
+        public static event Action ShowRequested;
+
         static void Main(string[] args)
         {
             bool test = Array.IndexOf(args, "/deneme") >= 0;
             bool created;
             using (Mutex mx = new Mutex(true, test ? "AGFORemoteClientDeneme" : "AGFORemoteClient", out created))
             {
+                string showName = test ? "AGFORemoteClientDenemeGoster" : "AGFORemoteClientGoster";
                 if (!created)
                 {
-                    System.Windows.Forms.MessageBox.Show("AGFO Remote zaten açık. Saatin yanındaki simgeye çift tıklayın.", "AGFO Remote");
+                    // zaten calisiyor: acik olan pencereyi one getir, mesaj gosterme
+                    try
+                    {
+                        Native.AllowSetForegroundWindow(-1);
+                        using (EventWaitHandle ev = EventWaitHandle.OpenExisting(showName)) ev.Set();
+                    }
+                    catch { }
                     return;
                 }
+                try
+                {
+                    EventWaitHandle show = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
+                    Thread th = new Thread(delegate ()
+                    {
+                        while (true)
+                        {
+                            show.WaitOne();
+                            try { Action a = ShowRequested; if (a != null) a(); } catch { }
+                        }
+                    });
+                    th.IsBackground = true; th.Start();
+                }
+                catch { }
                 try { Native.SetProcessDPIAware(); } catch { }
                 try { ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; } catch { } // TLS 1.2
                 try { ServicePointManager.UseNagleAlgorithm = false; } catch { } // kucuk iletiler (fare, klavye) beklemeden gitsin
