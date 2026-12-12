@@ -231,11 +231,14 @@ namespace AgfoRemote
             {
                 DateTime? ct = ParseDate(Json.Str(c, "created"));
                 if (ct.HasValue && (!last.HasValue || ct.Value > last.Value)) last = ct;
-                if (Json.Int(Json.Obj(c, "author"), "id") != me) continue;
+                bool mine = Json.Int(Json.Obj(c, "author"), "id") == me;
                 foreach (Match m in MarkRe.Matches(Json.Str(c, "comment")))
                 {
                     DateTime sd;
-                    if (m.Groups[1].Value == "soz" && DateTime.TryParseExact(m.Groups[2].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out sd)) mySoz = sd;
+                    string k = m.Groups[1].Value, v = m.Groups[2].Value;
+                    if (k == "soz" && mine && DateTime.TryParseExact(v, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out sd)) mySoz = sd;
+                    // takvimden gelen soz: "<kullanici-id>@<tarih>"; kendi verdigi soz varsa o gecerli
+                    if (k == "sozk" && !mySoz.HasValue && v.StartsWith(me + "@") && DateTime.TryParseExact(v.Substring(v.IndexOf('@') + 1), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out sd)) mySoz = sd;
                 }
             }
         }

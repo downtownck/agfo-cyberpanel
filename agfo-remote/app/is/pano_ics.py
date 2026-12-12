@@ -55,8 +55,10 @@ for t in tasks:
         a = c.get("author") or {}
         if "soz" in m:
             soz[a.get("id")] = (m["soz"], a)
-        if "sozk" in m:
-            k, _, dd = m["sozk"].partition("@")
+        for k_v, v_v in MARK.findall(c.get("comment") or ""):
+            if k_v != "sozk":
+                continue
+            k, _, dd = v_v.partition("@")
             u = next((x for x in t.get("assignees") or [] if str(x.get("id")) == k), {"id": k})
             soz.setdefault(u.get("id"), (dd, u))
         if "nabiz" in m:

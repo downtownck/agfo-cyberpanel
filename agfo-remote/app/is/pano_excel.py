@@ -440,9 +440,10 @@ def write_pano_sheet(did, iid, pid):
             last = max(last, (c.get("created") or "")[:16])
             if "soz" in m:
                 soz[a.get("id")] = m["soz"]
-            if "sozk" in m:
-                k, _, d = m["sozk"].partition("@")
-                soz.setdefault(int(k) if k.isdigit() else k, d)
+            for k_v, v_v in MARK.findall(c.get("comment") or ""):
+                if k_v == "sozk":
+                    k, _, d = v_v.partition("@")
+                    soz.setdefault(int(k) if k.isdigit() else k, d)
             if "nabiz" in m:
                 pulse = "%%%s %s" % (m["nabiz"], html.unescape(re.sub(r"<[^>]+>", " ", MARK.sub("", c.get("comment") or ""))).strip())
         people = [(u.get("name") or u.get("username")) for u in t.get("assignees") or []]

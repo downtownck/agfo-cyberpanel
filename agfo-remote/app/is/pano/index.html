@@ -137,6 +137,11 @@ function marks(html) {
   while ((x = re.exec(html || ""))) m[x[1]] = x[2];
   return m;
 }
+function allMarks(html, key) {
+  var out = [], re = new RegExp("<!--agfo:" + key + "=([^>]*?)-->", "g"), x;
+  while ((x = re.exec(html || ""))) out.push(x[1]);
+  return out;
+}
 function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 function postComment(taskId, text, mk) {
   var extra = ""; for (var k in (mk || {})) extra += "<!--agfo:" + k + "=" + mk[k] + "-->";
@@ -171,7 +176,7 @@ function analyze(t) {
     var ct = d(c.created); if (ct && (!last || ct > last)) last = ct;
     var m = marks(c.comment), a = c.author && c.author.id;
     if (m.soz) soz[a] = { date: d(m.soz + "T18:00:00"), at: ct };
-    if (m.sozk) { var pk = m.sozk.split("@"); if (!soz[+pk[0]]) soz[+pk[0]] = { date: d(pk[1] + "T18:00:00"), at: ct, excel: true }; }
+    allMarks(c.comment, "sozk").forEach(function (v) { var pk = v.split("@"); if (!soz[+pk[0]]) soz[+pk[0]] = { date: d(pk[1] + "T18:00:00"), at: ct, excel: true }; });
     if (m.nabiz !== undefined) lastPulse = { pct: +m.nabiz, at: ct, by: c.author, text: plain(c.comment) };
     if (m.cagri) cagri[m.cagri] = ct;
   });

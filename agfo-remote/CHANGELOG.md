@@ -15,6 +15,8 @@
 
 
 
+## 2.22.5 — 2026-12-12
+- Çok görevli takvim konularında her denetçinin takvim tarihi söz olarak gösterilir (web pano, ortak takvim, PANO sayfası). Program 2.7.1: takvimden gelen söz tarihi Pano sayfasında görünür.
 ## 2.22.4 — 2026-12-12
 - Takvim: aynı denetim/eğitim birden fazla denetçinin satırındaysa Pano'da tek konu olur, tüm denetçiler görevli olarak atanır. Web pano açılırken "Pano yükleniyor…" gösterir.
 ## 2.22.3 — 2026-12-12
