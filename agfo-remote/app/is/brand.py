@@ -27,6 +27,7 @@ REPL = [
     ("Vikunja", "AGFO İşler"),
     ('content="#1973ff"', 'content="#ff3d7f"'),
 ]
+HTML_REPL = [("</head>", '<link rel="stylesheet" href="/agfo/agfo.css"></head>')]
 
 
 def get(path):
@@ -57,7 +58,7 @@ def main():
         for m in re.findall(r"[\"'`]\./([A-Za-z0-9_.@-]+\.js)[\"'`]", t):
             queue.append("/assets/" + m)
         n = t
-        for a, b in REPL:
+        for a, b in REPL + (HTML_REPL if (p == "/" or p.endswith(".html")) else []):
             n = n.replace(a, b)
         if n != t:
             dst = os.path.join(tmp, p.lstrip("/") or "index.html")

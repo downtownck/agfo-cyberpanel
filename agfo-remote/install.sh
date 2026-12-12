@@ -24,7 +24,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.17.1"
+APP_VERSION="2.17.2"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -711,7 +711,7 @@ if [ "${AGFO_RMT_TASKS:-1}" = 1 ] && [ -n "$TASKS_HOST" ] && command -v docker >
     TD="$DIR/is"; mkdir -p "$TD" "$TASKS_DATA/files" "$TASKS_DATA/db"
     chown -R 1000:1000 "$TASKS_DATA"; chmod 0750 "$TASKS_DATA"
     install -d -m 0755 "$TASKS_DATA/brand" "$TD/agfo"
-    install -m 0644 "$DIR/app/is/logo.svg" "$DIR/app/is/logo-dark.svg" "$DIR/app/is/icon-512.png" "$DIR/app/is/icon-180.png" "$DIR/app/is/favicon.ico" "$TD/agfo/"
+    install -m 0644 "$DIR/app/is/logo.svg" "$DIR/app/is/logo-dark.svg" "$DIR/app/is/icon-512.png" "$DIR/app/is/icon-180.png" "$DIR/app/is/favicon.ico" "$DIR/app/is/agfo.css" "$TD/agfo/"
     install -m 0644 "$DIR/app/is/nginx.conf" "$TD/nginx.conf"
     install -m 0644 "$DIR/app/is/agfo-proxy.inc" "$TD/agfo-proxy.inc"
     TASKS_IPORT=$((TASKS_PORT + 1))

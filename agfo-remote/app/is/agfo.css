@@ -1,0 +1,9 @@
+/* AGFO Isler: marka renkleri ve Vikunja maskotunun kaldirilmasi */
+:root, .dark {
+  --primary-h: 340deg !important;
+  --primary-s: 100% !important;
+  --primary-l: 58% !important;
+}
+.no-auth-wrapper, .offline { background-image: none !important; }
+.api-config { display: none !important; }
+a, a:hover { text-decoration: none !important; }

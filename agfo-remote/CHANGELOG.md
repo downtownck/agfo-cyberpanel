@@ -15,6 +15,8 @@
 
 
 
+## 2.17.2 — 2026-12-12
+- AGFO İşler: AGFO renkleri, giriş sayfasındaki Vikunja maskotu ve sunucu değiştirme satırı kaldırıldı; bağlantılar altı çizgisiz.
 ## 2.17.1 — 2026-12-12
 - İş takibi AGFO markasıyla: ad "AGFO İşler", AGFO logosu ve simgeleri (Vikunja önünde nginx; arayüz metinleri kurulumda markalanır, Türkçe ekleri düzeltilir). AGPL gereği alt bilgide kaynak kod bağlantısı kalır.
 - Yeni alt alan adında Let's Encrypt sertifikası birkaç kez denenir (DNS yayılması).
