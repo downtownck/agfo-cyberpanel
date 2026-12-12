@@ -10,12 +10,12 @@ namespace AgfoRemote
 {
     internal static class Program
     {
-        public const string Version = "2.4.3";
+        public const string Version = "2.4.4";
 
-        [STAThread]
         // ikinci kez acilinca calisan programin penceresi one gelir (arka plan is parcacigindan cagrilir)
         public static event Action ShowRequested;
 
+        [STAThread]
         static void Main(string[] args)
         {
             bool test = Array.IndexOf(args, "/deneme") >= 0;

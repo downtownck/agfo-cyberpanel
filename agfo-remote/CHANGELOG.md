@@ -15,6 +15,9 @@
 
 
 
+## 2.15.5 — 2026-12-12
+- Program 2.4.4: 2.4.1–2.4.3 bilgisayarlarda derlenemiyordu ([STAThread] yanlış yerdeydi); düzeltildi.
+- Kurulum, MeshCentral sürümü değişmedikçe hub'ı ve geçidi durdurmaz (her kurulumda bağlantılar kopuyordu).
 ## 2.15.4 — 2026-12-12
 - Program 2.4.3: program simgesi .exe'ye gömülür (görev çubuğunda varsayılan simge yerine AGFO Remote simgesi). Derleme sırasında simge dosyası üretilir; ilk kurulum paketinde agfo.ico gelir.
 ## 2.15.3 — 2026-12-12

@@ -23,7 +23,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.15.4"
+APP_VERSION="2.15.5"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -113,8 +113,10 @@ if [ -z "$MC_VER" ]; then
 fi
 [ -n "$MC_VER" ] || die "MeshCentral surumu okunamadi (registry.npmjs.org erisimi?)"
 CUR_MC="$(python3 -c "import json;print(json.load(open('$MC/node_modules/meshcentral/package.json'))['version'])" 2>/dev/null || true)"
-systemctl stop "$SLUG" "$SLUG-gate" "$SLUG-hub" >/dev/null 2>&1 || true
+systemctl stop "$SLUG" >/dev/null 2>&1 || true
 if [ "$CUR_MC" != "$MC_VER" ]; then
+  # hub ve gecit MeshCentral'in node_modules'unu kullanir: yalnizca MeshCentral degisirken durur
+  systemctl stop "$SLUG-gate" "$SLUG-hub" >/dev/null 2>&1 || true
   say "MeshCentral $MC_VER kuruluyor (onceki: ${CUR_MC:-yok})"
   ( cd "$MC" && asuser "$NPM" install --no-audit --no-fund --omit=dev "meshcentral@$MC_VER" > "$CFG/npm-install.log" 2>&1 ) || { tail -20 "$CFG/npm-install.log"; die "npm install meshcentral basarisiz"; }
 fi
