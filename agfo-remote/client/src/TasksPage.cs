@@ -1,13 +1,14 @@
-// AGFO Remote istemcisi - "İşler" sayfasi (AGFO İşler / Vikunja).
-// Hesap bir kez kullanici adi ve parola ile baglanir; program kendi API anahtarini olusturup saklar
-// (parola saklanmaz). Size atanan acik isler listelenir, yeni is eklenir, isler tamamlanir;
-// size yeni bir is atandiginda bildirim gelir.
+// AGFO Remote istemcisi - "Pano" sayfasi (AGFO Pano, Vikunja uzerinde).
+// Hesap bir kez kullanici adi ve parola ile baglanir; program kendi anahtarini olusturup saklar
+// (parola saklanmaz). Size cagrilan konular soz/nabiz durumuyla listelenir, panoya konu asilir,
+// goreve cagrildiginizda bildirim gelir. Uzak oturumdan ekran goruntusu bir konuya eklenebilir.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
@@ -19,15 +20,14 @@ namespace AgfoRemote
 {
     internal partial class MainWindow
     {
+        const int TasksKeyVersion = 2;         // anahtar yetkileri degisince yeniden baglanma istenir
         string tasksUrl;                       // sunucunun bildirdigi adres (bos: ozellik kapali)
-        Dictionary<string, object> tasksAcc;   // {url, token, user, user_id}
+        Dictionary<string, object> tasksAcc;   // {v, url, token, user, name, user_id}
+        long panoId;                           // "Pano" projesi
         StackPanel tasksBody, tasksList;
         TextBlock tasksState, tasksErr;
-        Pill tasksMineBtn, tasksAllBtn;
-        bool tasksMine = true;
         List<Dictionary<string, object>> tasksItems = new List<Dictionary<string, object>>();
-        Dictionary<long, string> tasksProjects = new Dictionary<long, string>();
-        string tasksProjKey = "";
+        Dictionary<long, List<Dictionary<string, object>>> tasksComments = new Dictionary<long, List<Dictionary<string, object>>>();
         DispatcherTimer tasksTimer;
         bool tasksSeeded;
         HashSet<long> tasksSeen = new HashSet<long>();
@@ -39,7 +39,7 @@ namespace AgfoRemote
         void LoadTasksAcc()
         {
             try { tasksAcc = Json.Parse(File.ReadAllText(TasksFile)); } catch { tasksAcc = null; }
-            if (tasksAcc != null && string.IsNullOrEmpty(Json.Str(tasksAcc, "token"))) tasksAcc = null;
+            if (tasksAcc != null && (string.IsNullOrEmpty(Json.Str(tasksAcc, "token")) || Json.Int(tasksAcc, "v") < TasksKeyVersion)) tasksAcc = null;
             try { foreach (string l in File.ReadAllLines(TasksSeenFile)) { long v; if (long.TryParse(l.Trim(), out v)) tasksSeen.Add(v); } tasksSeeded = tasksSeen.Count > 0; } catch { }
         }
 
@@ -76,18 +76,22 @@ namespace AgfoRemote
 
         static ApiResult Api(string baseUrl, string method, string path, object body, string token)
         {
+            return Send(baseUrl, method, path, body != null ? Encoding.UTF8.GetBytes(Json.Write(body)) : null, body != null ? "application/json" : null, token);
+        }
+
+        static ApiResult Send(string baseUrl, string method, string path, byte[] data, string contentType, string token)
+        {
             ApiResult r = new ApiResult();
             try
             {
                 HttpWebRequest q = (HttpWebRequest)WebRequest.Create(baseUrl + "/api/v1" + path);
-                q.Method = method; q.Timeout = 20000; q.ReadWriteTimeout = 20000;
+                q.Method = method; q.Timeout = 30000; q.ReadWriteTimeout = 30000;
                 q.Accept = "application/json"; q.UserAgent = "AGFO Remote " + Program.Version;
                 if (token != null) q.Headers["Authorization"] = "Bearer " + token;
-                if (body != null)
+                if (data != null)
                 {
-                    byte[] b = Encoding.UTF8.GetBytes(Json.Write(body));
-                    q.ContentType = "application/json"; q.ContentLength = b.Length;
-                    using (Stream s = q.GetRequestStream()) s.Write(b, 0, b.Length);
+                    q.ContentType = contentType; q.ContentLength = data.Length;
+                    using (Stream s = q.GetRequestStream()) s.Write(data, 0, data.Length);
                 }
                 using (HttpWebResponse w = (HttpWebResponse)q.GetResponse())
                 using (StreamReader rd = new StreamReader(w.GetResponseStream(), Encoding.UTF8))
@@ -107,6 +111,18 @@ namespace AgfoRemote
             return r;
         }
 
+        static ApiResult Upload(string baseUrl, string path, string fileName, byte[] file, string token)
+        {
+            string b = "----agfo" + Guid.NewGuid().ToString("N");
+            using (MemoryStream ms = new MemoryStream())
+            {
+                byte[] head = Encoding.UTF8.GetBytes("--" + b + "\r\nContent-Disposition: form-data; name=\"files\"; filename=\"" + fileName + "\"\r\nContent-Type: image/png\r\n\r\n");
+                byte[] tail = Encoding.UTF8.GetBytes("\r\n--" + b + "--\r\n");
+                ms.Write(head, 0, head.Length); ms.Write(file, 0, file.Length); ms.Write(tail, 0, tail.Length);
+                return Send(baseUrl, "PUT", path, ms.ToArray(), "multipart/form-data; boundary=" + b, token);
+            }
+        }
+
         static string ApiMessage(ApiResult r)
         {
             if (r.Error != null) return "Sunucuya ulaşılamadı";
@@ -114,11 +130,12 @@ namespace AgfoRemote
             return "Hata " + r.Status;
         }
 
-        void Bg(ThreadStart work)
+        static string Html(string text)
         {
-            Thread t = new Thread(work); t.IsBackground = true; t.Start();
+            return string.IsNullOrEmpty(text) ? "" : "<p>" + WebUtility.HtmlEncode(text).Replace("\n", "<br>") + "</p>";
         }
 
+        void Bg(ThreadStart work) { Thread t = new Thread(work); t.IsBackground = true; t.Start(); }
         void OnUi(Action a) { try { Dispatcher.BeginInvoke(a); } catch { } }
 
         // ---------------- hesap baglama ----------------
@@ -139,8 +156,10 @@ namespace AgfoRemote
                 string jwt = Json.Str(Json.Parse(lg.Body), "token");
                 Dictionary<string, object> perm = Json.Make(
                     "tasks", new List<object> { "read_all", "read_one", "create", "update" },
+                    "tasks_comments", new List<object> { "create", "read_all" },
+                    "tasks_attachments", new List<object> { "create", "read_all", "read_one" },
+                    "tasks_assignees", new List<object> { "read_all" },
                     "projects", new List<object> { "read_all", "read_one" },
-                    "tasks_assignees", new List<object> { "create", "read_all" },
                     "other", new List<object> { "user" });
                 string title = "AGFO Remote · " + Environment.MachineName;
                 ApiResult tk = Api(url, "PUT", "/tokens", Json.Make("title", title, "permissions", perm,
@@ -151,11 +170,11 @@ namespace AgfoRemote
                 Dictionary<string, object> u = me.Status == 200 ? Json.Parse(me.Body) : null;
                 OnUi(delegate
                 {
-                    tasksAcc = Json.Make("url", url, "token", token, "user", u != null ? Json.Str(u, "username") : user,
+                    tasksAcc = Json.Make("v", TasksKeyVersion, "url", url, "token", token, "user", u != null ? Json.Str(u, "username") : user,
                         "name", u != null ? Json.Str(u, "name") : "", "user_id", u != null ? Json.Int(u, "id") : 0);
                     SaveTasksAcc();
                     tasksSeen.Clear(); tasksSeeded = false;
-                    Updater.Log("is takibi hesabi baglandi: " + Json.Str(tasksAcc, "user"));
+                    Updater.Log("pano hesabi baglandi: " + Json.Str(tasksAcc, "user"));
                     RefreshTasksPage();
                     LoadTasks(true);
                 });
@@ -164,16 +183,15 @@ namespace AgfoRemote
 
         void DisconnectTasks()
         {
-            tasksAcc = null; SaveTasksAcc();
-            tasksItems.Clear(); tasksSeen.Clear(); tasksSeeded = false;
+            tasksAcc = null; SaveTasksAcc(); panoId = 0;
+            tasksItems.Clear(); tasksComments.Clear(); tasksSeen.Clear(); tasksSeeded = false;
             try { if (File.Exists(TasksSeenFile)) File.Delete(TasksSeenFile); } catch { }
             RefreshTasksPage();
         }
 
         // ---------------- veri ----------------
-        static DateTime? Due(Dictionary<string, object> t)
+        static DateTime? ParseDate(string s)
         {
-            string s = Json.Str(t, "due_date");
             DateTime d;
             if (string.IsNullOrEmpty(s) || s.StartsWith("0001")) return null;
             if (DateTime.TryParse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out d)) return d.ToLocalTime();
@@ -186,50 +204,10 @@ namespace AgfoRemote
             try { return Convert.ToInt64(o, CultureInfo.InvariantCulture); } catch { return 0; }
         }
 
-        void LoadTasks(bool show)
+        static double Dbl(Dictionary<string, object> m, string k)
         {
-            Dictionary<string, object> acc = tasksAcc;
-            if (acc == null) return;
-            string url = Json.Str(acc, "url"), token = Json.Str(acc, "token"), user = Json.Str(acc, "user");
-            bool mine = tasksMine;
-            if (show && tasksState != null) tasksState.Text = "Yükleniyor…";
-            Bg(delegate
-            {
-                ApiResult pr = Api(url, "GET", "/projects?per_page=200", null, token);
-                string flt = "done = false";
-                ApiResult my = Api(url, "GET", "/tasks?per_page=200&filter=" + Uri.EscapeDataString(flt + " && assignees in " + user), null, token);
-                ApiResult all = mine ? null : Api(url, "GET", "/tasks?per_page=200&filter=" + Uri.EscapeDataString(flt), null, token);
-                OnUi(delegate
-                {
-                    if (my.Status == 401 || pr.Status == 401)
-                    {
-                        Updater.Log("is takibi anahtari gecersiz, baglanti kaldirildi");
-                        DisconnectTasks();
-                        if (tasksErr != null) tasksErr.Text = "Bağlantı geçersiz; yeniden bağlanın";
-                        return;
-                    }
-                    if (my.Status != 200) { if (tasksState != null) tasksState.Text = ApiMessage(my); return; }
-                    tasksProjects.Clear();
-                    if (pr.Status == 200)
-                    {
-                        object[] ps = Json.ParseAny(pr.Body) as object[];
-                        if (ps != null) foreach (object o in ps) { Dictionary<string, object> p = o as Dictionary<string, object>; if (p != null) tasksProjects[Lng(p, "id")] = Json.Str(p, "title"); }
-                    }
-                    List<Dictionary<string, object>> mineList = ToList(my.Body);
-                    NotifyNewTasks(mineList);
-                    tasksItems = mine ? mineList : (all != null && all.Status == 200 ? ToList(all.Body) : mineList);
-                    tasksItems.Sort(delegate (Dictionary<string, object> a, Dictionary<string, object> b)
-                    {
-                        DateTime? da = Due(a), db = Due(b);
-                        if (da.HasValue != db.HasValue) return da.HasValue ? -1 : 1;
-                        if (da.HasValue && da.Value != db.Value) return da.Value.CompareTo(db.Value);
-                        return Lng(b, "id").CompareTo(Lng(a, "id"));
-                    });
-                    string key = string.Join(",", new List<string>(Array.ConvertAll(new List<long>(tasksProjects.Keys).ToArray(), x => x.ToString())).ToArray());
-                    if (key != tasksProjKey) { tasksProjKey = key; RefreshTasksPage(); }   // proje listesi degisti: "Yeni iş" kutusu yenilensin
-                    else RenderTasks();
-                });
-            });
+            object o; if (m == null || !m.TryGetValue(k, out o) || o == null) return 0;
+            try { return Convert.ToDouble(o, CultureInfo.InvariantCulture); } catch { return 0; }
         }
 
         static List<Dictionary<string, object>> ToList(string body)
@@ -240,6 +218,81 @@ namespace AgfoRemote
             return l;
         }
 
+        static readonly Regex MarkRe = new Regex("<!--agfo:([a-z]+)=([^>]*?)-->");
+
+        // benim sozum (son) ve son hareket zamani
+        void Analyze(Dictionary<string, object> t, out DateTime? mySoz, out DateTime? last)
+        {
+            mySoz = null; last = ParseDate(Json.Str(t, "created"));
+            int me = tasksAcc != null ? Json.Int(tasksAcc, "user_id") : 0;
+            List<Dictionary<string, object>> cs;
+            if (!tasksComments.TryGetValue(Lng(t, "id"), out cs)) return;
+            foreach (Dictionary<string, object> c in cs)
+            {
+                DateTime? ct = ParseDate(Json.Str(c, "created"));
+                if (ct.HasValue && (!last.HasValue || ct.Value > last.Value)) last = ct;
+                if (Json.Int(Json.Obj(c, "author"), "id") != me) continue;
+                foreach (Match m in MarkRe.Matches(Json.Str(c, "comment")))
+                {
+                    DateTime sd;
+                    if (m.Groups[1].Value == "soz" && DateTime.TryParseExact(m.Groups[2].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out sd)) mySoz = sd;
+                }
+            }
+        }
+
+        void LoadTasks(bool show)
+        {
+            Dictionary<string, object> acc = tasksAcc;
+            if (acc == null) return;
+            string url = Json.Str(acc, "url"), token = Json.Str(acc, "token"), user = Json.Str(acc, "user");
+            long pid = panoId;
+            if (show && tasksState != null) tasksState.Text = "Yükleniyor…";
+            Bg(delegate
+            {
+                if (pid == 0)
+                {
+                    ApiResult pr = Api(url, "GET", "/projects?per_page=200", null, token);
+                    if (pr.Status == 401) { OnUi(delegate { TasksAuthLost(); }); return; }
+                    foreach (Dictionary<string, object> p in ToList(pr.Body)) if (Json.Str(p, "title") == "Pano") pid = Lng(p, "id");
+                    if (pid == 0) { OnUi(delegate { if (tasksState != null) tasksState.Text = "Pano bulunamadı (hesabınız AGFO ekibinde değil)"; }); return; }
+                }
+                string flt = "project = " + pid + " && done = false && assignees in " + user;
+                ApiResult my = Api(url, "GET", "/tasks?per_page=200&filter=" + Uri.EscapeDataString(flt), null, token);
+                if (my.Status == 401) { OnUi(delegate { TasksAuthLost(); }); return; }
+                List<Dictionary<string, object>> list = my.Status == 200 ? ToList(my.Body) : null;
+                Dictionary<long, List<Dictionary<string, object>>> cm = new Dictionary<long, List<Dictionary<string, object>>>();
+                if (list != null)
+                    foreach (Dictionary<string, object> t in list)
+                    {
+                        ApiResult c = Api(url, "GET", "/tasks/" + Lng(t, "id") + "/comments", null, token);
+                        if (c.Status == 200) cm[Lng(t, "id")] = ToList(c.Body);
+                    }
+                OnUi(delegate
+                {
+                    panoId = pid;
+                    if (list == null) { if (tasksState != null) tasksState.Text = ApiMessage(my); return; }
+                    tasksComments = cm;
+                    NotifyNewTasks(list);
+                    tasksItems = list;
+                    tasksItems.Sort(delegate (Dictionary<string, object> a, Dictionary<string, object> b)
+                    {
+                        DateTime? da = ParseDate(Json.Str(a, "due_date")), db = ParseDate(Json.Str(b, "due_date"));
+                        if (da.HasValue != db.HasValue) return da.HasValue ? -1 : 1;
+                        if (da.HasValue && da.Value != db.Value) return da.Value.CompareTo(db.Value);
+                        return Lng(b, "id").CompareTo(Lng(a, "id"));
+                    });
+                    RenderTasks();
+                });
+            });
+        }
+
+        void TasksAuthLost()
+        {
+            Updater.Log("pano anahtari gecersiz, baglanti kaldirildi");
+            DisconnectTasks();
+            if (tasksErr != null) tasksErr.Text = "Bağlantı geçersiz; yeniden bağlanın";
+        }
+
         void NotifyNewTasks(List<Dictionary<string, object>> mine)
         {
             List<Dictionary<string, object>> fresh = new List<Dictionary<string, object>>();
@@ -247,68 +300,124 @@ namespace AgfoRemote
             try { List<string> ls = new List<string>(); foreach (long v in tasksSeen) ls.Add(v.ToString()); File.WriteAllLines(TasksSeenFile, ls.ToArray()); } catch { }
             if (!tasksSeeded) { tasksSeeded = true; return; }   // ilk yukleme: var olanlar icin bildirim yok
             if (fresh.Count == 0) return;
-            string text = fresh.Count == 1 ? Json.Str(fresh[0], "title") : fresh.Count + " yeni iş";
+            string text = fresh.Count == 1 ? Json.Str(fresh[0], "title") : fresh.Count + " konu";
             try
             {
                 tasksOpenOnBalloon = true;
-                tray.ShowBalloonTip(8000, "Size yeni iş atandı", text, System.Windows.Forms.ToolTipIcon.Info);
+                tray.ShowBalloonTip(8000, "Göreve çağrıldınız", text, System.Windows.Forms.ToolTipIcon.Info);
             }
             catch { }
         }
 
-        void CompleteTask(Dictionary<string, object> t)
+        void PostTopic(string title, string detail)
         {
             Dictionary<string, object> acc = tasksAcc;
-            if (acc == null) return;
-            long id = Lng(t, "id");
-            Dictionary<string, object> copy = new Dictionary<string, object>(t);
-            copy["done"] = true;
-            tasksItems.Remove(t); RenderTasks();
+            if (acc == null || panoId == 0 || title.Trim().Length == 0) return;
+            long pid = panoId;
             Bg(delegate
             {
-                ApiResult r = Api(Json.Str(acc, "url"), "POST", "/tasks/" + id, copy, Json.Str(acc, "token"));
+                ApiResult r = Api(Json.Str(acc, "url"), "PUT", "/projects/" + pid + "/tasks", Json.Make("title", title.Trim(), "description", Html(detail.Trim())), Json.Str(acc, "token"));
                 OnUi(delegate
                 {
-                    if (r.Status == 200) SetStatus("İş tamamlandı: " + Json.Str(t, "title"), true);
-                    else SetStatus("İş tamamlanamadı: " + ApiMessage(r), false);
-                    LoadTasks(false);
+                    if (r.Status == 200 || r.Status == 201) SetStatus("Panoya asıldı", true);
+                    else SetStatus("Asılamadı: " + ApiMessage(r), false);
                 });
             });
         }
 
-        void AddTask(string title, DateTime? due, long projectId, bool assignMe)
+        void OpenPano(long taskId)
         {
-            Dictionary<string, object> acc = tasksAcc;
-            if (acc == null || title.Trim().Length == 0) return;
-            Dictionary<string, object> body = Json.Make("title", title.Trim());
-            if (due.HasValue)
-            {
-                DateTime d = due.Value.Date.AddHours(18);   // gun sonu (yerel 18:00)
-                body["due_date"] = d.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
-            }
-            int uid = Json.Int(acc, "user_id");
-            Bg(delegate
-            {
-                ApiResult r = Api(Json.Str(acc, "url"), "PUT", "/projects/" + projectId + "/tasks", body, Json.Str(acc, "token"));
-                if ((r.Status == 200 || r.Status == 201) && assignMe && uid > 0)
-                {
-                    long tid = Lng(Json.Parse(r.Body), "id");
-                    Api(Json.Str(acc, "url"), "PUT", "/tasks/" + tid + "/assignees", Json.Make("user_id", uid), Json.Str(acc, "token"));
-                    OnUi(delegate { tasksSeen.Add(tid); });   // kendi ekledigi is icin bildirim cikmasin
-                }
-                OnUi(delegate
-                {
-                    if (r.Status == 200 || r.Status == 201) SetStatus("İş eklendi", true);
-                    else SetStatus("İş eklenemedi: " + ApiMessage(r), false);
-                    LoadTasks(false);
-                });
-            });
-        }
-
-        void OpenInBrowser(string path)
-        {
-            string url = (tasksAcc != null ? Json.Str(tasksAcc, "url") : tasksUrl) + path;
+            string url = (tasksAcc != null ? Json.Str(tasksAcc, "url") : tasksUrl) + "/pano/" + (taskId > 0 ? "#k" + taskId : "");
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+        }
+
+        // ---------------- oturumdan konuya ----------------
+        void SnapshotToPano()
+        {
+            if (tasksUrl == null) { SetStatus("Pano bu sunucuda açık değil", false); return; }
+            if (tasksAcc == null || panoId == 0) { SetStatus("Önce Pano sayfasından hesabınızı bağlayın", false); return; }
+            byte[] png = viewerForm != null ? viewerForm.SnapshotPng() : null;
+            if (png == null) { SetStatus("Ekran görüntüsü alınamadı", false); return; }
+            string peerName = navs["session"].Label;
+            Dictionary<string, object> acc = tasksAcc;
+            long pid = panoId;
+            List<Dictionary<string, object>> open = new List<Dictionary<string, object>>(tasksItems);
+
+            Window w = new Window();
+            w.Title = "Panoya ekle"; w.Owner = this; w.WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            w.SizeToContent = SizeToContent.WidthAndHeight; w.ResizeMode = ResizeMode.NoResize; w.Background = Brushes.White;
+            StackPanel s = new StackPanel(); s.Margin = new Thickness(20); s.Width = 420;
+            System.Windows.Controls.Image prev = new System.Windows.Controls.Image(); prev.MaxHeight = 200; prev.Margin = new Thickness(0, 0, 0, 12);
+            try
+            {
+                System.Windows.Media.Imaging.BitmapImage bi = new System.Windows.Media.Imaging.BitmapImage();
+                bi.BeginInit(); bi.StreamSource = new MemoryStream(png); bi.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad; bi.EndInit();
+                prev.Source = bi;
+            }
+            catch { }
+            s.Children.Add(prev);
+            s.Children.Add(T.Caps("Konu", T.Dim));
+            ComboBox cb = new ComboBox(); cb.Margin = new Thickness(0, 4, 0, 10); cb.FontSize = 14;
+            ComboBoxItem nw = new ComboBoxItem(); nw.Content = "Yeni konu"; nw.Tag = 0L; cb.Items.Add(nw);
+            foreach (Dictionary<string, object> t in open) { ComboBoxItem ci = new ComboBoxItem(); ci.Content = Json.Str(t, "title"); ci.Tag = Lng(t, "id"); cb.Items.Add(ci); }
+            cb.SelectedIndex = 0;
+            s.Children.Add(cb);
+            Field tf = new Field("Konu başlığı"); tf.Margin = new Thickness(0, 0, 0, 10);
+            tf.Box.Text = string.IsNullOrEmpty(peerName) ? "" : peerName + " ekranı";
+            s.Children.Add(tf);
+            cb.SelectionChanged += delegate { tf.Visibility = ((long)((ComboBoxItem)cb.SelectedItem).Tag) == 0 ? Visibility.Visible : Visibility.Collapsed; };
+            s.Children.Add(T.Caps("Not", T.Dim));
+            Field nf = new Field("Kısa not"); nf.Margin = new Thickness(0, 4, 0, 14);
+            s.Children.Add(nf);
+            StackPanel bt = new StackPanel(); bt.Orientation = Orientation.Horizontal; bt.HorizontalAlignment = HorizontalAlignment.Right;
+            Pill cancel = new Pill("Vazgeç", "", "outline"); cancel.Margin = new Thickness(0, 0, 8, 0); cancel.Click += delegate { w.Close(); };
+            Pill send = new Pill("Gönder", "", "hot");
+            bt.Children.Add(cancel); bt.Children.Add(send);
+            s.Children.Add(bt);
+            w.Content = s;
+            send.Click += delegate
+            {
+                long tid = (long)((ComboBoxItem)cb.SelectedItem).Tag;
+                string title = tf.Box.Text.Trim(), note = nf.Box.Text.Trim();
+                if (tid == 0 && title.Length == 0) { tf.Box.Focus(); return; }
+                bool isNew = tid == 0;
+                w.Close();
+                SetStatus("Panoya gönderiliyor…", true);
+                Bg(delegate
+                {
+                    string url = Json.Str(acc, "url"), token = Json.Str(acc, "token");
+                    string err = null;
+                    if (isNew)
+                    {
+                        ApiResult c = Api(url, "PUT", "/projects/" + pid + "/tasks", Json.Make("title", title, "description", Html(note)), token);
+                        if (c.Status == 200 || c.Status == 201) tid = Lng(Json.Parse(c.Body), "id"); else err = ApiMessage(c);
+                    }
+                    long aid = 0;
+                    if (err == null)
+                    {
+                        string fn = "ekran-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".png";
+                        ApiResult u = Upload(url, "/tasks/" + tid + "/attachments", fn, png, token);
+                        if (u.Status == 200 || u.Status == 201)
+                        {
+                            Dictionary<string, object> ur = Json.ParseAny(u.Body) as Dictionary<string, object>;
+                            object so; object[] ok = ur != null && ur.TryGetValue("success", out so) ? so as object[] : null;
+                            if (ok != null && ok.Length > 0) aid = Lng(ok[0] as Dictionary<string, object>, "id");
+                        }
+                        else err = ApiMessage(u);
+                    }
+                    if (err == null)
+                    {
+                        string caption = !isNew && note.Length > 0 ? note : (string.IsNullOrEmpty(peerName) ? "Ekran görüntüsü" : peerName + " ekranından");
+                        Api(url, "PUT", "/tasks/" + tid + "/comments", Json.Make("comment", Html(caption) + (aid > 0 ? "<!--agfo:ek=" + aid + "-->" : "")), token);
+                    }
+                    OnUi(delegate
+                    {
+                        if (err == null) { SetStatus("Panoya eklendi", true); LoadTasks(false); }
+                        else SetStatus("Panoya eklenemedi: " + err, false);
+                    });
+                });
+            };
+            w.ShowDialog();
         }
 
         // ---------------- arayuz ----------------
@@ -318,14 +427,14 @@ namespace AgfoRemote
             Border hero = new Border(); hero.Background = T.Purple; hero.CornerRadius = new CornerRadius(14); hero.Padding = new Thickness(26, 22, 26, 22);
             hero.Effect = T.Shadow(); hero.Margin = new Thickness(0, 0, 0, 22);
             DockPanel hd = new DockPanel();
-            Pill web = new Pill("Tarayıcıda aç", "", "hot"); web.Padding = new Thickness(18, 9, 18, 10); web.VerticalAlignment = VerticalAlignment.Center;
-            web.Click += delegate { OpenInBrowser("/"); };
+            Pill web = new Pill("Panoyu aç", "", "hot"); web.Padding = new Thickness(18, 9, 18, 10); web.VerticalAlignment = VerticalAlignment.Center;
+            web.Click += delegate { OpenPano(0); };
             hd.Children.Add(web); DockPanel.SetDock(web, Dock.Right);
             Pill rf = new Pill("Yenile", "", "side"); rf.Margin = new Thickness(0, 0, 8, 0); rf.VerticalAlignment = VerticalAlignment.Center;
             rf.Click += delegate { LoadTasks(true); };
             hd.Children.Add(rf); DockPanel.SetDock(rf, Dock.Right);
             StackPanel ht = new StackPanel();
-            ht.Children.Add(T.Tx("İşler", 26, Brushes.White, true));
+            ht.Children.Add(T.Tx("Pano", 26, Brushes.White, true));
             tasksState = T.Tx("", 14, T.BA(215, 0xffffff), false);
             ht.Children.Add(tasksState);
             hd.Children.Add(ht);
@@ -363,45 +472,30 @@ namespace AgfoRemote
                 return;
             }
 
-            string who = Json.Str(tasksAcc, "name"); if (string.IsNullOrEmpty(who)) who = Json.Str(tasksAcc, "user");
-            tasksState.Text = who;
-
-            // yeni is
+            // panoya as
             StackPanel nw = new StackPanel();
             DockPanel row = new DockPanel();
-            Pill add = new Pill("Ekle", "", "blue"); add.Margin = new Thickness(8, 0, 0, 0); add.VerticalAlignment = VerticalAlignment.Center;
+            Pill add = new Pill("As", "", "blue"); add.Margin = new Thickness(8, 0, 0, 0); add.VerticalAlignment = VerticalAlignment.Top;
             row.Children.Add(add); DockPanel.SetDock(add, Dock.Right);
-            DatePicker dp = new DatePicker(); dp.Width = 140; dp.Margin = new Thickness(8, 0, 0, 0); dp.VerticalAlignment = VerticalAlignment.Center;
-            dp.FontSize = 13.5;
-            row.Children.Add(dp); DockPanel.SetDock(dp, Dock.Right);
-            ComboBox pj = new ComboBox(); pj.Width = 170; pj.Margin = new Thickness(8, 0, 0, 0); pj.VerticalAlignment = VerticalAlignment.Center; pj.FontSize = 13.5;
-            foreach (KeyValuePair<long, string> p in tasksProjects) { ComboBoxItem ci = new ComboBoxItem(); ci.Content = p.Value; ci.Tag = p.Key; pj.Items.Add(ci); }
-            if (pj.Items.Count > 0) pj.SelectedIndex = 0;
-            row.Children.Add(pj); DockPanel.SetDock(pj, Dock.Right);
-            Field tf = new Field("Yeni iş");
-            row.Children.Add(tf);
+            StackPanel fields = new StackPanel();
+            Field tf = new Field("Konu başlığı");
+            Field df = new Field("Ayrıntı (isteğe bağlı)"); df.Margin = new Thickness(0, 8, 0, 0);
+            fields.Children.Add(tf); fields.Children.Add(df);
+            row.Children.Add(fields);
             Action doAdd = delegate
             {
-                ComboBoxItem sel = pj.SelectedItem as ComboBoxItem;
-                if (sel == null || tf.Box.Text.Trim().Length == 0) return;
-                AddTask(tf.Box.Text, dp.SelectedDate, (long)sel.Tag, true);
-                tf.Box.Text = ""; dp.SelectedDate = null;
+                if (tf.Box.Text.Trim().Length == 0) return;
+                PostTopic(tf.Box.Text, df.Box.Text);
+                tf.Box.Text = ""; df.Box.Text = "";
             };
             add.Click += delegate { doAdd(); };
             tf.Box.KeyDown += delegate (object o, KeyEventArgs e) { if (e.Key == Key.Enter) doAdd(); };
             nw.Children.Add(row);
-            Border nb = T.Section("", "Yeni iş", T.Violet, nw, null); nb.Margin = new Thickness(0, 0, 0, 22);
+            Border nb = T.Section("", "Panoya as", T.Violet, nw, null); nb.Margin = new Thickness(0, 0, 0, 22);
             tasksBody.Children.Add(nb);
 
-            // liste
-            StackPanel sw = new StackPanel(); sw.Orientation = Orientation.Horizontal;
-            tasksMineBtn = new Pill("Bana atananlar", "", tasksMine ? "blue" : "outline");
-            tasksAllBtn = new Pill("Tümü", "", tasksMine ? "outline" : "blue"); tasksAllBtn.Margin = new Thickness(6, 0, 0, 0);
-            tasksMineBtn.Click += delegate { tasksMine = true; tasksMineBtn.SetKind("blue"); tasksAllBtn.SetKind("outline"); LoadTasks(true); };
-            tasksAllBtn.Click += delegate { tasksMine = false; tasksAllBtn.SetKind("blue"); tasksMineBtn.SetKind("outline"); LoadTasks(true); };
-            sw.Children.Add(tasksMineBtn); sw.Children.Add(tasksAllBtn);
             tasksList = new StackPanel(); tasksList.Margin = new Thickness(-12, 0, -12, 0);
-            Border lb = T.Section("", "Açık işler", T.Accent, tasksList, sw); lb.Margin = new Thickness(0, 0, 0, 22);
+            Border lb = T.Section("", "Size çağrılan konular", T.Accent, tasksList, null); lb.Margin = new Thickness(0, 0, 0, 22);
             tasksBody.Children.Add(lb);
 
             Pill un = new Pill("Bağlantıyı kaldır", "", "ghost"); un.HorizontalAlignment = HorizontalAlignment.Left;
@@ -414,39 +508,43 @@ namespace AgfoRemote
         {
             if (tasksList == null || tasksAcc == null) return;
             tasksList.Children.Clear();
-            tasksState.Text = (Json.Str(tasksAcc, "name").Length > 0 ? Json.Str(tasksAcc, "name") : Json.Str(tasksAcc, "user")) + " · " + tasksItems.Count + " açık iş";
+            string who = Json.Str(tasksAcc, "name").Length > 0 ? Json.Str(tasksAcc, "name") : Json.Str(tasksAcc, "user");
+            tasksState.Text = who + " · " + tasksItems.Count + " konu";
             DateTime today = DateTime.Today;
+            CultureInfo tr = new CultureInfo("tr-TR");
             foreach (Dictionary<string, object> t in tasksItems)
             {
                 Dictionary<string, object> tt = t;
+                DateTime? soz, last;
+                Analyze(t, out soz, out last);
+                int pct = (int)Math.Round(Dbl(t, "percent_done") * 100);
+                double idle = last.HasValue ? (DateTime.Now - last.Value).TotalDays : 0;
                 DockPanel d = new DockPanel();
-                Pill ok = new Pill("", "", "outline"); ok.Padding = new Thickness(9, 6, 9, 6); ok.ToolTip = "Tamamla";
-                ok.Margin = new Thickness(0, 0, 12, 0); ok.VerticalAlignment = VerticalAlignment.Center;
-                ok.Click += delegate { CompleteTask(tt); };
-                d.Children.Add(ok); DockPanel.SetDock(ok, Dock.Left);
-                DateTime? due = Due(t);
-                if (due.HasValue)
-                {
-                    bool late = due.Value.Date < today, soon = due.Value.Date == today;
-                    Border bd = T.Badge(due.Value.ToString("d MMM", new CultureInfo("tr-TR")), late ? (Brush)T.Hot : soon ? (Brush)T.Accent : T.Dim, T.BA(18, late ? 0xff3d7fu : 0x5b6b8cu));
-                    bd.VerticalAlignment = VerticalAlignment.Center; bd.Margin = new Thickness(8, 0, 0, 0);
-                    d.Children.Add(bd); DockPanel.SetDock(bd, Dock.Right);
-                }
+                // nabiz cubugu
+                Border bar = new Border(); bar.Width = 6; bar.Height = 38; bar.CornerRadius = new CornerRadius(3); bar.Background = T.BA(40, 0x6e7496); bar.Margin = new Thickness(0, 0, 12, 0);
+                Border fill = new Border(); fill.Background = T.Hot; fill.CornerRadius = new CornerRadius(3); fill.VerticalAlignment = VerticalAlignment.Bottom;
+                fill.Height = Math.Max(2, 38 * pct / 100.0);
+                Grid bg = new Grid(); bg.Children.Add(fill); bar.Child = bg;
+                d.Children.Add(bar); DockPanel.SetDock(bar, Dock.Left);
+                string chipText; Brush chipFg; uint chipBg;
+                if (!soz.HasValue) { chipText = "söz verin"; chipFg = T.Hot; chipBg = 0xff3d7fu; }
+                else if (soz.Value.Date < today) { chipText = "söz geçti · " + soz.Value.ToString("d MMM", tr); chipFg = T.Hot; chipBg = 0xe24b4au; }
+                else { chipText = "söz · " + soz.Value.ToString("d MMM", tr); chipFg = T.Violet; chipBg = 0x7a3cf0u; }
+                Border chip = T.Badge(chipText, chipFg, T.BA(22, chipBg)); chip.VerticalAlignment = VerticalAlignment.Center; chip.Margin = new Thickness(8, 0, 0, 0);
+                d.Children.Add(chip); DockPanel.SetDock(chip, Dock.Right);
                 StackPanel tx = new StackPanel(); tx.VerticalAlignment = VerticalAlignment.Center;
                 TextBlock ttl = T.Tx(Json.Str(t, "title"), 14.5, T.Ink, true); ttl.TextTrimming = TextTrimming.CharacterEllipsis;
                 tx.Children.Add(ttl);
-                string proj; tasksProjects.TryGetValue(Lng(t, "project_id"), out proj);
-                List<string> who = new List<string>();
-                object[] asg = null; object ao; if (t.TryGetValue("assignees", out ao)) asg = ao as object[];
-                if (asg != null) foreach (object o in asg) { Dictionary<string, object> u = o as Dictionary<string, object>; if (u != null) who.Add(Json.Str(u, "name").Length > 0 ? Json.Str(u, "name") : Json.Str(u, "username")); }
-                string sub = (proj ?? "") + (who.Count > 0 ? " · " + string.Join(", ", who.ToArray()) : "");
-                if (sub.Length > 0) tx.Children.Add(T.Tx(sub, 12.5, T.Dim, false));
+                string sub = "%" + pct + (idle >= 3 ? " · " + (int)idle + " gündür nabız yok" : last.HasValue ? " · son hareket " + last.Value.ToString("d MMM HH:mm", tr) : "");
+                tx.Children.Add(T.Tx(sub, 12.5, idle >= 3 ? (Brush)T.Hot : T.Dim, false));
                 d.Children.Add(tx);
                 Row r = new Row(d);
-                r.MouseLeftButtonUp += delegate (object o, MouseButtonEventArgs e) { if (!ok.IsMouseOver) OpenInBrowser("/tasks/" + Lng(tt, "id")); };
+                if (idle >= 6) r.Opacity = 0.6;
+                r.MouseLeftButtonUp += delegate (object o, MouseButtonEventArgs e) { OpenPano(Lng(tt, "id")); };
+                r.ToolTip = "Panoda aç (nabız ver, söz ver)";
                 tasksList.Children.Add(r);
             }
-            if (tasksItems.Count == 0) { TextBlock e = T.Tx(tasksMine ? "Size atanmış açık iş yok" : "Açık iş yok", 14, T.Dim, false); e.Margin = new Thickness(12, 4, 12, 4); tasksList.Children.Add(e); }
+            if (tasksItems.Count == 0) { TextBlock e = T.Tx("Size çağrılan açık konu yok", 14, T.Dim, false); e.Margin = new Thickness(12, 4, 12, 4); tasksList.Children.Add(e); }
         }
     }
 }

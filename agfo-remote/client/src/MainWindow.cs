@@ -164,7 +164,7 @@ namespace AgfoRemote
             nav.Children.Add(Nav("messages", "", "Mesajlar"));
             NavItem nm = Nav("meet", "\uE716", "Toplantı"); nm.Visibility = Visibility.Collapsed;
             nav.Children.Add(nm);
-            NavItem nt = Nav("tasks", "\uE9D5", "İşler"); nt.Visibility = Visibility.Collapsed;
+            NavItem nt = Nav("tasks", "\uE718", "Pano"); nt.Visibility = Visibility.Collapsed;
             nav.Children.Add(nt);
             NavItem ns = Nav("session", "", "Oturum"); ns.Visibility = Visibility.Collapsed;
             nav.Children.Add(ns);
@@ -317,7 +317,7 @@ namespace AgfoRemote
 
         static readonly Dictionary<string, string> Titles = new Dictionary<string, string>
         {
-            { "home", "Uzaktan Bağlantı" }, { "computers", "Bilgisayarlar" }, { "messages", "Mesajlar" }, { "session", "Oturum" }, { "machine", "Bilgisayar" }, { "meet", "Toplantı" }, { "tasks", "İşler" }
+            { "home", "Uzaktan Bağlantı" }, { "computers", "Bilgisayarlar" }, { "messages", "Mesajlar" }, { "session", "Oturum" }, { "machine", "Bilgisayar" }, { "meet", "Toplantı" }, { "tasks", "Pano" }
         };
 
         void Go(string key)
@@ -1462,9 +1462,11 @@ namespace AgfoRemote
             // yan panel dugmeleri: Dosyalar, PowerShell
             filesBtn = BarIcon("", "Dosyalar"); filesBtn.Click += delegate { TogglePanel("files"); };
             shellBtn = BarIcon("", "PowerShell"); shellBtn.Click += delegate { TogglePanel("shell"); };
+            Pill panoBtn = BarIcon("\uE722", "Panoya ekle");
+            panoBtn.Click += delegate { SnapshotToPano(); };
             Pill adminBtn = BarIcon("\uE7EF", "Yönetici PowerShell");
             adminBtn.Click += delegate { hub.SendJson(Json.Make("t", "in", "e", "adminps", "x", 0, "y", 0, "b", 0, "d", 0, "vk", 0)); SetStatus("Yönetici PowerShell açılıyor…", true); };
-            r.Children.Add(filesBtn); r.Children.Add(shellBtn); r.Children.Add(adminBtn);
+            r.Children.Add(filesBtn); r.Children.Add(shellBtn); r.Children.Add(adminBtn); r.Children.Add(panoBtn);
 
             // pano ve kontrol anahtarlari
             Toggle clipT = new Toggle(clipOn); clipT.VerticalAlignment = VerticalAlignment.Center; clipT.Margin = new Thickness(12, 0, 0, 0);

@@ -23,6 +23,23 @@ namespace AgfoRemote
         Form hooked;
         int statFrames; long statBytes; DateTime statT0 = DateTime.UtcNow;
 
+        // o anki karsi ekranin PNG kopyasi (Panoya ekle)
+        public byte[] SnapshotPng()
+        {
+            Bitmap b = back;
+            if (b == null) return null;
+            try
+            {
+                using (Bitmap copy = new Bitmap(b))
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    copy.Save(ms, System.Drawing.Imaging.ImageFormat.Png);
+                    return ms.ToArray();
+                }
+            }
+            catch { return null; }
+        }
+
         public ViewerForm(Hub h, string sessionId, string peer, Action endRequested, Action toggleFullscreen)
         {
             hub = h; sid = sessionId; onEnd = endRequested; onFullscreen = toggleFullscreen;

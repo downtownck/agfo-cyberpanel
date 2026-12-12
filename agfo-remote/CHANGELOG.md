@@ -15,6 +15,9 @@
 
 
 
+## 2.20.0 — 2026-12-12
+- Program 2.7.0: İşler sayfası Pano oldu — size çağrılan konular söz/nabız durumuyla, panoya konu asma, göreve çağrılınca bildirim; satıra tıklayınca konu web panoda açılır. Ekran çubuğunda Panoya ekle: uzak ekranın görüntüsü yeni ya da var olan bir konuya eklenir.
+- Web pano: #k<id> ile gelen konu açılır; eklenen ekran görüntüleri konuda gösterilir.
 ## 2.19.0 — 2026-12-12
 - AGFO Pano (https://is.<alan adı>/pano/): konular panoya asılır; yönetici kişileri göreve çağırır; görevli kendi tarihiyle söz verir ve kısa nabız yanıtlarıyla ilerlemeyi işaretler; hareketsiz konular tozlanıp aşağı kayar; yönetici radarı söz tarihine yakınlığı ve nabız tazeliğini gösterir. Kök adres panoya açılır.
 - Kişi ekleme: agfo-pano-kisi <kullanıcı> <e-posta> (hesap + AGFO ekibi).

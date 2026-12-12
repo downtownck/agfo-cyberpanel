@@ -209,10 +209,20 @@ function start() {
     S.project = (ps || []).filter(function (p) { return p.title === "Pano"; })[0];
     if (!S.project) { $app.innerHTML = ""; $app.appendChild(el("div", { cls: "login box" }, [el("b", { text: "Pano bulunamadı" }), el("p", { text: "Hesabınız AGFO ekibine eklenmemiş olabilir. Yöneticinize haber verin." }), el("button", { onclick: logout, text: "Çıkış" })])); return; }
     S.admin = S.project.owner && S.project.owner.id === S.me.id;
-    return api("GET", "/projects/" + S.project.id + "/projectusers").then(function (u) { S.users = u || []; }).catch(function () { S.users = []; }).then(function () { return refresh(); });
+    return api("GET", "/projects/" + S.project.id + "/projectusers").then(function (u) { S.users = u || []; }).catch(function () { S.users = []; }).then(function () { return refresh(); }).then(openHash);
   }).catch(function (e) { toast(e.message); });
   clearInterval(start.iv); start.iv = setInterval(function () { if (!document.hidden && S.project) refresh(true); }, 60000);
 }
+
+// AGFO Remote'tan "#k<id>" ile gelince konuyu ac
+function openHash() {
+  var m = /^#k(\d+)$/.exec(location.hash || ""); if (!m) return;
+  var id = +m[1]; S.open[id] = true;
+  if (!S.tasks.some(function (t) { return t.id === id; })) return;
+  render();
+  setTimeout(function () { var k = document.getElementById("k" + id); if (k) { k.scrollIntoView({ block: "center" }); k.classList.add("flash"); } }, 60);
+}
+window.addEventListener("hashchange", function () { if (S.project) openHash(); });
 
 // ---------- giris ----------
 function loginView(msg) {
