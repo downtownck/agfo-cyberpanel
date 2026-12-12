@@ -15,6 +15,8 @@
 
 
 
+## 2.15.6 — 2026-12-12
+- Program 2.4.5: simgeyi .exe'ye gömen derleme ile derlenen ilk sürüm (görev çubuğu simgesi).
 ## 2.15.5 — 2026-12-12
 - Program 2.4.4: 2.4.1–2.4.3 bilgisayarlarda derlenemiyordu ([STAThread] yanlış yerdeydi); düzeltildi.
 - Kurulum, MeshCentral sürümü değişmedikçe hub'ı ve geçidi durdurmaz (her kurulumda bağlantılar kopuyordu).
