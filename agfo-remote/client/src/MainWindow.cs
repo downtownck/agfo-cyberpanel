@@ -15,7 +15,7 @@ using Microsoft.Win32;
 
 namespace AgfoRemote
 {
-    internal class MainWindow : Window
+    internal partial class MainWindow : Window
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string RunName = "AGFORemote";
@@ -164,6 +164,8 @@ namespace AgfoRemote
             nav.Children.Add(Nav("messages", "", "Mesajlar"));
             NavItem nm = Nav("meet", "\uE716", "Toplantı"); nm.Visibility = Visibility.Collapsed;
             nav.Children.Add(nm);
+            NavItem nt = Nav("tasks", "\uE9D5", "İşler"); nt.Visibility = Visibility.Collapsed;
+            nav.Children.Add(nt);
             NavItem ns = Nav("session", "", "Oturum"); ns.Visibility = Visibility.Collapsed;
             nav.Children.Add(ns);
 
@@ -226,6 +228,8 @@ namespace AgfoRemote
             pages["messages"] = BuildMessages();
             pages["machine"] = BuildMachine();
             pages["meet"] = BuildMeet();
+            LoadTasksAcc();
+            pages["tasks"] = BuildTasks();
             Grid sess = new Grid(); sess.Background = T.Content; pages["session"] = sess;
             foreach (FrameworkElement p in pages.Values) { p.Visibility = Visibility.Collapsed; pageHost.Children.Add(p); }
 
@@ -250,7 +254,7 @@ namespace AgfoRemote
             Program.ShowRequested += delegate { try { Dispatcher.BeginInvoke(new Action(ShowMain)); } catch { } };
             // guvenilir bilgisayari olan makinede yonetici modu (bir kez Windows onayi)
             Elevation.EnsureForTrust(hidden, false, ElevatedExit);
-            tray.BalloonTipClicked += delegate { ShowMain(); };
+            tray.BalloonTipClicked += delegate { ShowMain(); if (tasksOpenOnBalloon) { tasksOpenOnBalloon = false; Go("tasks"); } };
 
             hub = new Hub(cfg);
             hub.State += OnState;
@@ -313,7 +317,7 @@ namespace AgfoRemote
 
         static readonly Dictionary<string, string> Titles = new Dictionary<string, string>
         {
-            { "home", "Uzaktan Bağlantı" }, { "computers", "Bilgisayarlar" }, { "messages", "Mesajlar" }, { "session", "Oturum" }, { "machine", "Bilgisayar" }, { "meet", "Toplantı" }
+            { "home", "Uzaktan Bağlantı" }, { "computers", "Bilgisayarlar" }, { "messages", "Mesajlar" }, { "session", "Oturum" }, { "machine", "Bilgisayar" }, { "meet", "Toplantı" }, { "tasks", "İşler" }
         };
 
         void Go(string key)
@@ -329,6 +333,7 @@ namespace AgfoRemote
             RefreshSideList();
             if (key == "messages" && chatPeer != null) { unread.Remove(chatPeer); RefreshConvs(); FocusLater(chatInput.Box); }
             if (key == "session") FocusSession();
+            if (key == "tasks" && tasksAcc != null) LoadTasks(false);
         }
 
         void FocusLater(IInputElement e)
@@ -1257,6 +1262,7 @@ namespace AgfoRemote
                     if (m.ContainsKey("direct")) hub.SetDirect(Json.Str(m, "direct"));
                     meetOn = Json.Bool(m, "meet");
                     navs["meet"].Visibility = meetOn ? Visibility.Visible : Visibility.Collapsed;
+                    SetTasksUrl(Json.Str(m, "tasks"));
                     UpdateUi();
                     Updater.Log("baglandi, surum " + Program.Version + " (yeni arayuz), sunucudaki " + latest);
                     TryUpdate();

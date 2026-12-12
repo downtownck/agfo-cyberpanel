@@ -15,6 +15,8 @@
 
 
 
+## 2.18.0 — 2026-12-12
+- Program 2.6.0: İşler sayfası (AGFO İşler). Hesap bir kez bağlanır (parola saklanmaz, programa özel anahtar oluşturulur); size atanan açık işler, yeni iş ekleme (proje, son tarih), tamamlama, tarayıcıda açma; size yeni iş atanınca bildirim.
 ## 2.17.2 — 2026-12-12
 - AGFO İşler: AGFO renkleri, giriş sayfasındaki Vikunja maskotu ve sunucu değiştirme satırı kaldırıldı; bağlantılar altı çizgisiz.
 ## 2.17.1 — 2026-12-12
