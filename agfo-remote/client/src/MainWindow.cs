@@ -1,4 +1,4 @@
-// AGFO Remote istemcisi - yeni ana pencere (WPF). Domain Center gorunumu: solda lacivert-mor menu,
+﻿// AGFO Remote istemcisi - yeni ana pencere (WPF). Domain Center gorunumu: solda lacivert-mor menu,
 // ustte ince renkli cizgi, beyaz kartlar, renkli istatistik kartlari. Islevler klasik pencereyle (MainForm) ayni.
 using System;
 using System.Collections.Generic;
@@ -334,6 +334,7 @@ namespace AgfoRemote
             if (key == "messages" && chatPeer != null) { unread.Remove(chatPeer); RefreshConvs(); FocusLater(chatInput.Box); }
             if (key == "session") FocusSession();
             if (key == "tasks" && tasksAcc != null) LoadTasks(false);
+            if (key == "tasks") EnsureWebPano();
         }
 
         void FocusLater(IInputElement e)

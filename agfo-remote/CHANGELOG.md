@@ -15,6 +15,8 @@
 
 
 
+## 2.23.1 — 2026-12-12
+- Pano tarayıcısı: kütüphane alınamazsa Pano sayfası her açılışta yeniden denenir.
 ## 2.23.0 — 2026-12-12
 - Pano, AGFO Remote içinde açılıyor (Edge WebView2). Kütüphane iş sunucusundan indirilir; yoksa eski Pano sayfası kullanılır.
 - Remote ile web Pano tek giriş: programın Pano hesabı tarayıcıya, tarayıcıdaki giriş programa aktarılır.

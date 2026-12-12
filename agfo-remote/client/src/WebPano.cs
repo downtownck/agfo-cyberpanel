@@ -53,7 +53,7 @@ namespace AgfoRemote
                 string err = WvPrepare(baseUrl);
                 OnUi(delegate
                 {
-                    if (err != null) { Updater.Log("pano tarayici kullanilamiyor: " + err); return; }
+                    if (err != null) { Updater.Log("pano tarayici kullanilamiyor: " + err); wvTried = false; return; }   // sayfa yeniden acilinca tekrar denenir
                     try { WvCreate(); }
                     catch (Exception ex) { Updater.Log("pano tarayici acilamadi: " + Inner(ex).Message); WvDrop(); }
                 });
