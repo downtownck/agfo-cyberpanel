@@ -117,6 +117,8 @@ def main():
     tk["port"] = int(os.environ.get("AGFO_RMT_TASKS_PORT") or tk.get("port") or 18144)
     if not tk.get("secret"):
         tk["secret"] = secrets.token_hex(32)
+    if not tk.get("ics_secret"):
+        tk["ics_secret"] = secrets.token_urlsafe(24)
     tk.setdefault("admin_user", os.environ.get("AGFO_RMT_TASKS_ADMIN") or "cemal")
     tk.setdefault("admin_email", os.environ.get("AGFO_RMT_TASKS_EMAIL") or cfg.get("admin_email") or "")
     save(agfo_path, cfg, 0o600)

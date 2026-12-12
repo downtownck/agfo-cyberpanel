@@ -24,7 +24,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.20.1"
+APP_VERSION="2.21.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -785,6 +785,31 @@ PY
 exec python3 "$DIR/app/is/pano_setup.py" kisi "$CFG" "http://127.0.0.1:$TASKS_IPORT" "\$@"
 EOS
     chmod 0750 /usr/local/bin/agfo-pano-kisi
+    # ortak takvim (Google Takvim "URL ile ekle"): 10 dakikada bir yenilenir
+    ICS_SECRET="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['tasks']['ics_secret'])")"
+    install -d -m 0755 "$TD/agfo/takvim"
+    find "$TD/agfo/takvim" -name '*.ics' ! -name "$ICS_SECRET.ics" -delete 2>/dev/null || true
+    cat > /etc/systemd/system/agfo-remote-pano-ics.service <<EOS
+[Unit]
+Description=AGFO Pano ortak takvim (ICS)
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 $DIR/app/is/pano_ics.py $CFG http://127.0.0.1:$TASKS_IPORT $TD/agfo/takvim/$ICS_SECRET.ics https://$TASKS_HOST
+EOS
+    cat > /etc/systemd/system/agfo-remote-pano-ics.timer <<EOS
+[Unit]
+Description=AGFO Pano ortak takvim yenileme
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=10min
+[Install]
+WantedBy=timers.target
+EOS
+    systemctl daemon-reload
+    systemctl enable --now agfo-remote-pano-ics.timer >/dev/null 2>&1 || true
+    systemctl start agfo-remote-pano-ics.service >/dev/null 2>&1 || say "UYARI: ortak takvim uretilemedi"
+    printf '%s\n' "https://$TASKS_HOST/agfo/takvim/$ICS_SECRET.ics" > "$CFG/pano-takvim.txt"; chmod 600 "$CFG/pano-takvim.txt"
   fi
   if [ "$TASKS_OK" = 1 ]; then
     TVH_BEFORE="$(sha256sum "$TVH" | cut -c1-64)"
@@ -882,6 +907,8 @@ if tkhas == "1":
         m["is_child_domain"] = tkhost
     m["upstream"]["vikunja"] = tkver
     m["files_added"].append("/usr/local/bin/agfo-pano-kisi")
+    m["files_added"] += ["/etc/systemd/system/agfo-remote-pano-ics.service", "/etc/systemd/system/agfo-remote-pano-ics.timer"]
+    m["units"] += ["agfo-remote-pano-ics.timer", "agfo-remote-pano-ics.service"]
 os.makedirs(os.path.dirname(p), exist_ok=True)
 open(p, "w").write(json.dumps(m, indent=1))
 os.chmod(p, 0o600)
@@ -895,6 +922,7 @@ echo " Dogrulama  : $SEC_MODE (AGFO Remote panelinden degistirilir)"
 echo " Menu       : tek link -> AGFO Remote paneli (Uygulama, Bilgisayarlar, ayarlar; MeshCentral dugmesi)"
 echo " Uygulama   : panel -> Uygulama -> Indir -> herkes ayni AGFO-Remote.zip -> kur.bat (hub: wss://$EMBED_HOST/hub)"
 echo " Gorusme    : $([ $MEET_OK = 1 ] && echo "Jitsi Meet https://$MEET_HOST (UDP 10000)" || echo 'Jitsi yok')"
+echo " Takvim     : $(cat "$CFG/pano-takvim.txt" 2>/dev/null || echo yok) (Google Takvim -> URL ile ekle; gizli tutun)"
 echo " Pano       : $([ $TASKS_OK = 1 ] && echo "AGFO Pano https://$TASKS_HOST/pano/ (ilk hesap: $CFG/is-admin.txt; kisi ekleme: agfo-pano-kisi <kullanici> <e-posta>)" || echo 'Pano yok')"
 echo " Mesajlasma : $([ $MX_OK = 1 ] && echo "Matrix (Continuwuity ${MX_VER:-?}) https://$EMBED_HOST/_matrix" || echo 'Matrix yok; mesajlar hub uzerinden')"
 echo " Domain Center: $([ $EMBED_OK = 1 ] && echo "icinde acilir (https://$EMBED_HOST)" || echo 'yeni sekmede acilir')"

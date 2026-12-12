@@ -15,6 +15,8 @@
 
 
 
+## 2.21.0 — 2026-12-12
+- AGFO Pano ortak takvimi: açık konuların söz tarihleri (ve son tarihleri) gizli bir ICS adresinden yayınlanır; 10 dakikada bir yenilenir. Google Takvim'de "URL ile ekle" ile abone olunur. Etkinlikte ilerleme, görevliler, söz durumları, son nabız ve pano bağlantısı yer alır.
 ## 2.20.1 — 2026-12-12
 - Web pano: dar ekranda radar küçük gösterilir.
 ## 2.20.0 — 2026-12-12
