@@ -24,7 +24,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.22.5"
+APP_VERSION="2.23.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -711,8 +711,37 @@ if [ "${AGFO_RMT_TASKS:-1}" = 1 ] && [ -n "$TASKS_HOST" ] && command -v docker >
     TD="$DIR/is"; mkdir -p "$TD" "$TASKS_DATA/files" "$TASKS_DATA/db"
     chown -R 1000:1000 "$TASKS_DATA"; chmod 0750 "$TASKS_DATA"
     install -d -m 0755 "$TASKS_DATA/brand" "$TD/agfo"
-    install -m 0644 "$DIR/app/is/logo.svg" "$DIR/app/is/logo-dark.svg" "$DIR/app/is/icon-512.png" "$DIR/app/is/icon-180.png" "$DIR/app/is/favicon.ico" "$DIR/app/is/agfo.css" "$TD/agfo/"
+    install -m 0644 "$DIR/app/is/logo.svg" "$DIR/app/is/logo-dark.svg" "$DIR/app/is/icon-512.png" "$DIR/app/is/icon-180.png" "$DIR/app/is/favicon.ico" "$DIR/app/is/agfo.css" "$DIR/app/is/agfo.js" "$TD/agfo/"
     rm -rf "$TD/agfo/pano"; cp -a "$DIR/app/is/pano" "$TD/agfo/pano"; chmod -R a+rX "$TD/agfo"
+    # AGFO Remote'un Pano sayfasi icin Edge WebView2 kutuphaneleri (NuGet'ten, surum degisince)
+    WV_VER="1.0.3124.44"
+    if [ "$(cat "$TD/agfo/webview/surum.txt" 2>/dev/null)" != "$WV_VER" ]; then
+      python3 - "$WV_VER" "$TD/agfo/webview" >"$CFG/webview.log" 2>&1 <<'PY' || say "UYARI: WebView2 kutuphanesi indirilemedi (Remote eski Pano sayfasini kullanir)"
+import io, os, re, shutil, sys, urllib.request, zipfile
+ver, out = sys.argv[1:3]
+data = urllib.request.urlopen("https://www.nuget.org/api/v2/package/Microsoft.Web.WebView2/" + ver, timeout=120).read()
+z = zipfile.ZipFile(io.BytesIO(data))
+names = z.namelist()
+want = {}
+for dll in ("Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.Wpf.dll"):
+    c = sorted(n for n in names if re.match(r"lib/net4[0-9]*/" + re.escape(dll) + "$", n))
+    if not c: raise SystemExit("bulunamadi: " + dll)
+    want[dll] = c[-1]
+for a in ("win-x64", "win-x86", "win-arm64"):
+    n = "runtimes/%s/native/WebView2Loader.dll" % a
+    if n not in names: raise SystemExit("bulunamadi: " + n)
+    want[n] = n
+tmp = out + ".yeni"
+shutil.rmtree(tmp, ignore_errors=True)
+for dest, src in want.items():
+    p = os.path.join(tmp, dest); os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f: f.write(z.read(src))
+open(os.path.join(tmp, "surum.txt"), "w").write(ver + "\n")
+shutil.rmtree(out, ignore_errors=True); os.rename(tmp, out)
+print("webview", ver, "hazir:", sorted(want.values()))
+PY
+      chmod -R a+rX "$TD/agfo/webview" 2>/dev/null || true
+    fi
     install -m 0644 "$DIR/app/is/nginx.conf" "$TD/nginx.conf"
     install -m 0644 "$DIR/app/is/agfo-proxy.inc" "$TD/agfo-proxy.inc"
     TASKS_IPORT=$((TASKS_PORT + 1))

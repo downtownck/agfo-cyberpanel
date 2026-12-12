@@ -7,3 +7,4 @@
 .no-auth-wrapper, .offline { background-image: none !important; }
 .api-config { display: none !important; }
 a, a:hover { text-decoration: none !important; }
+#agfo-pano-float{position:fixed;right:18px;bottom:18px;z-index:50;background:#7a3cf0;color:#fff;font-weight:600;padding:9px 16px;border-radius:999px;box-shadow:0 4px 14px rgba(0,0,0,.18);text-decoration:none}

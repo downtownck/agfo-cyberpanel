@@ -8,7 +8,7 @@
 #
 # Excel duzeni (aylik sayfa, ornek ARALIK'26): 2. satir gunler (B'den itibaren), A sutunu denetci adlari;
 # denetci satirinin altindaki "Evrak Hazırlama" / "İlgililere Gönderim" satirlari ve 3. satir "HATIRLATMA".
-# Takvim sayfalarina yazilmaz; Pano icin ayri "PANO" sayfasi tutulur. Yalniz standart kutuphane.
+# Takvimler yalniz okunur. "PANO" sayfasina yazma varsayilan olarak kapali ("yazma ac" ile acilir). Yalniz standart kutuphane.
 import base64, datetime, hashlib, html, io, json, os, re, sys, time, urllib.error, urllib.parse, urllib.request, zipfile
 import xml.etree.ElementTree as ET
 
@@ -420,7 +420,8 @@ def sync():
     state["names"] = sorted(names)
     state["last"] = datetime.datetime.now().isoformat(timespec="seconds")
     jsave(STATE_P, state)
-    wrote = write_pano_sheet(did, iid, pid) if did else 0
+    # takvimlere yazma kapali: yalniz "yaz": true ayariyla (agfo-pano-excel yazma ac) acilir
+    wrote = write_pano_sheet(did, iid, pid) if (did and conf.get("yaz") is True) else 0
     print("Excel: %d madde · %d yeni konu · %d güncellendi · %d kaldırıldı · PANO sayfası %d satır" % (len(items), made, changed, gone, wrote))
     miss = sorted(n for n in names if n not in esleme)
     if miss:
@@ -488,6 +489,10 @@ elif CMD == "esleme":
     miss = [n for n in state.get("names", []) if n not in conf.get("esleme", {})]
     if miss:
         print("eslenmemis: " + ", ".join(miss))
+elif CMD == "yazma" and ARGS and ARGS[0] in ("ac", "kapat"):
+    conf = jload(CONF_P, {})
+    conf["yaz"] = ARGS[0] == "ac"
+    jsave(CONF_P, conf); print("takvime yazma " + ("acik" if conf["yaz"] else "kapali"))
 elif CMD == "acik-ekle" and ARGS:
     conf = jload(CONF_P, {})
     if ARGS[0] not in conf.setdefault("acik", []):
@@ -506,4 +511,4 @@ elif CMD == "senkron":
         print("baska bir senkron calisiyor; atlandi"); sys.exit(0)
     sync()
 else:
-    raise SystemExit("komut: acik-ekle <link> | acik-sil <link> | giris | ayar <client_id> <link> | esle \"Ad\" kullanici | esleme | senkron")
+    raise SystemExit("komut: acik-ekle <link> | acik-sil <link> | giris | ayar <client_id> <link> | esle \"Ad\" kullanici | esleme | yazma ac|kapat | senkron")

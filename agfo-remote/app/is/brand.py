@@ -27,7 +27,7 @@ REPL = [
     ("Vikunja", "AGFO İşler"),
     ('content="#1973ff"', 'content="#ff3d7f"'),
 ]
-HTML_REPL = [("</head>", '<link rel="stylesheet" href="/agfo/agfo.css"></head>')]
+HTML_REPL = [("</head>", '<link rel="stylesheet" href="/agfo/agfo.css"><script src="/agfo/agfo.js" defer></script></head>')]
 
 
 def get(path):

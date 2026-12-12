@@ -15,6 +15,12 @@
 
 
 
+## 2.23.0 — 2026-12-12
+- Pano, AGFO Remote içinde açılıyor (Edge WebView2). Kütüphane iş sunucusundan indirilir; yoksa eski Pano sayfası kullanılır.
+- Remote ile web Pano tek giriş: programın Pano hesabı tarayıcıya, tarayıcıdaki giriş programa aktarılır.
+- Pano ile Görevler arasında geçiş: Pano üst çubuğunda "Görevler", Görevler menüsünde "Pano".
+- Pano girişi Görevler (Vikunja) oturumunu da açar; Görevler'de oturum varsa Pano yeniden şifre istemez.
+- Takvim eşitlemesi salt okunur: Excel/Google takvimlerine yazılmaz ("agfo-pano-excel yazma ac" ile açılır).
 ## 2.22.5 — 2026-12-12
 - Çok görevli takvim konularında her denetçinin takvim tarihi söz olarak gösterilir (web pano, ortak takvim, PANO sayfası). Program 2.7.1: takvimden gelen söz tarihi Pano sayfasında görünür.
 ## 2.22.4 — 2026-12-12

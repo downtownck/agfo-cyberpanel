@@ -1,4 +1,4 @@
-// AGFO Remote istemcisi - "Pano" sayfasi (AGFO Pano, Vikunja uzerinde).
+﻿// AGFO Remote istemcisi - "Pano" sayfasi (AGFO Pano, Vikunja uzerinde).
 // Hesap bir kez kullanici adi ve parola ile baglanir; program kendi anahtarini olusturup saklar
 // (parola saklanmaz). Size cagrilan konular soz/nabiz durumuyla listelenir, panoya konu asilir,
 // goreve cagrildiginizda bildirim gelir. Uzak oturumdan ekran goruntusu bir konuya eklenebilir.
@@ -69,6 +69,7 @@ namespace AgfoRemote
             }
             RefreshTasksPage();
             if (tasksAcc != null) LoadTasks(false);
+            EnsureWebPano();
         }
 
         // ---------------- HTTP ----------------
@@ -158,8 +159,8 @@ namespace AgfoRemote
                     "tasks", new List<object> { "read_all", "read_one", "create", "update" },
                     "tasks_comments", new List<object> { "create", "read_all" },
                     "tasks_attachments", new List<object> { "create", "read_all", "read_one" },
-                    "tasks_assignees", new List<object> { "read_all" },
-                    "projects", new List<object> { "read_all", "read_one" },
+                    "tasks_assignees", new List<object> { "create", "read_all", "delete" },
+                    "projects", new List<object> { "read_all", "read_one", "projectusers" },
                     "other", new List<object> { "user" });
                 string title = "AGFO Remote · " + Environment.MachineName;
                 ApiResult tk = Api(url, "PUT", "/tokens", Json.Make("title", title, "permissions", perm,
@@ -170,7 +171,7 @@ namespace AgfoRemote
                 Dictionary<string, object> u = me.Status == 200 ? Json.Parse(me.Body) : null;
                 OnUi(delegate
                 {
-                    tasksAcc = Json.Make("v", TasksKeyVersion, "url", url, "token", token, "user", u != null ? Json.Str(u, "username") : user,
+                    tasksAcc = Json.Make("v", TasksKeyVersion, "web", 1, "url", url, "token", token, "user", u != null ? Json.Str(u, "username") : user,
                         "name", u != null ? Json.Str(u, "name") : "", "user_id", u != null ? Json.Int(u, "id") : 0);
                     SaveTasksAcc();
                     tasksSeen.Clear(); tasksSeeded = false;
@@ -331,6 +332,7 @@ namespace AgfoRemote
         void OpenPano(long taskId)
         {
             string url = (tasksAcc != null ? Json.Str(tasksAcc, "url") : tasksUrl) + "/pano/" + (taskId > 0 ? "#k" + taskId : "");
+            if (OpenPanoInside(url)) return;
             try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
         }
 
@@ -445,7 +447,7 @@ namespace AgfoRemote
             s.Children.Add(hero);
             tasksBody = new StackPanel();
             s.Children.Add(tasksBody);
-            return Scroll(s);
+            return WrapTasks(Scroll(s));
         }
 
         void RefreshTasksPage()

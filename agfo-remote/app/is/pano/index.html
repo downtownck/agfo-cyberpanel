@@ -22,6 +22,8 @@ textarea{resize:vertical;min-height:38px}
 header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:10px 22px}
 header img{height:30px}
 header .sp{flex:1}
+header a.nav{font-size:14px;font-weight:600;padding:7px 12px;border-radius:8px;color:var(--dim)}
+header a.nav:hover{background:#eef0f8;color:var(--blue)}
 header .me{color:var(--dim);font-size:14px}
 main{max-width:1180px;margin:0 auto;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px}
 main.solo{grid-template-columns:minmax(0,1fr)}
@@ -97,6 +99,20 @@ var API = "/api/v1", KEY = "agfoPano";
 var S = { acc: null, me: null, project: null, admin: false, tasks: [], comments: {}, users: [], filter: "all", open: {}, showDone: false };
 var $app = document.getElementById("app");
 
+var PERM = { tasks: ["read_all", "read_one", "create", "update"], tasks_comments: ["create", "read_all"], tasks_assignees: ["create", "read_all", "delete"],
+  tasks_attachments: ["read_all", "read_one", "create"], projects: ["read_all", "read_one", "projectusers"], other: ["user"] };
+// Vikunja (Gorevler) oturumu: localStorage "token" (JWT). Pano anahtari bu JWT ile uretilir.
+function vkJwt() {
+  try {
+    var t = localStorage.getItem("token"); if (!t || t.split(".").length !== 3) return null;
+    var p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return p && p.exp && p.exp * 1000 > Date.now() + 30000 ? t : null;
+  } catch (e) { return null; }
+}
+function makeKey(jwt) {
+  var exp = new Date(Date.now() + 3650 * 864e5).toISOString().replace(/\.\d+Z$/, "Z");
+  return api("PUT", "/tokens", { title: "AGFO Pano · tarayıcı", permissions: PERM, expires_at: exp }, jwt);
+}
 function store(v) { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch (e) {} }
 function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
 function el(tag, attrs, kids) {
@@ -239,12 +255,9 @@ function loginView(msg) {
   var err = el("div", { cls: "err", text: msg || "" });
   function go() {
     err.textContent = "Giriş yapılıyor…";
-    api("POST", "/login", { username: u.value.trim(), password: p.value, long_token: false }, "-").then(function (r) {
-      var jwt = r.token;
-      var perm = { tasks: ["read_all", "read_one", "create", "update"], tasks_comments: ["create", "read_all"], tasks_assignees: ["create", "read_all", "delete"],
-        tasks_attachments: ["read_all", "read_one", "create"], projects: ["read_all", "read_one", "projectusers"], other: ["user"] };
-      var exp = new Date(Date.now() + 3650 * DAY).toISOString().replace(/\.\d+Z$/, "Z");
-      return api("PUT", "/tokens", { title: "AGFO Pano · tarayıcı", permissions: perm, expires_at: exp }, jwt);
+    api("POST", "/login", { username: u.value.trim(), password: p.value, long_token: true }, "-").then(function (r) {
+      try { localStorage.setItem("token", r.token); localStorage.removeItem("agfoCikis"); } catch (e) {}
+      return makeKey(r.token);
     }).then(function (tk) { S.acc = { token: tk.token }; store(S.acc); start(); })
       .catch(function (e) { err.textContent = /403|401|412|Hata 4/.test(e.message) || /password|kullanıcı/i.test(e.message) ? "Kullanıcı adı ya da şifre hatalı" : e.message; });
   }
@@ -252,7 +265,7 @@ function loginView(msg) {
   $app.appendChild(el("div", { cls: "login" }, [el("img", { src: "/agfo/logo.svg", alt: "AGFO" }), el("div", { cls: "box" }, [u, p, el("button", { cls: "hot", onclick: go, text: "Giriş" }), err])]));
   u.focus();
 }
-function logout() { S.acc = null; store(null); clearInterval(start.iv); loginView(); }
+function logout() { S.acc = null; store(null); try { localStorage.setItem("agfoCikis", "1"); localStorage.removeItem("token"); } catch (e) {} clearInterval(start.iv); loginView(); }
 
 // ---------- eylemler ----------
 function addTopic(title, body) {
@@ -297,6 +310,7 @@ function render() {
   var meName = uname(S.me);
   $app.appendChild(el("header", null, [
     el("img", { src: "/agfo/logo.svg", alt: "AGFO İşler" }), el("b", { text: "Pano" }), el("span", { cls: "sp" }),
+    el("a", { cls: "nav", href: "/projects/" + S.project.id, text: "Görevler" }),
     el("span", { cls: "me", text: meName + (S.admin ? " · yönetici" : "") }),
     el("button", { cls: "ghost", onclick: logout, text: "Çıkış" })
   ]));
@@ -457,7 +471,9 @@ function radar(items) {
 }
 
 S.acc = load();
-if (S.acc && S.acc.token) start(); else loginView();
+if (S.acc && S.acc.token) start();
+else if (vkJwt()) makeKey(vkJwt()).then(function (tk) { S.acc = { token: tk.token }; store(S.acc); start(); }).catch(function () { loginView(); });
+else loginView();
 })();
 </script>
 </body>
