@@ -111,6 +111,14 @@ def main():
     for k in ("JICOFO_AUTH_PASSWORD", "JVB_AUTH_PASSWORD", "JIGASI_XMPP_PASSWORD", "JIGASI_TRANSCRIBER_PASSWORD", "JIBRI_RECORDER_PASSWORD", "JIBRI_XMPP_PASSWORD"):
         if not pw.get(k):
             pw[k] = secrets.token_hex(16)
+    # Vikunja (is takibi / proje yonetimi): ayri alt alan adi, Docker ile, yalnizca 127.0.0.1'de
+    tk = cfg.setdefault("tasks", {})
+    tk.setdefault("host", os.environ.get("AGFO_RMT_TASKS_HOST") or (("is." + eh0.split(".", 1)[1]) if eh0.count(".") >= 2 else ""))
+    tk["port"] = int(os.environ.get("AGFO_RMT_TASKS_PORT") or tk.get("port") or 18144)
+    if not tk.get("secret"):
+        tk["secret"] = secrets.token_hex(32)
+    tk.setdefault("admin_user", os.environ.get("AGFO_RMT_TASKS_ADMIN") or "cemal")
+    tk.setdefault("admin_email", os.environ.get("AGFO_RMT_TASKS_EMAIL") or cfg.get("admin_email") or "")
     save(agfo_path, cfg, 0o600)
     base = os.path.dirname(os.path.dirname(agfo_path))
     if mx["server_name"]:
@@ -166,6 +174,8 @@ def main():
         "meet_app": mt["app_id"],
         "meet_secret": mt["secret"],
         "meet_ok_file": os.path.join(os.path.dirname(gate_path), "meet-ok"),  # hub (agfo-remote kullanicisi) okuyabilsin
+        "tasks_url": ("https://%s" % tk["host"]) if tk["host"] else "",
+        "tasks_ok_file": os.path.join(os.path.dirname(gate_path), "tasks-ok"),
         "allow_ips": cfg["allow_ips"],
         "admin_email": cfg["admin_email"],
         "security": sec,

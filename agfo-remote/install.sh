@@ -19,11 +19,12 @@
 #   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
 #   AGFO_RMT_HUB_DIRECT_PORT=8833  programlarin dogrudan baglandigi TLS portu (web sunucusu yeniden baslasa da kopmaz)
+#   AGFO_RMT_TASKS=1             is takibi icin Vikunja (Docker; 0 kapatir), AGFO_RMT_TASKS_HOST=is.agfo.net.tr, AGFO_RMT_TASKS_PORT=18144
 #   AGFO_RMT_MEET=1              gorusme/toplanti icin Jitsi Meet (Docker; 0 kapatir)
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.16.0"
+APP_VERSION="2.17.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -679,13 +680,125 @@ PY
   [ "$MEET_OK" = 1 ] || rm -f "$MEET_FLAG"
 fi
 
+# --- Vikunja: is takibi / proje yonetimi (Docker, https://<tasks_host>) ---
+TASKS_OK=0; TASKS_CHILD_OURS=0; TASKS_VER="2.8.0"
+TASKS_HOST="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('tasks',{}).get('host',''))")"
+TASKS_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('tasks',{}).get('port',18144))")"
+TASKS_DATA=/var/lib/agfo-remote-is
+TASKS_FLAG="$DIR/gate/tasks-ok"
+[ "${AGFO_RMT_TASKS:-1}" = 1 ] || rm -f "$TASKS_FLAG"
+if [ "${AGFO_RMT_TASKS:-1}" = 1 ] && [ -n "$TASKS_HOST" ] && command -v docker >/dev/null; then
+  TMASTER="${TASKS_HOST#*.}"
+  TVH="/usr/local/lsws/conf/vhosts/$TASKS_HOST/vhost.conf"
+  if [ ! -f "$TVH" ] && command -v cyberpanel >/dev/null && [ -d "/usr/local/lsws/conf/vhosts/$TMASTER" ]; then
+    MP="$(cat /etc/cyberpanel/mysqlPassword 2>/dev/null || true)"
+    TOWNER="$(mysql -uroot -p"$MP" -N -e "select a.userName from cyberpanel.websiteFunctions_websites w join cyberpanel.loginSystem_administrator a on a.id=w.admin_id where w.domain='$TMASTER'" 2>/dev/null | head -1 || true)"
+    TPHP="$(mysql -uroot -p"$MP" -N -e "select phpSelection from cyberpanel.websiteFunctions_websites where domain='$TMASTER'" 2>/dev/null | head -1 | sed 's/PHP //' || true)"
+    say "Vikunja: $TASKS_HOST alt alan adi aciliyor"
+    cyberpanel createChild --masterDomain "$TMASTER" --childDomain "$TASKS_HOST" --owner "${TOWNER:-admin}" --php "${TPHP:-8.3}" </dev/null >"$CFG/is-child.log" 2>&1 || true
+    if [ -f "$TVH" ]; then date -Iseconds > "$CFG/is-child-ours"; else tail -5 "$CFG/is-child.log"; say "UYARI: $TASKS_HOST alt alan adi acilamadi"; fi
+  fi
+  [ -f "$CFG/is-child-ours" ] && TASKS_CHILD_OURS=1
+  if [ -f "$TVH" ] && ! openssl x509 -in "/etc/letsencrypt/live/$TASKS_HOST/fullchain.pem" -noout -issuer 2>/dev/null | grep -q "Let's Encrypt"; then
+    cyberpanel issueSSL --domainName "$TASKS_HOST" </dev/null >>"$CFG/is-child.log" 2>&1 || true
+    TASKS_SSL_NEW=1
+  fi
+  if [ -f "$TVH" ]; then
+    TD="$DIR/is"; mkdir -p "$TD" "$TASKS_DATA/files" "$TASKS_DATA/db"
+    chown -R 1000:1000 "$TASKS_DATA"; chmod 0750 "$TASKS_DATA"
+    python3 - "$CFG/config.json" "$TD/docker-compose.yml" "$TASKS_VER" "$TASKS_PORT" "$TASKS_HOST" "$TASKS_DATA" <<'PY'
+import json, os, sys
+cp, out, ver, port, host, data = sys.argv[1:7]
+tk = json.load(open(cp))["tasks"]
+env = {
+    "VIKUNJA_SERVICE_PUBLICURL": "https://%s/" % host,
+    "VIKUNJA_SERVICE_SECRET": tk["secret"],
+    "VIKUNJA_SERVICE_JWTSECRET": tk["secret"],
+    "VIKUNJA_SERVICE_ENABLEREGISTRATION": "false",
+    "VIKUNJA_SERVICE_TIMEZONE": "Europe/Istanbul",
+    "VIKUNJA_DEFAULTSETTINGS_TIMEZONE": "Europe/Istanbul",
+    "VIKUNJA_DEFAULTSETTINGS_LANGUAGE": "tr-TR",
+    "VIKUNJA_DEFAULTSETTINGS_WEEK_START": "1",
+    "VIKUNJA_DATABASE_TYPE": "sqlite",
+    "VIKUNJA_DATABASE_PATH": "/db/vikunja.db",
+}
+lines = ["services:", "  vikunja:", "    image: vikunja/vikunja:%s" % ver, "    container_name: agfo-is", "    restart: unless-stopped",
+         "    ports:", "      - \"127.0.0.1:%s:3456\"" % port, "    volumes:", "      - %s/files:/app/vikunja/files" % data, "      - %s/db:/db" % data,
+         "    environment:"]
+for k, v in env.items():
+    lines.append("      %s: %s" % (k, json.dumps(v)))
+open(out + ".tmp", "w").write("\n".join(lines) + "\n")
+os.chmod(out + ".tmp", 0o600); os.replace(out + ".tmp", out)
+PY
+    ( cd "$TD" && docker compose -p agfo-is up -d --remove-orphans ) </dev/null >"$CFG/is-up.log" 2>&1 || true
+    for i in $(seq 1 30); do
+      [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$TASKS_PORT/api/v1/info" || true)" = 200 ] && { TASKS_OK=1; break; }
+      sleep 2
+    done
+    [ "$TASKS_OK" = 1 ] || { tail -8 "$CFG/is-up.log"; docker logs --tail 10 agfo-is 2>&1 | tail -10; say "UYARI: Vikunja yanit vermiyor"; }
+    # ilk yonetici hesabi (parola $CFG/is-admin.txt; yalnizca root okur)
+    if [ "$TASKS_OK" = 1 ] && [ ! -f "$CFG/is-admin.txt" ]; then
+      TU="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['tasks']['admin_user'])")"
+      TE="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['tasks']['admin_email'])")"
+      TPW="$(python3 -c "import secrets;print(secrets.token_urlsafe(12))")"
+      if docker exec agfo-is /app/vikunja/vikunja user create -u "$TU" -e "$TE" -p "$TPW" </dev/null >"$CFG/is-user.log" 2>&1; then
+        umask 077; printf 'adres: https://%s\nkullanici: %s\nparola: %s\n' "$TASKS_HOST" "$TU" "$TPW" > "$CFG/is-admin.txt"
+        say "Vikunja: ilk hesap olusturuldu ($TU) -> $CFG/is-admin.txt"
+      else tail -3 "$CFG/is-user.log"; say "UYARI: Vikunja ilk hesap olusturulamadi"; fi
+    fi
+  fi
+  if [ "$TASKS_OK" = 1 ]; then
+    TVH_BEFORE="$(sha256sum "$TVH" | cut -c1-64)"
+    python3 - "$TVH" "$TASKS_PORT" <<'PY'
+import os, re, sys
+p, port = sys.argv[1:3]
+t = open(p).read()
+t = re.sub(r"\n?# agfo-remote-is:start.*?# agfo-remote-is:end\n?", "\n", t, flags=re.S)
+block = """
+# agfo-remote-is:start
+extprocessor agforemoteis {
+  type                    proxy
+  address                 http://127.0.0.1:%s
+  maxConns                100
+  pcKeepAliveTimeout      60
+  initTimeout             60
+  retryTimeout            0
+  respBuffer              0
+}
+
+context / {
+  type                    proxy
+  handler                 agforemoteis
+  addDefaultCharset       off
+}
+# agfo-remote-is:end
+""" % port
+t = re.sub(r"\ncontext / \{[^}]*\}\n", "\n", t)
+st = os.stat(p)
+open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
+os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)
+os.replace(p + ".tmp", p)
+PY
+    if [ "$TVH_BEFORE" != "$(sha256sum "$TVH" | cut -c1-64)" ] || [ -n "${TASKS_SSL_NEW:-}" ]; then
+      /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
+      sleep 3
+    fi
+    code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$TASKS_HOST:443:127.0.0.1" "https://$TASKS_HOST/api/v1/info" || true)"
+    if [ "$code" = 200 ]; then
+      [ -f "$TASKS_FLAG" ] || { date -Iseconds > "$TASKS_FLAG"; chmod 644 "$TASKS_FLAG"; }
+    else TASKS_OK=0; say "UYARI: https://$TASKS_HOST yanit vermiyor ($code)"; fi
+  fi
+  [ "$TASKS_OK" = 1 ] || rm -f "$TASKS_FLAG"
+fi
+
 # --- manifest ---
 MX_HAS=0; [ -f /etc/systemd/system/agfo-remote-matrix.service ] && MX_HAS=1
 MEET_HAS=0; [ -f "$DIR/meet/docker-compose.yml" ] && MEET_HAS=1
+TASKS_HAS=0; [ -f "$DIR/is/docker-compose.yml" ] && TASKS_HAS=1
 export DIRECT_PORT
-python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" "$([ $EMBED_OK = 1 ] && echo "$EMBED_HOST")" "$MX_HAS" "$MX_PKG_PRE" "$MX_VER" "$MEET_HAS" "$MEET_HOST" "$MEET_DOCKER_PRE" "$MEET_CHILD_OURS" "$MEET_VER" <<'PY'
+python3 - "$MANIFEST" "$APP_VERSION" "$PORT" "$VIA" "$MENU_OK" "$NODE_VER" "$MC_VER" "$GATE_PORT" "$DC_OK" "$([ $EMBED_OK = 1 ] && echo "$EMBED_HOST")" "$MX_HAS" "$MX_PKG_PRE" "$MX_VER" "$MEET_HAS" "$MEET_HOST" "$MEET_DOCKER_PRE" "$MEET_CHILD_OURS" "$MEET_VER" "$TASKS_HAS" "$TASKS_HOST" "$TASKS_CHILD_OURS" "$TASKS_VER" <<'PY'
 import json, os, sys, datetime
-p, ver, port, via, menu, nodev, mcv, gport, dc, embed, mxhas, mxpre, mxver, meethas, meethost, dockpre, childours, meetver = sys.argv[1:19]
+p, ver, port, via, menu, nodev, mcv, gport, dc, embed, mxhas, mxpre, mxver, meethas, meethost, dockpre, childours, meetver, tkhas, tkhost, tkchild, tkver = sys.argv[1:23]
 m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.now().isoformat(timespec="seconds"),
      "server": "netcup",
      "paths": ["/opt/agfo-remote"],
@@ -722,6 +835,13 @@ if meethas == "1":
     if childours == "1":
         m["child_domain"] = meethost
     m["upstream"]["docker-jitsi-meet"] = meetver
+if tkhas == "1":
+    m["paths"].append("/var/lib/agfo-remote-is")
+    m["files_patched"].append({"path": "/usr/local/lsws/conf/vhosts/%s/vhost.conf" % tkhost, "marker": "agfo-remote-is"})
+    m["docker_is"] = {"project": "agfo-is", "dir": "/opt/agfo-remote/is"}
+    if tkchild == "1":
+        m["is_child_domain"] = tkhost
+    m["upstream"]["vikunja"] = tkver
 os.makedirs(os.path.dirname(p), exist_ok=True)
 open(p, "w").write(json.dumps(m, indent=1))
 os.chmod(p, 0o600)
@@ -735,6 +855,7 @@ echo " Dogrulama  : $SEC_MODE (AGFO Remote panelinden degistirilir)"
 echo " Menu       : tek link -> AGFO Remote paneli (Uygulama, Bilgisayarlar, ayarlar; MeshCentral dugmesi)"
 echo " Uygulama   : panel -> Uygulama -> Indir -> herkes ayni AGFO-Remote.zip -> kur.bat (hub: wss://$EMBED_HOST/hub)"
 echo " Gorusme    : $([ $MEET_OK = 1 ] && echo "Jitsi Meet https://$MEET_HOST (UDP 10000)" || echo 'Jitsi yok')"
+echo " Is takibi  : $([ $TASKS_OK = 1 ] && echo "Vikunja $TASKS_VER https://$TASKS_HOST (ilk hesap: $CFG/is-admin.txt)" || echo 'Vikunja yok')"
 echo " Mesajlasma : $([ $MX_OK = 1 ] && echo "Matrix (Continuwuity ${MX_VER:-?}) https://$EMBED_HOST/_matrix" || echo 'Matrix yok; mesajlar hub uzerinden')"
 echo " Domain Center: $([ $EMBED_OK = 1 ] && echo "icinde acilir (https://$EMBED_HOST)" || echo 'yeni sekmede acilir')"
 echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"

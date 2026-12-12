@@ -175,6 +175,7 @@ function nameOf(cid) { const c = clients.get(cid); if (c) return c.name + (c.hos
 
 // Gecidin yonetim ekrani icin ic uclar (gecit tokeni basligi zorunlu)
 // ---- Jitsi Meet: gorusme ve toplanti (JWT ile; misafir yalnizca link ile katilir) ----
+function tasksUrl() { return cfg.tasks_url && cfg.tasks_ok_file && fs.existsSync(cfg.tasks_ok_file) ? cfg.tasks_url : ''; }
 function meetOn() { return !!(cfg.meet_url && cfg.meet_secret && cfg.meet_ok_file && fs.existsSync(cfg.meet_ok_file)); }
 function b64u(b) { return Buffer.from(b).toString('base64').replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_'); }
 function meetJwt(name, cid) {
@@ -269,7 +270,7 @@ wss.on('connection', (ws, req) => {
       machines[cid] = { name, host, user, ver: me.ver, ip, key: a.label, last: Date.now(), sh: prevSh || (mid ? sh : null) || undefined };
       saveMachines();
       log('giris ' + name + ' (' + host + (user ? '/' + user : '') + ', ' + ip + ', ' + me.ver + ', ' + a.label + ')');
-      send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion(), meet: meetOn(), direct: wssDirect ? DIRECT_URL : '' });
+      send(ws, { t: 'welcome', me: { id: cid, name }, cv: clientVersion(), meet: meetOn(), tasks: tasksUrl(), direct: wssDirect ? DIRECT_URL : '' });
       if (MX && m.mx) mxSend(ws, cid, name);
       broadcastList();
       return;
@@ -419,6 +420,6 @@ fs.watchFile(path.join(cfg.client_dir || '/opt/agfo-remote/client', 'src', 'Prog
   if (!v || v === cvAnnounced) return;
   cvAnnounced = v;
   log('yeni program surumu ' + v + ', bagli programlara bildiriliyor');
-  for (const c of clients.values()) send(c.ws, { t: 'welcome', me: { id: c.cid, name: c.name }, cv: v, meet: meetOn(), direct: wssDirect ? DIRECT_URL : '' });
+  for (const c of clients.values()) send(c.ws, { t: 'welcome', me: { id: c.cid, name: c.name }, cv: v, meet: meetOn(), tasks: tasksUrl(), direct: wssDirect ? DIRECT_URL : '' });
 });
 server.listen(PORT, '127.0.0.1', () => log('AGFO Remote Hub 127.0.0.1:' + PORT));

@@ -82,6 +82,33 @@ fi
 rm -f /etc/apt/sources.list.d/agfo-continuwuity.list /etc/apt/keyrings/agfo-continuwuity.asc
 [ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-matrix
 
+# Vikunja (is takibi): kapsayici, imaj, alt alan adi (kurulum actiysa), veri
+ISINFO="$(python3 -c "import json
+try:
+    m=json.load(open('$MANIFEST'))
+    vh=next((x['path'].split('/')[-2] for x in m.get('files_patched',[]) if x.get('marker')=='agfo-remote-is'),'')
+    print(m.get('is_child_domain','') + '|' + vh)
+except Exception: print('|')" 2>/dev/null)"
+IFS='|' read -r ISCHILD ISVH <<<"$ISINFO"
+if command -v docker >/dev/null && [ -f "$DIR/is/docker-compose.yml" ]; then
+  ( cd "$DIR/is" && docker compose -p agfo-is down -v --rmi all ) </dev/null >/dev/null 2>&1 || true
+fi
+if [ -n "$ISVH" ] && [ -f "/usr/local/lsws/conf/vhosts/$ISVH/vhost.conf" ]; then
+  python3 - "/usr/local/lsws/conf/vhosts/$ISVH/vhost.conf" <<'PY'
+import os, re, sys
+p = sys.argv[1]; t = open(p).read()
+n = re.sub(r"\n?# agfo-remote-is:start.*?# agfo-remote-is:end\n?", "\n", t, flags=re.S)
+st = os.stat(p); open(p + ".tmp", "w").write(n)
+os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid); os.replace(p + ".tmp", p)
+PY
+  RELOAD_LSWS2=1
+fi
+if [ -n "$ISCHILD" ] && command -v cyberpanel >/dev/null; then
+  cyberpanel deleteChild --childDomain "$ISCHILD" </dev/null >/dev/null 2>&1 || true
+  RELOAD_LSWS2=1
+fi
+[ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-is
+
 # Jitsi Meet: kapsayicilar, imajlar, veri, alt alan adi (kurulum actiysa), Docker (kurulum kurduysa)
 MEETINFO="$(python3 -c "import json
 try:
@@ -170,6 +197,7 @@ if [ "${AGFO_KEEP_CONFIG:-0}" != 1 ]; then
   [ -e "$DIR" ] && LEFT="$LEFT $DIR"
   [ -e /var/lib/agfo-remote-matrix ] && LEFT="$LEFT /var/lib/agfo-remote-matrix"
   [ -e /var/lib/agfo-remote-meet ] && LEFT="$LEFT /var/lib/agfo-remote-meet"
+  [ -e /var/lib/agfo-remote-is ] && LEFT="$LEFT /var/lib/agfo-remote-is"
   id agfo-remote >/dev/null 2>&1 && LEFT="$LEFT kullanici:agfo-remote"
 fi
 if [ -n "$LEFT" ]; then echo "[$SLUG] kalan izler:$LEFT"; exit 1; fi

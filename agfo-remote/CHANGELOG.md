@@ -15,6 +15,9 @@
 
 
 
+## 2.17.0 — 2026-12-12
+- İş takibi: Vikunja 2.8.0 (Docker) https://is.<ana alan adı> alt alan adında kurulur; kayıt kapalı, ilk hesap kurulumda oluşturulur (parola config/is-admin.txt). Kaldırmada kapsayıcı, veri ve alt alan adı silinir.
+- Hub, iş takibi adresini programlara bildirir.
 ## 2.16.0 — 2026-12-12
 - Program 2.5.0: yönetici modu. Güvenilir bilgisayarı olan makinede program, bir kez verilen Windows onayıyla kurulan görevle yönetici yetkisiyle çalışır; uzaktan yönetici pencereleri kullanılabilir. Ekran çubuğunda Yönetici PowerShell düğmesi (yalnız güvenilir bilgisayardan; onay penceresi çıkmaz). Toplantı penceresi yönetici modunda normal yetkiyle açılır.
 - Hub: oturum başlangıcında izleyicinin kimlik doğrulaması ekran sahibine bildirilir.
