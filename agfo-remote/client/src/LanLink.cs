@@ -35,6 +35,7 @@ namespace AgfoRemote
         LanLink(TcpClient c, byte[] key, bool host)
         {
             tcp = c; tcp.NoDelay = true;
+            tcp.SendTimeout = 5000; // takilan baglantida yazma sonsuza dek beklemesin
             tcp.SendBufferSize = 1 << 20; tcp.ReceiveBufferSize = 1 << 20;
             ns = c.GetStream();
             using (SHA256 h = SHA256.Create())

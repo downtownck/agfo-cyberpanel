@@ -15,6 +15,8 @@
 
 
 
+## 2.15.7 — 2026-12-12
+- Program 2.4.6: ekran oturumunda donma — görüntü onayı 3 sn gelmezse beklemeyi bırakıp tam kare gönderir; yerel ağ bağlantısı 20 sn içinde iki kez takılırsa kapatılıp sunucu yoluna geçilir. Yerel ağda yazma en çok 5 sn bekler.
 ## 2.15.6 — 2026-12-12
 - Program 2.4.5: simgeyi .exe'ye gömen derleme ile derlenen ilk sürüm (görev çubuğu simgesi).
 ## 2.15.5 — 2026-12-12

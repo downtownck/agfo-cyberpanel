@@ -30,7 +30,8 @@ namespace AgfoRemote
         BannerForm banner;
         Thread worker;
         volatile bool running;
-        int credit = 3;              // izleyici onayi gelmeden en fazla 3 ileti yolda
+        int credit = 3;
+        DateTime lastStall = DateTime.MinValue;              // izleyici onayi gelmeden en fazla 3 ileti yolda
         readonly object gate = new object();
         int lastW, lastH;
 
@@ -220,10 +221,32 @@ namespace AgfoRemote
             {
                 int md = mode;
                 if (md != epMode) { ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, ModeQuality[md]); epMode = md; }
+                bool stalled = false;
                 lock (gate)
                 {
-                    while (running && credit <= 0) Monitor.Wait(gate, 5000);
+                    // onay 3 sn gelmezse kare/onay yolda kaybolmus demektir: beklemeyi birak (donma olmasin)
+                    DateTime w0 = DateTime.UtcNow;
+                    while (running && credit <= 0)
+                    {
+                        Monitor.Wait(gate, 500);
+                        if (credit <= 0 && (DateTime.UtcNow - w0).TotalMilliseconds > 3000) { credit = MaxCredit; stalled = true; break; }
+                    }
                     if (!running) break;
+                }
+                if (stalled)
+                {
+                    LanLink sl = lan;
+                    DateTime now = DateTime.UtcNow;
+                    if (sl != null && (now - lastStall).TotalSeconds < 20)
+                    {
+                        // yerel ag baglantisi takildi: kapat, sunucu yoluna gec
+                        Updater.Log("yerel ag baglantisi takildi, sunucu yoluna geciliyor");
+                        lan = null;
+                        try { sl.Close(); } catch { }
+                    }
+                    else Updater.Log("goruntu onayi gelmedi (" + (sl != null ? "yerel ag" : "sunucu") + "), yeniden gonderiliyor");
+                    lastStall = now;
+                    ForceFull();
                 }
                 DateTime t0 = DateTime.UtcNow;
                 byte[] msg = null;
