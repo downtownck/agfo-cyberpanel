@@ -15,6 +15,8 @@
 
 
 
+## 2.22.1 — 2026-12-12
+- Excel okuyucu: takvimin altındaki renk açıklamaları ve "x" işaretleri konu olmaz; birden fazla denetçili satırlar (Ad / Ad) her eşlenen kişiye atanır; eşleme sonradan eklenince var olan konular da atanır.
 ## 2.22.0 — 2026-12-12
 - AGFO Pano ↔ online Excel denetim takvimi (Microsoft Graph, 10 dakikada bir): takvimdeki denetimler, Evrak Hazırlama / İlgililere Gönderim ve HATIRLATMA hücreleri Pano'da konu olur (eşlenen denetçiye atanır, takvim tarihi söz sayılır); Pano'nun açık konuları Excel'de ayrı "PANO" sayfasına yazılır, takvim sayfalarına dokunulmaz. Komut: agfo-pano-excel (ayar, giris, esle, esleme, senkron).
 ## 2.21.0 — 2026-12-12

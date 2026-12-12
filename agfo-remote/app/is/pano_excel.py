@@ -236,26 +236,36 @@ def extract(sheets):
         for (a, b) in merges:
             span[a] = b
         maxrow = max([r for (_, r) in cells] + [3])
-        auditor, kind = None, None
+        def lab(r):
+            return cells.get((1, r), "").strip().lower()
+        def sub(l):
+            return l.startswith("evrak") or l.startswith("ilgililere") or l.startswith("i̇lgililere")
+        auditor, empty_run = None, 0
         for r in range(3, maxrow + 1):
             label = cells.get((1, r), "")
-            low = label.lower()
-            if r == 3 or low.startswith("hatırlatma") or low.startswith("hatirlatma"):
+            low = lab(r)
+            row_has = any((c, r) in cells for c in dates)
+            empty_run = empty_run + 1 if not label and not row_has else 0
+            if empty_run >= 2:
+                break   # takvim bitti (alttaki renk aciklamalari okunmaz)
+            if r == 3:
                 kind, who = "hatirlatma", None
             elif low.startswith("evrak"):
                 kind, who = "evrak", auditor
-            elif low.startswith("ilgililere") or low.startswith("i̇lgililere"):
+            elif sub(low):
                 kind, who = "gonderim", auditor
-            elif label:
-                auditor = re.sub(r"\s+", " ", label).strip(); names.add(auditor)
+            elif label and sub(lab(r + 1)):
+                auditor = re.sub(r"\s+", " ", label).strip(); names.update(n.strip() for n in auditor.split("/") if n.strip())
                 kind, who = "denetim", auditor
+            elif label:
+                auditor, kind, who = None, None, None
             else:
                 kind, who = ("not" if auditor else None), auditor
             if kind is None:
                 continue
             for c in sorted(dates):
                 v = cells.get((c, r))
-                if not v:
+                if not v or v.strip().lower() in ("x", "-", "–", "."):
                     continue
                 end_c = span.get((c, r), (c, r))[0]
                 start, end = dates[c], dates.get(end_c, dates[c])
@@ -304,9 +314,9 @@ def sync():
     cells = state.setdefault("cells", {})
     for key, it in items.items():
         ttl = title_for(it)
-        sig = hashlib.sha1(json.dumps([ttl, it["end"], it["who"]], ensure_ascii=False).encode()).hexdigest()
+        sig = hashlib.sha1(json.dumps([ttl, it["end"], it["who"], sorted(esleme.get(n.strip(), "") for n in (it["who"] or "").split("/"))], ensure_ascii=False).encode()).hexdigest()
         rec = cells.get(key)
-        user = esleme.get(it["who"] or "")
+        users_ = [esleme[n.strip()] for n in (it["who"] or "").split("/") if esleme.get(n.strip())]
         due = it["end"] + "T15:00:00Z"
         if rec and rec.get("sig") == sig:
             continue
@@ -315,6 +325,11 @@ def sync():
             if s == 200:
                 t["title"] = ttl; t["due_date"] = due
                 vk("POST", "/tasks/%d" % rec["task"], t)
+                have = {a.get("id") for a in t.get("assignees") or []}
+                for user in users_:
+                    if user in uid and uid[user] not in have:
+                        vk("PUT", "/tasks/%d/assignees" % rec["task"], {"user_id": uid[user]})
+                        vk("PUT", "/tasks/%d/comments" % rec["task"], {"comment": "<p>Excel takviminden atandı</p><!--agfo:cagri=%d--><!--agfo:sozk=%d@%s-->" % (uid[user], uid[user], it["end"])})
                 vk("PUT", "/tasks/%d/comments" % rec["task"], {"comment": "<p>Excel takviminde değişti: %s</p>" % esc(it["text"])})
                 rec["sig"] = sig; changed += 1
                 continue
@@ -326,9 +341,10 @@ def sync():
             print("konu acilamadi: %s %s" % (s, t)); continue
         tid = t["id"]
         extra = "<!--agfo:excel=%s-->" % esc(key)
-        if user and user in uid:
-            vk("PUT", "/tasks/%d/assignees" % tid, {"user_id": uid[user]})
-            extra += "<!--agfo:cagri=%d--><!--agfo:sozk=%d@%s-->" % (uid[user], uid[user], it["end"])
+        for user in users_:
+            if user in uid:
+                vk("PUT", "/tasks/%d/assignees" % tid, {"user_id": uid[user]})
+                extra += "<!--agfo:cagri=%d--><!--agfo:sozk=%d@%s-->" % (uid[user], uid[user], it["end"])
         vk("PUT", "/tasks/%d/comments" % tid, {"comment": "<p>Excel takviminden geldi</p>" + extra})
         cells[key] = {"task": tid, "sig": sig}
         made += 1

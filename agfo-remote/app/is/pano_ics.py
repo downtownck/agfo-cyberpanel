@@ -45,7 +45,7 @@ def fold(line):
 
 flt = urllib.request.quote("project = %d && done = false" % pid)
 tasks = get("/tasks?per_page=500&filter=" + flt) or []
-now = datetime.datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 ev = []
 for t in tasks:
     cs = get("/tasks/%d/comments" % t["id"]) or []
@@ -99,4 +99,4 @@ os.makedirs(os.path.dirname(out), exist_ok=True)
 open(out + ".tmp", "w", encoding="utf-8", newline="").write(data)
 os.chmod(out + ".tmp", 0o644)
 os.replace(out + ".tmp", out)
-print("%d konu, %d etkinlik" % (len(tasks), len(ev) // 11))
+print("%d konu, %d etkinlik" % (len(tasks), ev.count("BEGIN:VEVENT")))
