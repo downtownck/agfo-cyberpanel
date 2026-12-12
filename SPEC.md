@@ -65,7 +65,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | agfo-package-runner | 3.1.1 | CyberPanel içi /package-runner/ | açık |
 | agfo-wp-backup | 1.1.1 | CyberPanel içi /wp-backup/ | açık |
 | agfo-deploy-center (AGFO Site Center) | 2.0.0 | 8829 (Netcup) | açık |
-| agfo-remote | 2.18.1 | 8831 + 8832 geçit + 8833 doğrudan hub (+ iç 18131, 18132, 18133 Matrix, 18140-18143 Jitsi; UDP 10000) (Netcup) | MeshCentral |
+| agfo-remote | 2.19.0 | 8831 + 8832 geçit + 8833 doğrudan hub (+ iç 18131, 18132, 18133 Matrix, 18140-18143 Jitsi; UDP 10000) (Netcup) | MeshCentral |
 
 **Port kuralı:** yeni araç, bu tablodaki ilk boş portu alır (8825, sonra
 8827…). İç (yalnızca 127.0.0.1) portlar 18000–18999 aralığından seçilir.

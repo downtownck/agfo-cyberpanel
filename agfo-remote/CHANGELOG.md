@@ -15,6 +15,9 @@
 
 
 
+## 2.19.0 — 2026-12-12
+- AGFO Pano (https://is.<alan adı>/pano/): konular panoya asılır; yönetici kişileri göreve çağırır; görevli kendi tarihiyle söz verir ve kısa nabız yanıtlarıyla ilerlemeyi işaretler; hareketsiz konular tozlanıp aşağı kayar; yönetici radarı söz tarihine yakınlığı ve nabız tazeliğini gösterir. Kök adres panoya açılır.
+- Kişi ekleme: agfo-pano-kisi <kullanıcı> <e-posta> (hesap + AGFO ekibi).
 ## 2.18.1 — 2026-12-12
 - Program 2.6.1: 2.6.0 derleme hatası düzeltildi.
 ## 2.18.0 — 2026-12-12

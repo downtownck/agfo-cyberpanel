@@ -24,7 +24,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.18.1"
+APP_VERSION="2.19.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -712,6 +712,7 @@ if [ "${AGFO_RMT_TASKS:-1}" = 1 ] && [ -n "$TASKS_HOST" ] && command -v docker >
     chown -R 1000:1000 "$TASKS_DATA"; chmod 0750 "$TASKS_DATA"
     install -d -m 0755 "$TASKS_DATA/brand" "$TD/agfo"
     install -m 0644 "$DIR/app/is/logo.svg" "$DIR/app/is/logo-dark.svg" "$DIR/app/is/icon-512.png" "$DIR/app/is/icon-180.png" "$DIR/app/is/favicon.ico" "$DIR/app/is/agfo.css" "$TD/agfo/"
+    rm -rf "$TD/agfo/pano"; cp -a "$DIR/app/is/pano" "$TD/agfo/pano"; chmod -R a+rX "$TD/agfo"
     install -m 0644 "$DIR/app/is/nginx.conf" "$TD/nginx.conf"
     install -m 0644 "$DIR/app/is/agfo-proxy.inc" "$TD/agfo-proxy.inc"
     TASKS_IPORT=$((TASKS_PORT + 1))
@@ -774,6 +775,16 @@ PY
         say "Vikunja: ilk hesap olusturuldu ($TU) -> $CFG/is-admin.txt"
       else tail -3 "$CFG/is-user.log"; say "UYARI: Vikunja ilk hesap olusturulamadi"; fi
     fi
+  fi
+  if [ "$TASKS_OK" = 1 ] && [ -f "$CFG/is-admin.txt" ]; then
+    # AGFO Pano: "Pano" projesi ve "AGFO" ekibi; kisi ekleme komutu
+    python3 "$DIR/app/is/pano_setup.py" kur "$CFG" "http://127.0.0.1:$TASKS_IPORT" 2>&1 | sed "s/^/[$SLUG] Pano: /" || true
+    cat > /usr/local/bin/agfo-pano-kisi <<EOS
+#!/bin/sh
+# AGFO Pano'ya kisi ekler: agfo-pano-kisi <kullanici> <e-posta> [ad soyad]
+exec python3 "$DIR/app/is/pano_setup.py" kisi "$CFG" "http://127.0.0.1:$TASKS_IPORT" "\$@"
+EOS
+    chmod 0750 /usr/local/bin/agfo-pano-kisi
   fi
   if [ "$TASKS_OK" = 1 ]; then
     TVH_BEFORE="$(sha256sum "$TVH" | cut -c1-64)"
@@ -870,6 +881,7 @@ if tkhas == "1":
     if tkchild == "1":
         m["is_child_domain"] = tkhost
     m["upstream"]["vikunja"] = tkver
+    m["files_added"].append("/usr/local/bin/agfo-pano-kisi")
 os.makedirs(os.path.dirname(p), exist_ok=True)
 open(p, "w").write(json.dumps(m, indent=1))
 os.chmod(p, 0o600)
@@ -883,7 +895,7 @@ echo " Dogrulama  : $SEC_MODE (AGFO Remote panelinden degistirilir)"
 echo " Menu       : tek link -> AGFO Remote paneli (Uygulama, Bilgisayarlar, ayarlar; MeshCentral dugmesi)"
 echo " Uygulama   : panel -> Uygulama -> Indir -> herkes ayni AGFO-Remote.zip -> kur.bat (hub: wss://$EMBED_HOST/hub)"
 echo " Gorusme    : $([ $MEET_OK = 1 ] && echo "Jitsi Meet https://$MEET_HOST (UDP 10000)" || echo 'Jitsi yok')"
-echo " Is takibi  : $([ $TASKS_OK = 1 ] && echo "Vikunja $TASKS_VER https://$TASKS_HOST (ilk hesap: $CFG/is-admin.txt)" || echo 'Vikunja yok')"
+echo " Pano       : $([ $TASKS_OK = 1 ] && echo "AGFO Pano https://$TASKS_HOST/pano/ (ilk hesap: $CFG/is-admin.txt; kisi ekleme: agfo-pano-kisi <kullanici> <e-posta>)" || echo 'Pano yok')"
 echo " Mesajlasma : $([ $MX_OK = 1 ] && echo "Matrix (Continuwuity ${MX_VER:-?}) https://$EMBED_HOST/_matrix" || echo 'Matrix yok; mesajlar hub uzerinden')"
 echo " Domain Center: $([ $EMBED_OK = 1 ] && echo "icinde acilir (https://$EMBED_HOST)" || echo 'yeni sekmede acilir')"
 echo " Menu       : CyberPanel $([ $MENU_OK = 1 ] && echo 'var (yalnizca yonetici)' || echo 'yok') · Domain Center $([ $DC_OK = 1 ] && echo var || echo yok)"

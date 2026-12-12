@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AGFO Pano</title>
+<link rel="icon" href="/favicon.ico">
+<style>
+:root{--bg:#f4f5fb;--card:#fff;--ink:#1f2547;--dim:#6e7496;--mute:#9aa0bd;--line:#e3e6f2;--hot:#ff3d7f;--hot2:#ff5f3d;--blue:#1f63f0;--violet:#7a3cf0;--ok:#1d9e75;--warn:#ef9f27;--late:#e24b4a;--r:12px}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.55 "Segoe UI",system-ui,-apple-system,Helvetica,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--blue);text-decoration:none}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:7px 14px;background:#eef0f8;color:var(--ink)}
+button:hover{background:#e3e6f4}
+button.hot{background:linear-gradient(90deg,var(--hot2),var(--hot));color:#fff}
+button.hot:hover{filter:brightness(1.05)}
+button.ghost{background:transparent;color:var(--dim)}
+button.ghost:hover{background:#eef0f8}
+input,textarea,select{font:inherit;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;width:100%}
+input:focus,textarea:focus,select:focus{outline:none;border-color:var(--blue)}
+textarea{resize:vertical;min-height:38px}
+header{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:10px 22px}
+header img{height:30px}
+header .sp{flex:1}
+header .me{color:var(--dim);font-size:14px}
+main{max-width:1180px;margin:0 auto;padding:22px;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:22px}
+main.solo{grid-template-columns:minmax(0,1fr)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.compose{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-bottom:14px}
+.compose textarea{grid-column:1/3;display:none}
+.compose.open textarea{display:block}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.chip{background:#fff;border:1px solid var(--line);color:var(--dim);padding:5px 12px;border-radius:20px;font-size:13.5px}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.chip b{font-weight:600;margin-left:4px}
+.card{display:flex;background:var(--card);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;overflow:hidden;transition:opacity .3s,filter .3s}
+.card.d1{opacity:.78}
+.card.d2{opacity:.55;filter:grayscale(.7)}
+.card.d3{opacity:.4;filter:grayscale(1);border-style:dashed}
+.card.done{opacity:.6}
+.bar{width:7px;background:#eceef7;display:flex;flex-direction:column;justify-content:flex-end;flex:none}
+.bar i{display:block;background:linear-gradient(0deg,var(--hot2),var(--hot))}
+.cb{flex:1;min-width:0;padding:12px 16px}
+.top{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.ttl{font-weight:600;font-size:15.5px;flex:1;min-width:0;word-wrap:break-word}
+.pct{font-size:13px;color:var(--dim);white-space:nowrap}
+.meta{font-size:13px;color:var(--dim);margin-top:4px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.who{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.pp{display:inline-flex;align-items:center;gap:6px;background:#f3f4fa;border-radius:20px;padding:2px 10px 2px 2px;font-size:12.5px;color:var(--dim)}
+.av{width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;flex:none}
+.pp.wait{background:#fdf3e2;color:#8a5a0c}
+.pp.late{background:#fde8e8;color:#9b2222}
+.pp.ok{background:#e3f5ee;color:#0f6e56}
+.thread{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.msg{display:flex;gap:10px;margin:0 0 12px}
+.msg .body{flex:1;min-width:0}
+.msg .h{font-size:12.5px;color:var(--mute)}
+.msg .t{white-space:pre-wrap;word-wrap:break-word}
+.tag{display:inline-block;font-size:12px;border-radius:6px;padding:1px 8px;margin-right:6px;font-weight:600}
+.tag.n{background:#fde7ef;color:#b0234f}
+.tag.s{background:#ece6fd;color:#5a2bc4}
+.tag.c{background:#e6eefe;color:#1c4fbf}
+.tag.k{background:#e3f5ee;color:#0f6e56}
+.msg img{max-width:100%;border-radius:8px;border:1px solid var(--line);margin-top:6px;cursor:zoom-in}
+.act{display:grid;gap:8px;margin-top:6px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>input[type=range]{flex:1;min-width:140px;padding:0;border:0;accent-color:var(--hot)}
+.row>input[type=date]{width:170px}
+.row>select{width:auto;min-width:180px}
+.row .grow{flex:1;min-width:160px}
+.lbl{font-size:12.5px;color:var(--dim);font-weight:600;min-width:62px}
+.side h3{margin:0 0 6px;font-size:14px;color:var(--dim);font-weight:600}
+.legend{font-size:12.5px;color:var(--dim);display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+.legend span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--c)}
+.radar circle.dot{cursor:pointer;stroke:#fff;stroke-width:2}
+.radar text{font-size:10.5px;fill:var(--mute)}
+.empty{color:var(--dim);text-align:center;padding:30px 0}
+.err{color:var(--late);font-size:13.5px;min-height:18px;margin-top:8px}
+.login{max-width:360px;margin:12vh auto;text-align:left}
+.login img{height:40px;margin-bottom:18px}
+.login input{margin-bottom:10px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .25s;pointer-events:none}
+.toast.on{opacity:.95}
+.flash{animation:fl 1.6s}
+@keyframes fl{0%{box-shadow:0 0 0 3px var(--hot)}100%{box-shadow:0 0 0 0 transparent}}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}.side{order:-1}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast"></div>
+<script>
+(function () {
+"use strict";
+var API = "/api/v1", KEY = "agfoPano";
+var S = { acc: null, me: null, project: null, admin: false, tasks: [], comments: {}, users: [], filter: "all", open: {}, showDone: false };
+var $app = document.getElementById("app");
+
+function store(v) { try { if (v) localStorage.setItem(KEY, JSON.stringify(v)); else localStorage.removeItem(KEY); } catch (e) {} }
+function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+function el(tag, attrs, kids) {
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs) {
+    if (k === "text") e.textContent = attrs[k];
+    else if (k === "cls") e.className = attrs[k];
+    else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]);
+    else if (k === "style") e.setAttribute("style", attrs[k]);
+    else e.setAttribute(k, attrs[k]);
+  }
+  (kids || []).forEach(function (c) { if (c != null) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+  return e;
+}
+function toast(t) { var x = document.getElementById("toast"); x.textContent = t; x.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(function () { x.classList.remove("on"); }, 2600); }
+
+function api(method, path, body, token) {
+  var h = { "Accept": "application/json" };
+  var tk = token === "-" ? null : (token || (S.acc && S.acc.token));
+  if (tk) h["Authorization"] = "Bearer " + tk;
+  var opt = { method: method, headers: h };
+  if (body instanceof FormData) opt.body = body;
+  else if (body !== undefined) { h["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+  return fetch(API + path, opt).then(function (r) {
+    if (r.status === 401 && !token) { logout(); throw new Error("Oturum süresi doldu"); }
+    return r.text().then(function (t) {
+      var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+      if (!r.ok) throw new Error((j && j.message) || ("Hata " + r.status));
+      return j;
+    });
+  });
+}
+
+// ---------- isaretler: yorumlarin icinde gorunmez notlar ----------
+function plain(html) { var d = new DOMParser().parseFromString(html || "", "text/html"); return (d.body.textContent || "").trim(); }
+function marks(html) {
+  var m = {}, re = /<!--agfo:([a-z]+)=([^>]*?)-->/g, x;
+  while ((x = re.exec(html || ""))) m[x[1]] = x[2];
+  return m;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+function postComment(taskId, text, mk) {
+  var extra = ""; for (var k in (mk || {})) extra += "<!--agfo:" + k + "=" + mk[k] + "-->";
+  var html = (text ? "<p>" + esc(text).replace(/\n/g, "<br>") + "</p>" : "") + extra;
+  return api("PUT", "/tasks/" + taskId + "/comments", { comment: html || "<p></p>" });
+}
+
+// ---------- zaman ----------
+var DAY = 86400000;
+function d(s) { if (!s || s.indexOf("0001") === 0) return null; var t = new Date(s); return isNaN(t) ? null : t; }
+function ago(t) {
+  if (!t) return ""; var s = (Date.now() - t.getTime()) / 1000;
+  if (s < 60) return "az önce"; if (s < 3600) return Math.floor(s / 60) + " dk önce";
+  if (s < 86400) return Math.floor(s / 3600) + " saat önce"; if (s < 86400 * 30) return Math.floor(s / 86400) + " gün önce";
+  return t.toLocaleDateString("tr-TR");
+}
+function day(t) { return t.toLocaleDateString("tr-TR", { day: "numeric", month: "short" }); }
+function isoDay(t) { var z = new Date(t.getTime() - t.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
+function startOfDay(t) { var x = new Date(t); x.setHours(0, 0, 0, 0); return x; }
+
+// ---------- kisiler ----------
+var COLORS = ["#7a3cf0", "#1f63f0", "#1d9e75", "#d85a30", "#d4537e", "#0f6e9e", "#8a6d1d", "#5a45f0"];
+function uname(u) { return (u && (u.name || u.username)) || "?"; }
+function initials(u) { var n = uname(u).trim().split(/\s+/); return ((n[0] || "?")[0] + (n.length > 1 ? n[n.length - 1][0] : (n[0][1] || ""))).toUpperCase(); }
+function avatar(u) { return el("span", { cls: "av", style: "background:" + COLORS[(u && u.id || 0) % COLORS.length], title: uname(u), text: initials(u) }); }
+
+// ---------- konu durumu ----------
+function analyze(t) {
+  var cs = S.comments[t.id] || [];
+  var last = d(t.created), soz = {}, cagri = {}, lastPulse = null;
+  cs.forEach(function (c) {
+    var ct = d(c.created); if (ct && (!last || ct > last)) last = ct;
+    var m = marks(c.comment), a = c.author && c.author.id;
+    if (m.soz) soz[a] = { date: d(m.soz + "T18:00:00"), at: ct };
+    if (m.nabiz !== undefined) lastPulse = { pct: +m.nabiz, at: ct, by: c.author, text: plain(c.comment) };
+    if (m.cagri) cagri[m.cagri] = ct;
+  });
+  var people = (t.assignees || []).map(function (u) {
+    var s = soz[u.id];
+    var st = !s ? "wait" : (s.date && s.date < startOfDay(new Date()) && !t.done ? "late" : "ok");
+    return { u: u, soz: s && s.date, st: st };
+  });
+  var due = d(t.due_date);
+  var idle = last ? (Date.now() - last.getTime()) / DAY : 0;
+  var dust = t.done ? 0 : idle >= 10 ? 3 : idle >= 6 ? 2 : idle >= 3 ? 1 : 0;
+  var waiting = people.some(function (p) { return p.st === "wait"; });
+  var late = people.some(function (p) { return p.st === "late"; }) || (due && due < startOfDay(new Date()) && !t.done);
+  return { last: last, idle: idle, dust: dust, people: people, pulse: lastPulse, due: due, waiting: waiting, late: late, pct: Math.round((t.percent_done || 0) * 100) };
+}
+
+// ---------- veri ----------
+function refresh(keepOpen) {
+  var flt = "project = " + S.project.id + " && done = " + (S.showDone ? "true" : "false");
+  return api("GET", "/tasks?per_page=200&sort_by=id&order_by=desc&filter=" + encodeURIComponent(flt)).then(function (list) {
+    S.tasks = list || [];
+    var q = S.tasks.slice(), n = 0;
+    function next() {
+      var t = q.shift(); if (!t) return Promise.resolve();
+      return api("GET", "/tasks/" + t.id + "/comments").then(function (c) { S.comments[t.id] = c || []; }).catch(function () {}).then(next);
+    }
+    var workers = []; for (n = 0; n < 6; n++) workers.push(next());
+    return Promise.all(workers);
+  }).then(function () { render(); });
+}
+
+function start() {
+  api("GET", "/user").then(function (me) {
+    S.me = me;
+    return api("GET", "/projects?per_page=200");
+  }).then(function (ps) {
+    S.project = (ps || []).filter(function (p) { return p.title === "Pano"; })[0];
+    if (!S.project) { $app.innerHTML = ""; $app.appendChild(el("div", { cls: "login box" }, [el("b", { text: "Pano bulunamadı" }), el("p", { text: "Hesabınız AGFO ekibine eklenmemiş olabilir. Yöneticinize haber verin." }), el("button", { onclick: logout, text: "Çıkış" })])); return; }
+    S.admin = S.project.owner && S.project.owner.id === S.me.id;
+    return api("GET", "/projects/" + S.project.id + "/projectusers").then(function (u) { S.users = u || []; }).catch(function () { S.users = []; }).then(function () { return refresh(); });
+  }).catch(function (e) { toast(e.message); });
+  clearInterval(start.iv); start.iv = setInterval(function () { if (!document.hidden && S.project) refresh(true); }, 60000);
+}
+
+// ---------- giris ----------
+function loginView(msg) {
+  $app.innerHTML = "";
+  var u = el("input", { placeholder: "Kullanıcı adı", autocomplete: "username" }), p = el("input", { type: "password", placeholder: "Şifre", autocomplete: "current-password" });
+  var err = el("div", { cls: "err", text: msg || "" });
+  function go() {
+    err.textContent = "Giriş yapılıyor…";
+    api("POST", "/login", { username: u.value.trim(), password: p.value, long_token: false }, "-").then(function (r) {
+      var jwt = r.token;
+      var perm = { tasks: ["read_all", "read_one", "create", "update"], tasks_comments: ["create", "read_all"], tasks_assignees: ["create", "read_all", "delete"],
+        tasks_attachments: ["read_all", "read_one", "create"], projects: ["read_all", "read_one", "projectusers"], other: ["user"] };
+      var exp = new Date(Date.now() + 3650 * DAY).toISOString().replace(/\.\d+Z$/, "Z");
+      return api("PUT", "/tokens", { title: "AGFO Pano · tarayıcı", permissions: perm, expires_at: exp }, jwt);
+    }).then(function (tk) { S.acc = { token: tk.token }; store(S.acc); start(); })
+      .catch(function (e) { err.textContent = /403|401|412|Hata 4/.test(e.message) || /password|kullanıcı/i.test(e.message) ? "Kullanıcı adı ya da şifre hatalı" : e.message; });
+  }
+  p.addEventListener("keydown", function (e) { if (e.key === "Enter") go(); });
+  $app.appendChild(el("div", { cls: "login" }, [el("img", { src: "/agfo/logo.svg", alt: "AGFO" }), el("div", { cls: "box" }, [u, p, el("button", { cls: "hot", onclick: go, text: "Giriş" }), err])]));
+  u.focus();
+}
+function logout() { S.acc = null; store(null); clearInterval(start.iv); loginView(); }
+
+// ---------- eylemler ----------
+function addTopic(title, body) {
+  if (!title.trim()) return;
+  api("PUT", "/projects/" + S.project.id + "/tasks", { title: title.trim(), description: body.trim() ? "<p>" + esc(body.trim()).replace(/\n/g, "<br>") + "</p>" : "" })
+    .then(function (t) { S.open[t.id] = true; toast("Panoya asıldı"); return refresh(); }).catch(function (e) { toast(e.message); });
+}
+function summon(t, uid) {
+  var u = S.users.filter(function (x) { return x.id === uid; })[0];
+  api("PUT", "/tasks/" + t.id + "/assignees", { user_id: uid })
+    .then(function () { return postComment(t.id, uname(u) + " göreve çağrıldı", { cagri: uid }); })
+    .then(function () { toast("Göreve çağrıldı"); return refresh(); }).catch(function (e) { toast(e.message); });
+}
+function release(t, uid) {
+  api("DELETE", "/tasks/" + t.id + "/assignees/" + uid).then(function () { return refresh(); }).catch(function (e) { toast(e.message); });
+}
+function promise(t, dateStr, text) {
+  if (!dateStr) return;
+  var due = new Date(dateStr + "T18:00:00");
+  postComment(t.id, text || "", { soz: dateStr }).then(function () {
+    var cur = d(t.due_date);
+    if (!cur || due > cur) { var c = Object.assign({}, t); c.due_date = due.toISOString(); return api("POST", "/tasks/" + t.id, c); }
+  }).then(function () { toast("Söz verildi"); return refresh(); }).catch(function (e) { toast(e.message); });
+}
+function pulse(t, pct, text) {
+  postComment(t.id, text || "", { nabiz: pct }).then(function () {
+    var c = Object.assign({}, t); c.percent_done = pct / 100; return api("POST", "/tasks/" + t.id, c);
+  }).then(function () { toast("Nabız gönderildi"); return refresh(); }).catch(function (e) { toast(e.message); });
+}
+function reply(t, text) { if (!text.trim()) return; postComment(t.id, text.trim(), {}).then(function () { return refresh(); }).catch(function (e) { toast(e.message); }); }
+function setDone(t, done) {
+  var c = Object.assign({}, t); c.done = done; if (done) c.percent_done = 1;
+  api("POST", "/tasks/" + t.id, c).then(function () { return postComment(t.id, done ? "Konu kapatıldı" : "Konu yeniden açıldı", { kapanis: done ? 1 : 0 }); })
+    .then(function () { toast(done ? "Konu kapatıldı" : "Yeniden açıldı"); return refresh(); }).catch(function (e) { toast(e.message); });
+}
+
+// ---------- gorunum ----------
+function render() {
+  if (!S.project) return;
+  var y = window.scrollY;
+  $app.innerHTML = "";
+  var meName = uname(S.me);
+  $app.appendChild(el("header", null, [
+    el("img", { src: "/agfo/logo.svg", alt: "AGFO İşler" }), el("b", { text: "Pano" }), el("span", { cls: "sp" }),
+    el("span", { cls: "me", text: meName + (S.admin ? " · yönetici" : "") }),
+    el("button", { cls: "ghost", onclick: logout, text: "Çıkış" })
+  ]));
+  var items = S.tasks.map(function (t) { return { t: t, a: analyze(t) }; });
+  var mine = function (x) { return (x.t.assignees || []).some(function (u) { return u.id === S.me.id; }); };
+  var counts = {
+    all: items.length,
+    mine: items.filter(mine).length,
+    wait: items.filter(function (x) { return x.a.waiting; }).length,
+    dust: items.filter(function (x) { return x.a.dust >= 2; }).length
+  };
+  var shown = items.filter(function (x) {
+    if (S.showDone) return true;
+    if (S.filter === "mine") return mine(x);
+    if (S.filter === "wait") return x.a.waiting;
+    if (S.filter === "dust") return x.a.dust >= 2;
+    return true;
+  });
+  // siralama: tozlanmayanlar ustte; icinde gecikenler, sonra soz tarihi, sonra son hareket
+  shown.sort(function (p, q) {
+    if (p.a.dust !== q.a.dust) return p.a.dust - q.a.dust;
+    if (p.a.late !== q.a.late) return p.a.late ? -1 : 1;
+    var pd = p.a.due ? p.a.due.getTime() : Infinity, qd = q.a.due ? q.a.due.getTime() : Infinity;
+    if (pd !== qd) return pd - qd;
+    return (q.a.last || 0) - (p.a.last || 0);
+  });
+
+  var main = el("main", { cls: S.admin ? "" : "solo" });
+  var col = el("div");
+  // panoya as
+  var ti = el("input", { placeholder: "Panoya as: konu başlığı" }), tx = el("textarea", { placeholder: "Ayrıntı (isteğe bağlı)", rows: 3 });
+  var comp = el("div", { cls: "compose" }, [ti, el("button", { cls: "hot", onclick: function () { addTopic(ti.value, tx.value); }, text: "As" }), tx]);
+  ti.addEventListener("focus", function () { comp.classList.add("open"); });
+  ti.addEventListener("keydown", function (e) { if (e.key === "Enter") addTopic(ti.value, tx.value); });
+  if (!S.showDone) col.appendChild(comp);
+  // filtreler
+  function chip(key, label, n) {
+    return el("button", { cls: "chip" + (!S.showDone && S.filter === key ? " on" : ""), onclick: function () { S.showDone = false; S.filter = key; refresh(); } }, [label, n != null ? el("b", { text: String(n) }) : null]);
+  }
+  col.appendChild(el("div", { cls: "chips" }, [
+    chip("all", "Hepsi", counts.all), chip("mine", "Bana çağrılan", counts.mine), chip("wait", "Söz bekleyen", counts.wait), chip("dust", "Tozlanan", counts.dust),
+    el("button", { cls: "chip" + (S.showDone ? " on" : ""), onclick: function () { S.showDone = !S.showDone; refresh(); }, text: "Kapananlar" })
+  ]));
+  if (!shown.length) col.appendChild(el("div", { cls: "empty", text: S.showDone ? "Kapanan konu yok" : "Bu görünümde konu yok" }));
+  shown.forEach(function (x) { col.appendChild(card(x.t, x.a)); });
+  main.appendChild(col);
+  if (S.admin) main.appendChild(radar(items));
+  $app.appendChild(main);
+  window.scrollTo(0, y);
+}
+
+function card(t, a) {
+  var c = el("div", { cls: "card" + (a.dust ? " d" + a.dust : "") + (t.done ? " done" : ""), id: "k" + t.id });
+  var bar = el("div", { cls: "bar", title: "Nabız %" + a.pct }, [el("i", { style: "height:" + a.pct + "%" })]);
+  var cb = el("div", { cls: "cb" });
+  var top = el("div", { cls: "top", onclick: function () { S.open[t.id] = !S.open[t.id]; render(); } }, [
+    el("div", { cls: "ttl", text: t.title }), el("span", { cls: "pct", text: "%" + a.pct })
+  ]);
+  cb.appendChild(top);
+  var metaKids = [];
+  if (a.pulse) metaKids.push(el("span", { text: uname(a.pulse.by) + " · " + ago(a.pulse.at) + (a.pulse.text ? " · " + a.pulse.text.slice(0, 90) : "") }));
+  else metaKids.push(el("span", { text: "Asıldı " + ago(d(t.created)) + (t.created_by ? " · " + uname(t.created_by) : "") }));
+  if (a.dust >= 2) metaKids.push(el("span", { style: "color:var(--mute)", text: "· " + Math.floor(a.idle) + " gündür hareket yok" }));
+  var nc = (S.comments[t.id] || []).length; if (nc) metaKids.push(el("span", { style: "margin-left:auto", text: nc + " yanıt" }));
+  cb.appendChild(el("div", { cls: "meta" }, metaKids));
+  if (a.people.length) {
+    cb.appendChild(el("div", { cls: "who" }, a.people.map(function (p) {
+      var label = p.st === "wait" ? "söz bekleniyor" : (p.st === "late" ? "söz geçti · " : "söz · ") + (p.soz ? day(p.soz) : "");
+      return el("span", { cls: "pp " + p.st }, [avatar(p.u), uname(p.u) + " · " + label]);
+    })));
+  }
+  if (S.open[t.id]) cb.appendChild(detail(t, a));
+  c.appendChild(bar); c.appendChild(cb);
+  return c;
+}
+
+function detail(t, a) {
+  var box = el("div", { cls: "thread" });
+  var desc = plain(t.description);
+  if (desc) box.appendChild(el("div", { cls: "msg" }, [avatar(t.created_by), el("div", { cls: "body" }, [el("div", { cls: "h", text: uname(t.created_by) + " · " + ago(d(t.created)) }), el("div", { cls: "t", text: desc })])]));
+  (S.comments[t.id] || []).forEach(function (c) {
+    var m = marks(c.comment), txt = plain(c.comment);
+    var tags = [];
+    if (m.nabiz !== undefined) tags.push(el("span", { cls: "tag n", text: "nabız %" + m.nabiz }));
+    if (m.soz) tags.push(el("span", { cls: "tag s", text: "söz · " + day(new Date(m.soz + "T12:00:00")) }));
+    if (m.cagri) tags.push(el("span", { cls: "tag c", text: "çağrı" }));
+    if (m.kapanis !== undefined) tags.push(el("span", { cls: "tag k", text: m.kapanis === "1" ? "kapandı" : "açıldı" }));
+    var body = el("div", { cls: "body" }, [el("div", { cls: "h", text: uname(c.author) + " · " + ago(d(c.created)) }), el("div", { cls: "t" }, tags.concat(txt ? [txt] : []))]);
+    if (m.ek) attachImage(t.id, m.ek, body);
+    box.appendChild(el("div", { cls: "msg" }, [avatar(c.author), body]));
+  });
+  if (t.done) {
+    if (S.admin) box.appendChild(el("div", { cls: "row" }, [el("button", { onclick: function () { setDone(t, false); }, text: "Yeniden aç" })]));
+    return box;
+  }
+  var act = el("div", { cls: "act" });
+  var iAm = (t.assignees || []).some(function (u) { return u.id === S.me.id; });
+  if (iAm) {
+    var rng = el("input", { type: "range", min: 0, max: 100, step: 5, value: a.pct }), out = el("b", { text: "%" + a.pct });
+    rng.addEventListener("input", function () { out.textContent = "%" + rng.value; });
+    var nt = el("input", { cls: "grow", placeholder: "Ne oldu? (kısa)" });
+    act.appendChild(el("div", { cls: "row" }, [el("span", { cls: "lbl", text: "Nabız" }), rng, out]));
+    act.appendChild(el("div", { cls: "row" }, [nt, el("button", { cls: "hot", onclick: function () { pulse(t, +rng.value, nt.value); }, text: "Nabız ver" })]));
+    var me = a.people.filter(function (p) { return p.u.id === S.me.id; })[0];
+    var dt = el("input", { type: "date", value: me && me.soz ? isoDay(me.soz) : "" });
+    act.appendChild(el("div", { cls: "row" }, [el("span", { cls: "lbl", text: "Söz" }), dt, el("button", { onclick: function () { promise(t, dt.value); }, text: me && me.soz ? "Sözü güncelle" : "Söz ver" })]));
+  }
+  var rp = el("textarea", { rows: 2, placeholder: "Yanıt yaz" });
+  act.appendChild(el("div", { cls: "row" }, [el("div", { cls: "grow" }, [rp]), el("button", { onclick: function () { reply(t, rp.value); }, text: "Yanıtla" })]));
+  if (S.admin) {
+    var on = {}; (t.assignees || []).forEach(function (u) { on[u.id] = 1; });
+    var sel = el("select", null, [el("option", { value: "", text: "Göreve çağır…" })].concat(S.users.filter(function (u) { return !on[u.id]; }).map(function (u) { return el("option", { value: u.id, text: uname(u) }); })));
+    sel.addEventListener("change", function () { if (sel.value) summon(t, +sel.value); });
+    var kids = [sel];
+    (t.assignees || []).forEach(function (u) { kids.push(el("button", { cls: "ghost", title: "Görevden al", onclick: function () { release(t, u.id); }, text: "− " + uname(u) })); });
+    kids.push(el("span", { cls: "grow" }));
+    kids.push(el("button", { onclick: function () { setDone(t, true); }, text: "Kapat" }));
+    act.appendChild(el("div", { cls: "row" }, kids));
+  }
+  box.appendChild(act);
+  return box;
+}
+
+function attachImage(taskId, attId, into) {
+  fetch(API + "/tasks/" + taskId + "/attachments/" + attId, { headers: { Authorization: "Bearer " + S.acc.token } })
+    .then(function (r) { return r.ok ? r.blob() : null; })
+    .then(function (b) { if (!b) return; var u = URL.createObjectURL(b); var img = el("img", { src: u, alt: "ek", onclick: function () { window.open(u, "_blank"); } }); into.appendChild(img); })
+    .catch(function () {});
+}
+
+// ---------- yonetici radari ----------
+function radar(items) {
+  var W = 300, C = W / 2, R = [44, 92, 140];
+  var ns = "http://www.w3.org/2000/svg";
+  function sv(tag, at) { var e = document.createElementNS(ns, tag); for (var k in at) e.setAttribute(k, at[k]); return e; }
+  var svg = sv("svg", { viewBox: "0 0 " + W + " " + W, width: "100%", "class": "radar" });
+  R.forEach(function (r) { svg.appendChild(sv("circle", { cx: C, cy: C, r: r, fill: "none", stroke: "#e3e6f2" })); });
+  [["geciken / bugün", R[0]], ["bu hafta", R[1]], ["sonra", R[2]]].forEach(function (l) { var tx = sv("text", { x: C, y: C - l[1] + 13, "text-anchor": "middle" }); tx.textContent = l[0]; svg.appendChild(tx); });
+  var today = startOfDay(new Date()).getTime();
+  items.filter(function (x) { return !x.t.done; }).forEach(function (x, i) {
+    var a = x.a, days = a.due ? (a.due.getTime() - today) / DAY : 21;
+    var r = days <= 0 ? 10 + Math.min(30, -days * 4) : days <= 7 ? R[0] + (days / 7) * (R[1] - R[0]) : Math.min(R[2] - 6, R[1] + ((days - 7) / 21) * (R[2] - R[1]));
+    var ang = ((x.t.id * 137.508) % 360) * Math.PI / 180;
+    var col = a.late ? "#e24b4a" : a.waiting ? "#ef9f27" : a.dust >= 2 ? "#b3b3b3" : a.idle < 2 ? "#1d9e75" : "#7a3cf0";
+    var dot = sv("circle", { cx: C + r * Math.cos(ang), cy: C + r * Math.sin(ang), r: 7 + Math.min(4, (a.people.length || 0)), fill: col, "class": "dot" });
+    var tt = sv("title", {}); tt.textContent = x.t.title + (a.due ? " · " + day(a.due) : "") + " · %" + a.pct; dot.appendChild(tt);
+    dot.addEventListener("click", function () { S.open[x.t.id] = true; render(); var k = document.getElementById("k" + x.t.id); if (k) { k.scrollIntoView({ behavior: "smooth", block: "center" }); k.classList.add("flash"); } });
+    svg.appendChild(dot);
+  });
+  var lg = el("div", { cls: "legend" }, [
+    el("span", { style: "--c:#1d9e75", text: "nabız taze" }), el("span", { style: "--c:#7a3cf0", text: "sürüyor" }),
+    el("span", { style: "--c:#ef9f27", text: "söz bekliyor" }), el("span", { style: "--c:#e24b4a", text: "gecikti" }), el("span", { style: "--c:#b3b3b3", text: "tozlanıyor" })
+  ]);
+  var wrap = el("div", { cls: "side" }, [el("div", { cls: "box", style: "position:sticky;top:76px" }, [el("h3", { text: "Yönetici radarı" }), svg, lg])]);
+  return wrap;
+}
+
+S.acc = load();
+if (S.acc && S.acc.token) start(); else loginView();
+})();
+</script>
+</body>
+</html>

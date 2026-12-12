@@ -107,6 +107,7 @@ if [ -n "$ISCHILD" ] && command -v cyberpanel >/dev/null; then
   cyberpanel deleteChild --childDomain "$ISCHILD" </dev/null >/dev/null 2>&1 || true
   RELOAD_LSWS2=1
 fi
+rm -f /usr/local/bin/agfo-pano-kisi
 [ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-is
 
 # Jitsi Meet: kapsayicilar, imajlar, veri, alt alan adi (kurulum actiysa), Docker (kurulum kurduysa)
