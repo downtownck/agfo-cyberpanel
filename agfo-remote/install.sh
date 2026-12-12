@@ -19,12 +19,12 @@
 #   AGFO_RMT_MATRIX=1            mesajlasma icin Matrix sunucusu (Continuwuity, resmi Debian deposundan; 0 kapatir)
 #   AGFO_RMT_MX_PORT=18133       Matrix ic portu (yalnizca 127.0.0.1; disariya https://<embed>/_matrix)
 #   AGFO_RMT_HUB_DIRECT_PORT=8833  programlarin dogrudan baglandigi TLS portu (web sunucusu yeniden baslasa da kopmaz)
-#   AGFO_RMT_TASKS=1             is takibi icin Vikunja (Docker; 0 kapatir), AGFO_RMT_TASKS_HOST=is.agfo.net.tr, AGFO_RMT_TASKS_PORT=18144
+#   AGFO_RMT_TASKS=1             is takibi icin Vikunja (Docker; 0 kapatir), AGFO_RMT_TASKS_HOST=is.agfo.net.tr, AGFO_RMT_TASKS_PORT=18144 (+1 Vikunja ic portu)
 #   AGFO_RMT_MEET=1              gorusme/toplanti icin Jitsi Meet (Docker; 0 kapatir)
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.17.0"
+APP_VERSION="2.17.1"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -699,16 +699,25 @@ if [ "${AGFO_RMT_TASKS:-1}" = 1 ] && [ -n "$TASKS_HOST" ] && command -v docker >
     if [ -f "$TVH" ]; then date -Iseconds > "$CFG/is-child-ours"; else tail -5 "$CFG/is-child.log"; say "UYARI: $TASKS_HOST alt alan adi acilamadi"; fi
   fi
   [ -f "$CFG/is-child-ours" ] && TASKS_CHILD_OURS=1
-  if [ -f "$TVH" ] && ! openssl x509 -in "/etc/letsencrypt/live/$TASKS_HOST/fullchain.pem" -noout -issuer 2>/dev/null | grep -q "Let's Encrypt"; then
+  # yeni alan adinin DNS'i yayilana kadar Let's Encrypt basarisiz olabilir: birkac kez dene
+  for i in 1 2 3 4; do
+    [ -f "$TVH" ] || break
+    openssl x509 -in "/etc/letsencrypt/live/$TASKS_HOST/fullchain.pem" -noout -issuer 2>/dev/null | grep -q "Let's Encrypt" && break
+    [ "$i" = 1 ] || sleep 30
     cyberpanel issueSSL --domainName "$TASKS_HOST" </dev/null >>"$CFG/is-child.log" 2>&1 || true
     TASKS_SSL_NEW=1
-  fi
+  done
   if [ -f "$TVH" ]; then
     TD="$DIR/is"; mkdir -p "$TD" "$TASKS_DATA/files" "$TASKS_DATA/db"
     chown -R 1000:1000 "$TASKS_DATA"; chmod 0750 "$TASKS_DATA"
-    python3 - "$CFG/config.json" "$TD/docker-compose.yml" "$TASKS_VER" "$TASKS_PORT" "$TASKS_HOST" "$TASKS_DATA" <<'PY'
+    install -d -m 0755 "$TASKS_DATA/brand" "$TD/agfo"
+    install -m 0644 "$DIR/app/is/logo.svg" "$DIR/app/is/logo-dark.svg" "$DIR/app/is/icon-512.png" "$DIR/app/is/icon-180.png" "$DIR/app/is/favicon.ico" "$TD/agfo/"
+    install -m 0644 "$DIR/app/is/nginx.conf" "$TD/nginx.conf"
+    install -m 0644 "$DIR/app/is/agfo-proxy.inc" "$TD/agfo-proxy.inc"
+    TASKS_IPORT=$((TASKS_PORT + 1))
+    python3 - "$CFG/config.json" "$TD/docker-compose.yml" "$TASKS_VER" "$TASKS_PORT" "$TASKS_HOST" "$TASKS_DATA" "$TASKS_IPORT" <<'PY'
 import json, os, sys
-cp, out, ver, port, host, data = sys.argv[1:7]
+cp, out, ver, port, host, data, iport = sys.argv[1:8]
 tk = json.load(open(cp))["tasks"]
 env = {
     "VIKUNJA_SERVICE_PUBLICURL": "https://%s/" % host,
@@ -722,15 +731,34 @@ env = {
     "VIKUNJA_DATABASE_TYPE": "sqlite",
     "VIKUNJA_DATABASE_PATH": "/db/vikunja.db",
 }
-lines = ["services:", "  vikunja:", "    image: vikunja/vikunja:%s" % ver, "    container_name: agfo-is", "    restart: unless-stopped",
-         "    ports:", "      - \"127.0.0.1:%s:3456\"" % port, "    volumes:", "      - %s/files:/app/vikunja/files" % data, "      - %s/db:/db" % data,
+lines = ["services:",
+         "  vikunja:", "    image: vikunja/vikunja:%s" % ver, "    container_name: agfo-is", "    restart: unless-stopped",
+         "    ports:", "      - \"127.0.0.1:%s:3456\"" % iport,
+         "    volumes:", "      - %s/files:/app/vikunja/files" % data, "      - %s/db:/db" % data,
          "    environment:"]
 for k, v in env.items():
     lines.append("      %s: %s" % (k, json.dumps(v)))
+lines += ["  web:", "    image: nginx:1.27-alpine", "    container_name: agfo-is-web", "    restart: unless-stopped",
+          "    depends_on: [vikunja]",
+          "    ports:", "      - \"127.0.0.1:%s:80\"" % port,
+          "    volumes:",
+          "      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro",
+          "      - ./agfo-proxy.inc:/etc/nginx/conf.d/agfo-proxy.inc:ro",
+          "      - ./agfo:/usr/share/nginx/agfo:ro",
+          "      - %s/brand:/usr/share/nginx/brand:ro" % data]
 open(out + ".tmp", "w").write("\n".join(lines) + "\n")
 os.chmod(out + ".tmp", 0o600); os.replace(out + ".tmp", out)
 PY
+    TWEB_OLD="$(cat "$TD/nginx.conf" "$TD/agfo-proxy.inc" 2>/dev/null | sha256sum)"
     ( cd "$TD" && docker compose -p agfo-is up -d --remove-orphans ) </dev/null >"$CFG/is-up.log" 2>&1 || true
+    for i in $(seq 1 30); do
+      [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$TASKS_IPORT/api/v1/info" || true)" = 200 ] && break
+      sleep 2
+    done
+    # AGFO markasi: arayuz metinleri ve logo (surum sabit; her kurulumda yeniden uretilir)
+    python3 "$DIR/app/is/brand.py" "http://127.0.0.1:$TASKS_IPORT" "$TASKS_DATA/brand" >>"$CFG/is-up.log" 2>&1 || say "UYARI: AGFO markasi uygulanamadi"
+    # brand klasoru yeniden olusturuldu: nginx'in bagli klasoru gormesi icin yeniden baslat
+    ( cd "$TD" && docker compose -p agfo-is restart web ) </dev/null >>"$CFG/is-up.log" 2>&1 || true
     for i in $(seq 1 30); do
       [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$TASKS_PORT/api/v1/info" || true)" = 200 ] && { TASKS_OK=1; break; }
       sleep 2

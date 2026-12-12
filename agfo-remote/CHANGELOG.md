@@ -15,6 +15,9 @@
 
 
 
+## 2.17.1 — 2026-12-12
+- İş takibi AGFO markasıyla: ad "AGFO İşler", AGFO logosu ve simgeleri (Vikunja önünde nginx; arayüz metinleri kurulumda markalanır, Türkçe ekleri düzeltilir). AGPL gereği alt bilgide kaynak kod bağlantısı kalır.
+- Yeni alt alan adında Let's Encrypt sertifikası birkaç kez denenir (DNS yayılması).
 ## 2.17.0 — 2026-12-12
 - İş takibi: Vikunja 2.8.0 (Docker) https://is.<ana alan adı> alt alan adında kurulur; kayıt kapalı, ilk hesap kurulumda oluşturulur (parola config/is-admin.txt). Kaldırmada kapsayıcı, veri ve alt alan adı silinir.
 - Hub, iş takibi adresini programlara bildirir.
