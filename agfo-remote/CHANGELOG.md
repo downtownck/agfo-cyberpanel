@@ -15,6 +15,8 @@
 
 
 
+## 2.22.3 — 2026-12-12
+- Takvim eşitlemesi: Vikunja'nın "database is locked" yanıtında yeniden denenir; ataması yarım kalan konular sonraki turda tamamlanır; aynı anda iki eşitleme çalışmaz.
 ## 2.22.2 — 2026-12-12
 - Pano takvim kaynakları: bağlantısı herkese açık takvim dosyaları (ör. Google Drive'daki 2027 takvimi) oturum açmadan okunur (agfo-pano-excel acik-ekle <link>). Pano'ya önümüzdeki 60 güne kadar başlayan maddeler gelir; gün ilerledikçe yenileri eklenir.
 ## 2.22.1 — 2026-12-12

@@ -282,7 +282,12 @@ def extract(sheets):
 # ---------------- Vikunja ----------------
 def vk(method, path, body=None):
     tok = open(os.path.join(CFG, "is-admin-token")).read().strip()
-    return http(method, VK + "/api/v1" + path, body=body, headers={"Authorization": "Bearer " + tok})
+    for i in range(6):
+        s, d = http(method, VK + "/api/v1" + path, body=body, headers={"Authorization": "Bearer " + tok})
+        if s != 500:
+            return s, d
+        time.sleep(0.5 * (i + 1))   # SQLite "database is locked": kisa bekleyip yeniden dene
+    return s, d
 
 
 def esc(s):
@@ -345,6 +350,18 @@ def sync():
         due = it["end"] + "T15:00:00Z"
         if rec and rec.get("sig") == sig:
             continue
+        if rec and rec.get("sig") == "yeniden":
+            s, t = vk("GET", "/tasks/%d" % rec["task"])
+            if s == 200:
+                have = {a.get("id") for a in t.get("assignees") or []}
+                ok = True
+                for user in users_:
+                    if user in uid and uid[user] not in have:
+                        if vk("PUT", "/tasks/%d/assignees" % rec["task"], {"user_id": uid[user]})[0] not in (200, 201):
+                            ok = False
+                if ok:
+                    rec["sig"] = sig
+                continue
         if rec:
             s, t = vk("GET", "/tasks/%d" % rec["task"])
             if s == 200:
@@ -366,12 +383,15 @@ def sync():
             print("konu acilamadi: %s %s" % (s, t)); continue
         tid = t["id"]
         extra = "<!--agfo:excel=%s-->" % esc(key)
+        ok = True
         for user in users_:
             if user in uid:
-                vk("PUT", "/tasks/%d/assignees" % tid, {"user_id": uid[user]})
+                if vk("PUT", "/tasks/%d/assignees" % tid, {"user_id": uid[user]})[0] not in (200, 201):
+                    ok = False
                 extra += "<!--agfo:cagri=%d--><!--agfo:sozk=%d@%s-->" % (uid[user], uid[user], it["end"])
         vk("PUT", "/tasks/%d/comments" % tid, {"comment": "<p>Excel takviminden geldi</p>" + extra})
-        cells[key] = {"task": tid, "sig": sig}
+        cells[key] = {"task": tid, "sig": sig if ok else "yeniden"}   # atama basarisizsa sonraki turda tamamlanir
+        jsave(STATE_P, state)
         made += 1
     for key in list(cells):
         if key in items or cells[key].get("gone"):
@@ -463,6 +483,12 @@ elif CMD == "acik-sil" and ARGS:
     conf["acik"] = [u for u in conf.get("acik", []) if u != ARGS[0]]
     jsave(CONF_P, conf); print("kaldirildi")
 elif CMD == "senkron":
+    import fcntl
+    lk = open(os.path.join(CFG, "pano-excel.lock"), "w")
+    try:
+        fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("baska bir senkron calisiyor; atlandi"); sys.exit(0)
     sync()
 else:
     raise SystemExit("komut: acik-ekle <link> | acik-sil <link> | giris | ayar <client_id> <link> | esle \"Ad\" kullanici | esleme | senkron")
