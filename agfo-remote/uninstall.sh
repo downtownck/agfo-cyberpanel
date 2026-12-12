@@ -108,7 +108,7 @@ if [ -n "$ISCHILD" ] && command -v cyberpanel >/dev/null; then
   RELOAD_LSWS2=1
 fi
 systemctl disable --now agfo-remote-pano-ics.timer >/dev/null 2>&1 || true
-rm -f /usr/local/bin/agfo-pano-kisi /etc/systemd/system/agfo-remote-pano-ics.service /etc/systemd/system/agfo-remote-pano-ics.timer
+rm -f /usr/local/bin/agfo-pano-kisi /usr/local/bin/agfo-pano-excel /etc/systemd/system/agfo-remote-pano-ics.service /etc/systemd/system/agfo-remote-pano-ics.timer
 systemctl daemon-reload >/dev/null 2>&1 || true
 [ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-is
 

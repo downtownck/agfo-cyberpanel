@@ -15,6 +15,8 @@
 
 
 
+## 2.22.0 — 2026-12-12
+- AGFO Pano ↔ online Excel denetim takvimi (Microsoft Graph, 10 dakikada bir): takvimdeki denetimler, Evrak Hazırlama / İlgililere Gönderim ve HATIRLATMA hücreleri Pano'da konu olur (eşlenen denetçiye atanır, takvim tarihi söz sayılır); Pano'nun açık konuları Excel'de ayrı "PANO" sayfasına yazılır, takvim sayfalarına dokunulmaz. Komut: agfo-pano-excel (ayar, giris, esle, esleme, senkron).
 ## 2.21.0 — 2026-12-12
 - AGFO Pano ortak takvimi: açık konuların söz tarihleri (ve son tarihleri) gizli bir ICS adresinden yayınlanır; 10 dakikada bir yenilenir. Google Takvim'de "URL ile ekle" ile abone olunur. Etkinlikte ilerleme, görevliler, söz durumları, son nabız ve pano bağlantısı yer alır.
 ## 2.20.1 — 2026-12-12

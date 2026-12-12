@@ -55,6 +55,10 @@ for t in tasks:
         a = c.get("author") or {}
         if "soz" in m:
             soz[a.get("id")] = (m["soz"], a)
+        if "sozk" in m:
+            k, _, dd = m["sozk"].partition("@")
+            u = next((x for x in t.get("assignees") or [] if str(x.get("id")) == k), {"id": k})
+            soz.setdefault(u.get("id"), (dd, u))
         if "nabiz" in m:
             pulse = (m["nabiz"], name(a), plain(c.get("comment")), (c.get("created") or "")[:10])
     pct = int(round((t.get("percent_done") or 0) * 100))

@@ -24,7 +24,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.21.0"
+APP_VERSION="2.22.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -795,8 +795,15 @@ Description=AGFO Pano ortak takvim (ICS)
 After=docker.service
 [Service]
 Type=oneshot
+ExecStart=-/usr/bin/python3 $DIR/app/is/pano_excel.py $CFG http://127.0.0.1:$TASKS_IPORT https://$TASKS_HOST senkron
 ExecStart=/usr/bin/python3 $DIR/app/is/pano_ics.py $CFG http://127.0.0.1:$TASKS_IPORT $TD/agfo/takvim/$ICS_SECRET.ics https://$TASKS_HOST
 EOS
+    cat > /usr/local/bin/agfo-pano-excel <<EOS
+#!/bin/sh
+# AGFO Pano <-> Excel: agfo-pano-excel giris | ayar <client_id> <link> | esle "Ad Soyad" kullanici | esleme | senkron
+exec python3 "$DIR/app/is/pano_excel.py" "$CFG" "http://127.0.0.1:$TASKS_IPORT" "https://$TASKS_HOST" "\$@"
+EOS
+    chmod 0750 /usr/local/bin/agfo-pano-excel
     cat > /etc/systemd/system/agfo-remote-pano-ics.timer <<EOS
 [Unit]
 Description=AGFO Pano ortak takvim yenileme
@@ -906,7 +913,7 @@ if tkhas == "1":
     if tkchild == "1":
         m["is_child_domain"] = tkhost
     m["upstream"]["vikunja"] = tkver
-    m["files_added"].append("/usr/local/bin/agfo-pano-kisi")
+    m["files_added"] += ["/usr/local/bin/agfo-pano-kisi", "/usr/local/bin/agfo-pano-excel"]
     m["files_added"] += ["/etc/systemd/system/agfo-remote-pano-ics.service", "/etc/systemd/system/agfo-remote-pano-ics.timer"]
     m["units"] += ["agfo-remote-pano-ics.timer", "agfo-remote-pano-ics.service"]
 os.makedirs(os.path.dirname(p), exist_ok=True)

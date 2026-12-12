@@ -171,6 +171,7 @@ function analyze(t) {
     var ct = d(c.created); if (ct && (!last || ct > last)) last = ct;
     var m = marks(c.comment), a = c.author && c.author.id;
     if (m.soz) soz[a] = { date: d(m.soz + "T18:00:00"), at: ct };
+    if (m.sozk) { var pk = m.sozk.split("@"); if (!soz[+pk[0]]) soz[+pk[0]] = { date: d(pk[1] + "T18:00:00"), at: ct, excel: true }; }
     if (m.nabiz !== undefined) lastPulse = { pct: +m.nabiz, at: ct, by: c.author, text: plain(c.comment) };
     if (m.cagri) cagri[m.cagri] = ct;
   });
@@ -375,6 +376,8 @@ function detail(t, a) {
     var tags = [];
     if (m.nabiz !== undefined) tags.push(el("span", { cls: "tag n", text: "nabız %" + m.nabiz }));
     if (m.soz) tags.push(el("span", { cls: "tag s", text: "söz · " + day(new Date(m.soz + "T12:00:00")) }));
+    if (m.sozk) tags.push(el("span", { cls: "tag s", text: "takvim · " + day(new Date(m.sozk.split("@")[1] + "T12:00:00")) }));
+    if (m.excel) tags.push(el("span", { cls: "tag c", text: "Excel" }));
     if (m.cagri) tags.push(el("span", { cls: "tag c", text: "çağrı" }));
     if (m.kapanis !== undefined) tags.push(el("span", { cls: "tag k", text: m.kapanis === "1" ? "kapandı" : "açıldı" }));
     var body = el("div", { cls: "body" }, [el("div", { cls: "h", text: uname(c.author) + " · " + ago(d(c.created)) }), el("div", { cls: "t" }, tags.concat(txt ? [txt] : []))]);
