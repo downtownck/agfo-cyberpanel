@@ -299,7 +299,7 @@ wss.on('connection', (ws, req) => {
         s.state = 'live';
         log('kabul ' + nameOf(s.viewer) + ' -> ' + nameOf(me.cid));
         send(v && v.ws, { t: 'answer', ok: true, sid: s.sid, kind: s.kind, peer: { id: me.cid, name: me.name } });
-        send(ws, { t: 'start', sid: s.sid, kind: s.kind, peer: { id: s.viewer, name: v ? v.name : nameOf(s.viewer) } });
+        send(ws, { t: 'start', sid: s.sid, kind: s.kind, peer: { id: s.viewer, name: v ? v.name : nameOf(s.viewer), verified: !!(v && v.verified) } });
         return;
       }
       case 'in': case 'ack': { // izleyici -> ekran sahibi (girdi, kare onayi)

@@ -735,7 +735,7 @@ namespace AgfoRemote
                         string pn = Json.Str(Json.Obj(m, "peer"), "name"), kind = Json.Str(m, "kind");
                         if (kind == "files") host = new FileHost(hub, pn);
                         else if (kind == "shell") host = new ShellHost(hub, pn);
-                        else host = new HostSession(hub, Json.Str(m, "sid"), pn);
+                        else host = new HostSession(hub, Json.Str(m, "sid"), pn, Json.Bool(Json.Obj(m, "peer"), "verified") && Trust.Has(Json.Str(Json.Obj(m, "peer"), "id")));
                         host.Start();
                         SetStatus(pn + (kind == "files" ? " dosyalarınıza erişiyor" : kind == "shell" ? " komut satırınızı kullanıyor" : " ekranınızı görüyor"), true);
                         UpdateUi();

@@ -42,7 +42,8 @@ namespace AgfoRemote
         System.Net.Sockets.TcpListener lanListener;
         volatile LanLink lan;
 
-        public HostSession(Hub h, string sessionId, string peerName) { hub = h; sid = sessionId; peer = peerName; }
+        readonly bool trusted;   // istek yapan guvenilir bilgisayar (yonetici islemleri yalniz ona)
+        public HostSession(Hub h, string sessionId, string peerName, bool peerTrusted) { hub = h; sid = sessionId; peer = peerName; trusted = peerTrusted; }
         public string Sid { get { return sid; } }
 
         public void Start()
@@ -155,6 +156,15 @@ namespace AgfoRemote
             string t = Json.Str(m, "t");
             if (t == "ack") { lock (gate) { credit = Math.Min(MaxCredit, credit + 1); Monitor.PulseAll(gate); } return; }
             if (t == "in" && Json.Str(m, "e") == "full") { ForceFull(); return; }
+            if (t == "in" && Json.Str(m, "e") == "adminps")
+            {
+                string note;
+                if (!trusted) note = "Yönetici PowerShell yalnızca güvenilir bilgisayardan açılabilir";
+                else if (!Elevation.IsAdmin) note = "Bu bilgisayarda yönetici modu açık değil (karşıda bir kez Windows onayı gerekiyor)";
+                else note = Elevation.OpenAdminPowerShell() ? "Yönetici PowerShell açıldı" : "Yönetici PowerShell açılamadı";
+                hub.SendJson(Json.Make("t", "info", "e", "clipnote", "s", note));
+                return;
+            }
             if (t == "op")
             {
                 string o = Json.Str(m, "o");

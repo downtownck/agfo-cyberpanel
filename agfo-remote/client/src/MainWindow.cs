@@ -196,7 +196,7 @@ namespace AgfoRemote
             acceptNo = new Pill("Reddet (40)", null, "outline"); acceptNo.Margin = new Thickness(8, 0, 0, 0); acceptNo.Click += delegate { Answer(false); };
             acceptAlways = new Pill("Her zaman izin ver", null, "outline"); acceptAlways.Margin = new Thickness(8, 0, 0, 0);
             acceptAlways.ToolTip = "Bu bilgisayar bundan sonra izin sormadan bağlanır";
-            acceptAlways.Click += delegate { if (pendingFrom != null) { Trust.Set(pendingFrom, true); UpdateUi(); } Answer(true); };
+            acceptAlways.Click += delegate { bool tr = pendingFrom != null; if (tr) { Trust.Set(pendingFrom, true); UpdateUi(); } Answer(true); if (tr) TrustChanged(true); };
             abtn.Children.Add(acceptYes); abtn.Children.Add(acceptAlways); abtn.Children.Add(acceptNo);
             ab.Children.Add(abtn); DockPanel.SetDock(abtn, Dock.Right);
             StackPanel at = new StackPanel(); at.Orientation = Orientation.Horizontal;
@@ -248,6 +248,8 @@ namespace AgfoRemote
             tray.ContextMenu = menu;
             tray.DoubleClick += delegate { ShowMain(); };
             Program.ShowRequested += delegate { try { Dispatcher.BeginInvoke(new Action(ShowMain)); } catch { } };
+            // guvenilir bilgisayari olan makinede yonetici modu (bir kez Windows onayi)
+            Elevation.EnsureForTrust(hidden, false, ElevatedExit);
             tray.BalloonTipClicked += delegate { ShowMain(); };
 
             hub = new Hub(cfg);
@@ -657,7 +659,7 @@ namespace AgfoRemote
             s.Children.Add(hero);
 
             DockPanel tr = new DockPanel();
-            mTrust = new Toggle(false); mTrust.Changed += delegate (bool on) { if (machineId != null) { Trust.Set(machineId, on); UpdateUi(); } };
+            mTrust = new Toggle(false); mTrust.Changed += delegate (bool on) { if (machineId != null) { Trust.Set(machineId, on); UpdateUi(); TrustChanged(on); } };
             tr.Children.Add(mTrust); DockPanel.SetDock(mTrust, Dock.Right);
             StackPanel tt = new StackPanel();
             tt.Children.Add(T.Tx("Güvenilir bilgisayar", 15, T.Ink, true));
@@ -1025,8 +1027,19 @@ namespace AgfoRemote
                 try
                 {
                     string prof = Path.Combine(Config.Dir, "toplanti-profil");
-                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(edge,
-                        "--app=\"" + url + "\" --user-data-dir=\"" + prof + "\" --no-first-run --no-default-browser-check");
+                    string eargs = "--app=\"" + url + "\" --user-data-dir=\"" + prof + "\" --no-first-run --no-default-browser-check";
+                    if (Elevation.IsAdmin)
+                    {
+                        // program yonetici modunda: tarayici normal yetkiyle acilsin
+                        string q = "\"\\\"" + edge + "\\\" " + eargs.Replace("\"", "\\\"") + "\"";
+                        System.Diagnostics.ProcessStartInfo rp = new System.Diagnostics.ProcessStartInfo("runas.exe", "/trustlevel:0x20000 " + q);
+                        rp.UseShellExecute = false; rp.CreateNoWindow = true;
+                        System.Diagnostics.Process.Start(rp);
+                        meetProc = null; meetByTitle = DateTime.UtcNow;
+                        WatchMeeting();
+                        return;
+                    }
+                    System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(edge, eargs);
                     psi.UseShellExecute = false;
                     meetProc = System.Diagnostics.Process.Start(psi);
                     WatchMeeting();
@@ -1038,6 +1051,7 @@ namespace AgfoRemote
             catch (Exception ex) { SetStatus("Görüşme açılamadı: " + ex.Message, false); }
         }
 
+        DateTime meetByTitle = DateTime.MinValue;
         void WatchMeeting()
         {
             if (meetWatch == null)
@@ -1046,6 +1060,25 @@ namespace AgfoRemote
                 meetWatch.Tick += delegate
                 {
                     System.Diagnostics.Process p = meetProc;
+                    if (p == null && meetByTitle != DateTime.MinValue)
+                    {
+                        // normal yetkiyle acilan pencere: basligindan bulunur (en cok 12 saat izlenir)
+                        if ((DateTime.UtcNow - meetByTitle).TotalHours > 12) { meetWatch.Stop(); meetByTitle = DateTime.MinValue; return; }
+                        try
+                        {
+                            foreach (System.Diagnostics.Process e in System.Diagnostics.Process.GetProcessesByName("msedge"))
+                            {
+                                try
+                                {
+                                    if ((e.MainWindowTitle ?? "").IndexOf("Toplantı bitti", StringComparison.OrdinalIgnoreCase) >= 0) e.CloseMainWindow();
+                                }
+                                catch { }
+                                finally { e.Dispose(); }
+                            }
+                        }
+                        catch { }
+                        return;
+                    }
                     try
                     {
                         if (p == null || p.HasExited) { meetWatch.Stop(); meetProc = null; return; }
@@ -1161,6 +1194,9 @@ namespace AgfoRemote
             }
             base.OnClosing(e);
         }
+
+        void ElevatedExit() { Dispatcher.BeginInvoke(new Action(ExitApp)); }
+        void TrustChanged(bool on) { if (on) Elevation.EnsureForTrust(!IsVisible, true, ElevatedExit); }
 
         public void ExitApp()
         {
@@ -1290,10 +1326,12 @@ namespace AgfoRemote
                 case "start":
                     {
                         EndHost();
-                        string pn = Json.Str(Json.Obj(m, "peer"), "name"), kind = Json.Str(m, "kind");
+                        Dictionary<string, object> peerO = Json.Obj(m, "peer");
+                        string pn = Json.Str(peerO, "name"), kind = Json.Str(m, "kind");
+                        bool peerTrusted = Json.Bool(peerO, "verified") && Trust.Has(Json.Str(peerO, "id"));
                         if (kind == "files") host = new FileHost(hub, pn);
                         else if (kind == "shell") host = new ShellHost(hub, pn);
-                        else host = new HostSession(hub, Json.Str(m, "sid"), pn);
+                        else host = new HostSession(hub, Json.Str(m, "sid"), pn, peerTrusted);
                         host.Start();
                         SetStatus(pn + (kind == "files" ? " dosyalarınıza erişiyor" : kind == "shell" ? " komut satırınızı kullanıyor" : " ekranınızı görüyor"), true);
                         UpdateUi();
@@ -1418,7 +1456,9 @@ namespace AgfoRemote
             // yan panel dugmeleri: Dosyalar, PowerShell
             filesBtn = BarIcon("", "Dosyalar"); filesBtn.Click += delegate { TogglePanel("files"); };
             shellBtn = BarIcon("", "PowerShell"); shellBtn.Click += delegate { TogglePanel("shell"); };
-            r.Children.Add(filesBtn); r.Children.Add(shellBtn);
+            Pill adminBtn = BarIcon("\uE7EF", "Yönetici PowerShell");
+            adminBtn.Click += delegate { hub.SendJson(Json.Make("t", "in", "e", "adminps", "x", 0, "y", 0, "b", 0, "d", 0, "vk", 0)); SetStatus("Yönetici PowerShell açılıyor…", true); };
+            r.Children.Add(filesBtn); r.Children.Add(shellBtn); r.Children.Add(adminBtn);
 
             // pano ve kontrol anahtarlari
             Toggle clipT = new Toggle(clipOn); clipT.VerticalAlignment = VerticalAlignment.Center; clipT.Margin = new Thickness(12, 0, 0, 0);
@@ -1617,7 +1657,7 @@ namespace AgfoRemote
             if (e == "lan") { TryLan(m); return; }
             if (vclip == null) return;
             if (e == "clip") vclip.SetText(Json.Str(m, "s"));
-            else if (e == "clipnote") SetStatus(Json.Str(m, "s"), false);
+            else if (e == "clipnote") { string cn = Json.Str(m, "s"); SetStatus(cn, cn.EndsWith("açıldı")); }
             else if (e == "clipbegin" && clipOn)
             {
                 List<string> nm = new List<string>();
@@ -1825,10 +1865,12 @@ namespace AgfoRemote
 
         static bool IsAutostart()
         {
+            if (Elevation.Configured) return Elevation.TaskEnabled();
             try { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue(RunName) != null; } catch { return false; }
         }
         static void SetAutostart(bool on)
         {
+            if (Elevation.Configured) { Elevation.SetTaskEnabled(on); return; }
             try
             {
                 using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey, true))

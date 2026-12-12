@@ -10,29 +10,60 @@ namespace AgfoRemote
 {
     internal static class Program
     {
-        public const string Version = "2.4.6";
+        public const string Version = "2.5.0";
 
         // ikinci kez acilinca calisan programin penceresi one gelir (arka plan is parcacigindan cagrilir)
         public static event Action ShowRequested;
+
+        static Mutex mainMutex;
+        static string ArgAfter(string[] a, string k) { int i = Array.IndexOf(a, k); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
 
         [STAThread]
         static void Main(string[] args)
         {
             bool test = Array.IndexOf(args, "/deneme") >= 0;
-            bool created;
-            using (Mutex mx = new Mutex(true, test ? "AGFORemoteClientDeneme" : "AGFORemoteClient", out created))
+            string mutexName = test ? "AGFORemoteClientDeneme" : "AGFORemoteClient";
             {
                 string showName = test ? "AGFORemoteClientDenemeGoster" : "AGFORemoteClientGoster";
-                if (!created)
+                if (!test && Array.IndexOf(args, "/yonetici-kur") >= 0)
                 {
-                    // zaten calisiyor: acik olan pencereyi one getir, mesaj gosterme
-                    try
+                    // yonetici modu kurulumu: Windows onayindan sonra acilan yonetici kopyasi
+                    string want = ArgAfter(args, "/kullanici");
+                    string me = Environment.UserDomainName + "\\" + Environment.UserName;
+                    if (!Elevation.IsAdmin || (want != null && !string.Equals(want, me, StringComparison.OrdinalIgnoreCase)))
                     {
-                        Native.AllowSetForegroundWindow(-1);
-                        using (EventWaitHandle ev = EventWaitHandle.OpenExisting(showName)) ev.Set();
+                        Updater.Log("yonetici modu kurulmadi: onay baska bir hesapla verildi (" + me + ")");
+                        return;
                     }
-                    catch { }
-                    return;
+                    try { using (EventWaitHandle ev = EventWaitHandle.OpenExisting(Elevation.ReadyEvent)) ev.Set(); } catch { }
+                    mainMutex = new Mutex(false, mutexName);
+                    bool got;
+                    try { got = mainMutex.WaitOne(60000); } catch (AbandonedMutexException) { got = true; }
+                    if (!got) return;
+                    Elevation.InstallTask();
+                }
+                else
+                {
+                    bool created;
+                    mainMutex = new Mutex(true, mutexName, out created);
+                    if (!created)
+                    {
+                        // zaten calisiyor: acik olan pencereyi one getir, mesaj gosterme
+                        try
+                        {
+                            Native.AllowSetForegroundWindow(-1);
+                            using (EventWaitHandle ev = EventWaitHandle.OpenExisting(showName)) ev.Set();
+                        }
+                        catch { }
+                        return;
+                    }
+                    if (!test && !Elevation.IsAdmin && Elevation.Configured)
+                    {
+                        // yonetici modu kurulu: gorevi baslat (onay penceresi cikmaz), bu kopya kapanir
+                        mainMutex.ReleaseMutex();
+                        if (Elevation.StartTask()) return;
+                        try { mainMutex.WaitOne(0); } catch (AbandonedMutexException) { }
+                    }
                 }
                 try
                 {

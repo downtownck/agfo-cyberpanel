@@ -15,6 +15,9 @@
 
 
 
+## 2.16.0 — 2026-12-12
+- Program 2.5.0: yönetici modu. Güvenilir bilgisayarı olan makinede program, bir kez verilen Windows onayıyla kurulan görevle yönetici yetkisiyle çalışır; uzaktan yönetici pencereleri kullanılabilir. Ekran çubuğunda Yönetici PowerShell düğmesi (yalnız güvenilir bilgisayardan; onay penceresi çıkmaz). Toplantı penceresi yönetici modunda normal yetkiyle açılır.
+- Hub: oturum başlangıcında izleyicinin kimlik doğrulaması ekran sahibine bildirilir.
 ## 2.15.7 — 2026-12-12
 - Program 2.4.6: ekran oturumunda donma — görüntü onayı 3 sn gelmezse beklemeyi bırakıp tam kare gönderir; yerel ağ bağlantısı 20 sn içinde iki kez takılırsa kapatılıp sunucu yoluna geçilir. Yerel ağda yazma en çok 5 sn bekler.
 ## 2.15.6 — 2026-12-12

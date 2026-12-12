@@ -81,6 +81,7 @@ namespace AgfoRemote
         }
 
         public static bool Has(string id) { return !string.IsNullOrEmpty(id) && Load().Contains(id); }
+        public static bool Any() { return Load().Count > 0; }
 
         public static void Set(string id, bool on)
         {
