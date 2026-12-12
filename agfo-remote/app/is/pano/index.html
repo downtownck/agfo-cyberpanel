@@ -83,7 +83,8 @@ main.solo{grid-template-columns:minmax(0,1fr)}
 .toast.on{opacity:.95}
 .flash{animation:fl 1.6s}
 @keyframes fl{0%{box-shadow:0 0 0 3px var(--hot)}100%{box-shadow:0 0 0 0 transparent}}
-@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}.side{order:-1}}
+.radar{display:block;max-width:280px;margin:0 auto}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}.side .box{position:static!important}.radar{max-width:200px}}
 </style>
 </head>
 <body>

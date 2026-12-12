@@ -15,6 +15,8 @@
 
 
 
+## 2.20.1 — 2026-12-12
+- Web pano: dar ekranda radar küçük gösterilir.
 ## 2.20.0 — 2026-12-12
 - Program 2.7.0: İşler sayfası Pano oldu — size çağrılan konular söz/nabız durumuyla, panoya konu asma, göreve çağrılınca bildirim; satıra tıklayınca konu web panoda açılır. Ekran çubuğunda Panoya ekle: uzak ekranın görüntüsü yeni ya da var olan bir konuya eklenir.
 - Web pano: #k<id> ile gelen konu açılır; eklenen ekran görüntüleri konuda gösterilir.
