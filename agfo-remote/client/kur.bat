@@ -19,7 +19,9 @@ echo AGFO Remote derleniyor...
 taskkill /im AGFORemote.exe /f >nul 2>&1
 if not exist "%DEST%" mkdir "%DEST%"
 for %%I in ("%CSC%") do set "WPF=%%~dpIWPF"
-"%CSC%" /nologo /target:winexe /optimize+ /out:"%DEST%\AGFORemote.exe" /lib:"%WPF%" /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll "%SRC%src\*.cs"
+set "ICON="
+if exist "%SRC%agfo.ico" set "ICON=/win32icon:"%SRC%agfo.ico""
+"%CSC%" /nologo /target:winexe /optimize+ /out:"%DEST%\AGFORemote.exe" /lib:"%WPF%" %ICON% /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll "%SRC%src\*.cs"
 if errorlevel 1 (
   echo.
   echo Derleme basarisiz. Bu pencerenin ekran goruntusunu gonderin.

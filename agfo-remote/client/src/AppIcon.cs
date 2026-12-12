@@ -42,6 +42,29 @@ namespace AgfoRemote
             using (Bitmap b = Draw(32)) return Icon.FromHandle(b.GetHicon());
         }
 
+        // Derlemede /win32icon icin cok boyutlu .ico yazar (PNG girdili; Vista ve sonrasi)
+        public static void WriteIco(string path)
+        {
+            int[] sizes = { 16, 20, 24, 32, 40, 48, 64, 128, 256 };
+            byte[][] pngs = new byte[sizes.Length][];
+            for (int i = 0; i < sizes.Length; i++)
+                using (Bitmap b = Draw(sizes[i]))
+                using (System.IO.MemoryStream ms = new System.IO.MemoryStream())
+                { b.Save(ms, System.Drawing.Imaging.ImageFormat.Png); pngs[i] = ms.ToArray(); }
+            using (System.IO.BinaryWriter w = new System.IO.BinaryWriter(System.IO.File.Create(path)))
+            {
+                w.Write((short)0); w.Write((short)1); w.Write((short)sizes.Length);
+                int off = 6 + 16 * sizes.Length;
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    w.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i])); w.Write((byte)(sizes[i] >= 256 ? 0 : sizes[i]));
+                    w.Write((byte)0); w.Write((byte)0); w.Write((short)1); w.Write((short)32);
+                    w.Write(pngs[i].Length); w.Write(off); off += pngs[i].Length;
+                }
+                for (int i = 0; i < sizes.Length; i++) w.Write(pngs[i]);
+            }
+        }
+
         public static System.Windows.Media.ImageSource Image()
         {
             using (Bitmap b = Draw(64))

@@ -15,6 +15,8 @@
 
 
 
+## 2.15.4 — 2026-12-12
+- Program 2.4.3: program simgesi .exe'ye gömülür (görev çubuğunda varsayılan simge yerine AGFO Remote simgesi). Derleme sırasında simge dosyası üretilir; ilk kurulum paketinde agfo.ico gelir.
 ## 2.15.3 — 2026-12-12
 - Kurulum, açık ekran/dosya oturumu varken hub'ı yeniden başlatmaz; oturumlar bitince (en çok 6 saat bekleyerek) yeniden başlatır.
 - Program 2.4.2: sunucu yeniden başlarken doğrudan bağlantı yanlışlıkla 10 dk kapatılmıyordu — artık yalnızca web yolu çalışıp doğrudan yol çalışmıyorsa kapatılır.

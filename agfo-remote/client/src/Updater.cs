@@ -141,7 +141,15 @@ namespace AgfoRemote
         public static string CompileArgs(string csc, string outExe, string sources)
         {
             string wpf = Path.Combine(Path.GetDirectoryName(csc), "WPF");
-            return "/nologo /target:winexe /optimize+ /out:\"" + outExe + "\" /lib:\"" + wpf + "\"" +
+            string icon = "";
+            try
+            {
+                string ico = Path.Combine(Path.GetDirectoryName(outExe), "agfo.ico");
+                AppIcon.WriteIco(ico);
+                icon = " /win32icon:\"" + ico + "\"";
+            }
+            catch { }
+            return "/nologo /target:winexe /optimize+ /out:\"" + outExe + "\" /lib:\"" + wpf + "\"" + icon +
                 " /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.Web.Extensions.dll" +
                 " /r:System.Xaml.dll /r:WindowsBase.dll /r:PresentationCore.dll /r:PresentationFramework.dll /r:WindowsFormsIntegration.dll" +
                 " \"" + sources + "\"";
