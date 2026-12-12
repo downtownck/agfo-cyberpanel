@@ -428,7 +428,7 @@ namespace AgfoRemote
                 if (due.HasValue)
                 {
                     bool late = due.Value.Date < today, soon = due.Value.Date == today;
-                    Border bd = T.Badge(due.Value.ToString("d MMM", new CultureInfo("tr-TR")), late ? T.Hot : soon ? T.Accent : T.Dim, T.BA(18, late ? 0xff3d7fu : 0x5b6b8cu));
+                    Border bd = T.Badge(due.Value.ToString("d MMM", new CultureInfo("tr-TR")), late ? (Brush)T.Hot : soon ? (Brush)T.Accent : T.Dim, T.BA(18, late ? 0xff3d7fu : 0x5b6b8cu));
                     bd.VerticalAlignment = VerticalAlignment.Center; bd.Margin = new Thickness(8, 0, 0, 0);
                     d.Children.Add(bd); DockPanel.SetDock(bd, Dock.Right);
                 }
