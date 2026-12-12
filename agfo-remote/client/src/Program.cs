@@ -10,7 +10,7 @@ namespace AgfoRemote
 {
     internal static class Program
     {
-        public const string Version = "2.4.1";
+        public const string Version = "2.4.2";
 
         [STAThread]
         // ikinci kez acilinca calisan programin penceresi one gelir (arka plan is parcacigindan cagrilir)

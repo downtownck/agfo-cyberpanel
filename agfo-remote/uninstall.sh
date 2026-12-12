@@ -121,6 +121,7 @@ fi
 [ "${AGFO_KEEP_CONFIG:-0}" = 1 ] || rm -rf /var/lib/agfo-remote-meet
 
 # servisler
+systemctl stop agfo-remote-hub-later >/dev/null 2>&1 || true
 systemctl disable --now agfo-remote-apply.path agfo-remote-certwatch.timer agfo-remote-hub agfo-remote-gate agfo-remote >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/agfo-remote-hub.service
 rm -f /etc/systemd/system/agfo-remote-apply.path /etc/systemd/system/agfo-remote-apply.service

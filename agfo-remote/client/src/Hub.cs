@@ -78,11 +78,12 @@ namespace AgfoRemote
                             if (okD) { directFails = 0; Via = "dogrudan"; }
                             else
                             {
-                                if (++directFails >= 2) { directSkipUntil = DateTime.UtcNow.AddMinutes(10); directFails = 0; }
                                 try { ws.Dispose(); } catch { }
                                 ws = new ClientWebSocket();
                                 ws.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
                                 await ws.ConnectAsync(new Uri(cfg.Server), ct); Via = "web";
+                                // yalnizca web yolu calisirken dogrudan yol tutmuyorsa sayilir (sunucu yeniden baslarken degil)
+                                if (++directFails >= 2) { directSkipUntil = DateTime.UtcNow.AddMinutes(10); directFails = 0; }
                             }
                         }
                     }

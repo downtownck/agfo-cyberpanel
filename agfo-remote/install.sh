@@ -23,7 +23,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.15.2"
+APP_VERSION="2.15.3"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -269,7 +269,20 @@ svc_sum() { cat "$@" 2>/dev/null | sha256sum | cut -c1-64 || true; }
 NODE_BIN_SUM="$(cat "$DIR/node/.agfo-node-version" 2>/dev/null || true)"
 HUB_SUM="$(svc_sum "$DIR/app/hub.js" "$GATE_DIR/gate.json" /etc/systemd/system/agfo-remote-hub.service; echo "$NODE_BIN_SUM")"
 GATE_SUM="$(svc_sum "$DIR/app/gate.js" "$GATE_DIR/gate.json" /etc/systemd/system/agfo-remote-gate.service; echo "$NODE_BIN_SUM")"
-if [ "$HUB_SUM" != "$(cat "$CFG/hub.sum" 2>/dev/null)" ] || ! systemctl is-active -q "$SLUG-hub"; then systemctl restart "$SLUG-hub"; echo "$HUB_SUM" > "$CFG/hub.sum"; say "hub yeniden baslatildi"; fi
+HUB_PORT_NOW="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['hub_port'])")"
+hub_sessions() { curl -s --max-time 3 "http://127.0.0.1:$HUB_PORT_NOW/hub/healthz" 2>/dev/null | awk '{print ($3==""?0:$3)}'; }
+if ! systemctl is-active -q "$SLUG-hub"; then
+  systemctl restart "$SLUG-hub"; echo "$HUB_SUM" > "$CFG/hub.sum"
+elif [ "$HUB_SUM" != "$(cat "$CFG/hub.sum" 2>/dev/null)" ]; then
+  if [ "$(hub_sessions)" = 0 ]; then
+    systemctl restart "$SLUG-hub"; echo "$HUB_SUM" > "$CFG/hub.sum"; say "hub yeniden baslatildi"
+  else
+    # acik ekran/dosya oturumu var: kesmemek icin oturumlar bitince (en cok 6 saat) yeniden baslat
+    systemctl stop agfo-remote-hub-later 2>/dev/null || true
+    systemd-run --quiet --unit agfo-remote-hub-later --collect /bin/bash -c "for i in \$(seq 1 720); do n=\$(curl -s --max-time 3 http://127.0.0.1:$HUB_PORT_NOW/hub/healthz | awk '{print (\$3==\"\"?0:\$3)}'); [ \"\$n\" = 0 ] && break; sleep 30; done; systemctl restart $SLUG-hub; echo '$HUB_SUM' > '$CFG/hub.sum'" || { systemctl restart "$SLUG-hub"; echo "$HUB_SUM" > "$CFG/hub.sum"; }
+    say "acik oturum var: hub, oturumlar bitince yeniden baslayacak"
+  fi
+fi
 if [ "$GATE_SUM" != "$(cat "$CFG/gate.sum" 2>/dev/null)" ] || ! systemctl is-active -q "$SLUG-gate"; then systemctl restart "$SLUG-gate"; echo "$GATE_SUM" > "$CFG/gate.sum"; fi
 sleep 2
 HUB_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['hub_port'])")"

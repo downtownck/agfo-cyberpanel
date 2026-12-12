@@ -193,7 +193,7 @@ function cleanRoom(r) { r = String(r || ''); return /^agfo[a-f0-9]{12}$/.test(r)
 
 function internal(req) { return eqTok(String(req.headers['x-agfo-internal'] || ''), String(cfg.token || '')); }
 const server = http.createServer((req, res) => {
-  if (req.url === '/hub/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + clients.size); }
+  if (req.url === '/hub/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + clients.size + ' ' + sessions.size); }
   if (req.url === '/hub/internal/list' && internal(req)) {
     const rows = Object.entries(machines).map(([cid, m]) => {
       const c = clients.get(cid);
