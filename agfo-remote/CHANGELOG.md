@@ -15,6 +15,8 @@
 
 
 
+## 2.15.2 — 2026-12-12
+- Hub, yeni program sürümü kurulunca bağlı programlara kendisi bildirir; güncelleme için hub'ın yeniden başlaması (bağlantıların kopması) gerekmez.
 ## 2.15.1 — 2026-12-12
 - Program 2.4.1: program zaten açıkken yeniden başlatılınca "zaten açık" uyarısı yerine açık olan pencere öne gelir.
 ## 2.15.0 — 2026-12-11

@@ -412,4 +412,13 @@ loadPeople();
 loadKeys();
 fs.watchFile(PEOPLE, { interval: 2000 }, loadPeople);
 fs.watchFile(KEYS, { interval: 2000 }, loadKeys);
+// hub artik her kurulumda yeniden baslamiyor: yeni program surumu gelince bagli programlara bildir
+let cvAnnounced = clientVersion();
+fs.watchFile(path.join(cfg.client_dir || '/opt/agfo-remote/client', 'src', 'Program.cs'), { interval: 5000 }, () => {
+  const v = clientVersion();
+  if (!v || v === cvAnnounced) return;
+  cvAnnounced = v;
+  log('yeni program surumu ' + v + ', bagli programlara bildiriliyor');
+  for (const c of clients.values()) send(c.ws, { t: 'welcome', me: { id: c.cid, name: c.name }, cv: v, meet: meetOn(), direct: wssDirect ? DIRECT_URL : '' });
+});
 server.listen(PORT, '127.0.0.1', () => log('AGFO Remote Hub 127.0.0.1:' + PORT));
