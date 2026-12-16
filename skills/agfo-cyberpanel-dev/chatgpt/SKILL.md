@@ -59,6 +59,21 @@ Ortak kod (`common/`, menü, manifest, tema) iki sunucuda da aynıdır; seçilen
 - **systemd servisi**, varsayılan HTTPS, CyberPanel Let's Encrypt sertifikasının bulunması, günlük `<slug>-certwatch.timer`.
 - **Güvenlik tabanı:** PBKDF2-SHA256 şifre, IP başına kaba kuvvet kilidi, HttpOnly+SameSite çerez, CSRF başlığı, Origin denetimi, `allow_ips`, menüden şifresiz giriş jetonu (`auth.token_login`).
 
+## 2a. ZORUNLU — Parametrelerde yalnız ASCII
+
+Türkçe karakter (ç ğ ı İ ö ş ü, büyük-küçük) yalnızca **ön yüzde görünen metinde** kullanılır: menü etiketi, buton, sayfa başlığı, kullanıcıya gösterilen mesaj. Bunun dışındaki her şey yalnız ASCII'dir:
+
+- slug, sunucu/host anahtarı, kullanıcı adı, servis ve systemd birim adı
+- dosya, klasör ve yol adları; ZIP/paket adı; git dalı, etiketi ve commit'teki dosya adları
+- ortam değişkeni adı **ve değeri**, komut satırı argümanı (`--label` dahil)
+- JSON/config anahtarları, URL yolu ve sorgu parametresi, veritabanı tablo/sütun adı
+- shell betiklerinin `say`/`echo` çıktıları (mevcut gelenek)
+
+Kurallar:
+- Kullanıcıya verilen **komutlarda Türkçe karakter olmaz** (ör. `--label Ispanya`, `İspanya` değil). Türkçe görünen ad gerekiyorsa UTF-8 kaynak dosyada ya da arayüzden girilir; komut satırından, ortam değişkeninden veya URL'den taşınmaz.
+- Kod, tanımlayıcı/parametre olarak gelen değeri ASCII regex ile doğrular (ör. `^[a-z0-9][a-z0-9-]{0,31}$`) ve uymayanı reddeder; sessizce dönüştürmez.
+- Ön yüz etiketleri UTF-8 saklanır (`json.dump(..., ensure_ascii=False)`, dosyalar UTF-8), PHP'de `mb_*` işlevleriyle kesilir.
+
 ## 3. Port kaydı
 
 | Slug | Port |
@@ -184,6 +199,7 @@ SemVer. `VERSION` ile `install.sh` içindeki `APP_VERSION` aynı olmalı (paketl
 ## 10. Teslim öncesi kontrol listesi
 
 - [ ] İşlev envanteri önceki sürümle karşılaştırıldı, kayıp yok
+- [ ] Parametre, anahtar, dosya adı ve verilen komutlarda Türkçe karakter yok; Türkçe yalnız ön yüz etiketlerinde (§2a)
 - [ ] Port boş ve tabloya işlendi
 - [ ] `install.sh` tty'siz, idempotent, ayar koruyan
 - [ ] Manifest tüm izleri kaydediyor

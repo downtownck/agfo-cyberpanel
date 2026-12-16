@@ -52,12 +52,20 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 
 | Slug | Sürüm | Port | Tema (bugün) |
 |---|---|---|---|
-| agfo-ssh-terminal | 1.3.2 | 8822 | koyu |
-| agfo-firewall-ai | 1.1.2 | 8823 | koyu |
-| agfo-app-store | 1.2.0 | 8824 | koyu |
-| *(boş)* | — | 8825 | — |
+| agfo-ssh-terminal | 1.3.3 | 8822 | koyu |
+| agfo-firewall-ai | 1.8.1 (agfosecurity deposu) | 8823 | koyu |
+| agfo-app-store | 1.2.3 | 8824 | koyu |
+| agfo-domain-manager | 0.7.6 | 8825 | açık |
 | agfo-file-manager | 1.0.1 | 8826 (+ iç 18096) | açık (TFM) |
 | agfo-ssh-menu | 1.5.1 | — | — |
+| agfo-mail-gate | 1.0.0 | — (iç 18127) | arayüz yok |
+| agfo-dns | 1.4.3 | 8827 (+ iç 18097) | Poweradmin |
+| agfo-domains | 1.0.1 | 8830 (+ iç 18098) | DomainMOD |
+| AGFO Backup (Backrest, depo dışı) | — | 8828 | — |
+| agfo-package-runner | 3.1.1 | CyberPanel içi /package-runner/ | açık |
+| agfo-wp-backup | 1.1.1 | CyberPanel içi /wp-backup/ | açık |
+| agfo-deploy-center (AGFO Site Center) | 2.0.0 | 8829 (Netcup) | açık |
+| agfo-remote | 2.23.1 | 8831 + 8832 geçit + 8833 doğrudan hub (+ iç 18131, 18132, 18133 Matrix, 18140-18143 Jitsi; UDP 10000) (Netcup) | MeshCentral |
 
 **Port kuralı:** yeni araç, bu tablodaki ilk boş portu alır (8825, sonra
 8827…). İç (yalnızca 127.0.0.1) portlar 18000–18999 aralığından seçilir.
@@ -443,4 +451,3 @@ defterine bağlanması) → File Manager → Firewall AI → SSH Terminal.
    Tüm sürümler mi tutulsun, yoksa araç başına son N sürüm mü?
 4. **Yeni araç portları:** 8825 boş; Backup Center gibi bir sonraki araca mı
    ayrılsın?
-
