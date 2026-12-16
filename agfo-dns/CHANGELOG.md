@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.0 — 2026-12-16
+
+- SSH Terminal'e ek sunucular: Netcup ve Hetzner dışındaki makineler (ör. İspanya'daki **agspain**) Tailscale üzerinden doğrudan ssh ile açılır. Kayıt `agfo-dc-ssh add <ad> <host> --label <Etiket>`; Tailscale makine adı 100.x adresine çevrilir, Domain Center'ın kendi anahtarı (`/etc/agfo/dc-ssh/id_ed25519`) sunucuya bir kez şifre sorularak yetkilendirilir. Kayıtlar `/etc/agfo/dc-ssh-hosts.json` (sır içermez).
+- `/agfo/term/hosts`: terminal sunucu listesi.
+
 ## Araç menüsü eşitleyicisi — 2026-12-11
 
 - AGFO Remote (ve Ayarlar ekranı) `remote.agfo.net.tr` üzerinden Domain Center içinde açılır (`agfocert.net:8832` → `remote.agfo.net.tr`).

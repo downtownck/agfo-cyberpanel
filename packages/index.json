@@ -1,932 +1,939 @@
 {
-  "generated_at": "2026-12-12T12:38:28Z",
-  "tools": {
-    "agfo-domain-manager": {
-      "latest": "0.8.3",
-      "versions": {
-        "0.4.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.4.2.zip",
-          "sha256": "e1651a8135f06f2588c0072954b98950c680e9679a1ae91104f9c484c2238736",
-          "size": 85117,
-          "date": "2026-11-29",
-          "origin": "original supplied package, unchanged"
-        },
-        "0.5.0": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.0.zip",
-          "version": "0.5.0",
-          "sha256": "54ab4bc7ef501230c26dd3349e8688725eaf0683295c3220c83bf3c0b61b6f87",
-          "size": 463396,
-          "date": "2026-11-30"
-        },
-        "0.5.1": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.1.zip",
-          "version": "0.5.1",
-          "sha256": "c10384d84efae3e775886cc930abd8b31b148b7f258102be0aa484479be1728d",
-          "size": 507373,
-          "date": "2026-11-30"
-        },
-        "0.5.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.2.zip",
-          "version": "0.5.2",
-          "sha256": "e5a44cd79e71690b8f475176cfc23b6a94ae2038df7db20d02ef2fcde21f0b81",
-          "size": 517439,
-          "date": "2026-11-30"
-        },
-        "0.5.3": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.3.zip",
-          "version": "0.5.3",
-          "sha256": "c4cec5a1c407683d56e746557a046169b6828a0e46d080b48f01dee262b285ee",
-          "size": 582958,
-          "date": "2026-11-30"
-        },
-        "0.5.4": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.5.4.zip",
-          "version": "0.5.4",
-          "sha256": "2b748191744744be9926185c2421840540335838e26a1280f2f78a9695601b5a",
-          "size": 662098,
-          "date": "2026-11-30"
-        },
-        "0.6.0": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.6.0.zip",
-          "version": "0.6.0",
-          "sha256": "7a3da5250c502f9781f0f7cf8645bb537aa556e2154da4b9dc53b55a616be2f7",
-          "size": 1055219,
-          "date": "2026-11-30"
-        },
-        "0.6.1": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.6.1.zip",
-          "version": "0.6.1",
-          "sha256": "46caf93a86a7da84a9869cce753aa8395a994eed5007cae580b2e8b45196d37d",
-          "size": 1238676,
-          "date": "2026-11-30"
-        },
-        "0.7.0": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.0.zip",
-          "version": "0.7.0",
-          "sha256": "53904fb3f7b42ccffe3f0058557e678d8b7976396922688fd3cd071a91e9a09a",
-          "size": 1259672,
-          "date": "2026-11-30"
-        },
-        "0.6.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.6.2.zip",
-          "version": "0.6.2",
-          "sha256": "4216943b737a8ed0fffc37b1eff701abcce8f5da06358366cd03c094b8062768",
-          "size": 1207851,
-          "date": "2026-11-30"
-        },
-        "0.7.1": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.1.zip",
-          "version": "0.7.1",
-          "sha256": "028f0b4c86791da203446f36783a4b6d8c363fa21c324e5d271cbf4e18eb5dcc",
-          "size": 1286226,
-          "date": "2026-11-30"
-        },
-        "0.7.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.2.zip",
-          "version": "0.7.2",
-          "sha256": "6d958b4d405ddb58af69d5be6fc8ee3621317893f02ced448efbfca5a54ccee0",
-          "size": 1292800,
-          "date": "2026-11-30"
-        },
-        "0.7.3": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.3.zip",
-          "version": "0.7.3",
-          "sha256": "dfeab365775faca87c42c4910d1d16955c1150c7b2ef207cacd715aadebcd8b0",
-          "size": 1294411,
-          "date": "2026-11-30"
-        },
-        "0.7.4": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.4.zip",
-          "version": "0.7.4",
-          "sha256": "e8e68d7d439b07c019ce60072b7d2b0ac373e8da524e43505b99d24896a6a876",
-          "size": 1299600,
-          "date": "2026-11-30"
-        },
-        "0.7.5": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.5.zip",
-          "version": "0.7.5",
-          "sha256": "f2a786dfefda02738d8489d72487c736e295677598401c009f581bebfa387cdc",
-          "size": 1301406,
-          "date": "2026-11-30"
-        },
-        "0.7.6": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.6.zip",
-          "version": "0.7.6",
-          "sha256": "f1ba3a80affdb572233006749a3a6a2831b3eef3866322354226b4c7dc0c5aff",
-          "size": 1302338,
-          "date": "2026-11-30"
-        },
-        "0.7.7": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.7.7.zip",
-          "version": "0.7.7",
-          "sha256": "318afa46f562537bd591cf7df9376e938c464d541709a23ffd4d61262f8de351",
-          "size": 1304863,
-          "date": "2026-12-03"
-        },
-        "0.8.0": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.8.0.zip",
-          "version": "0.8.0",
-          "sha256": "5b1e14169953dc518d7f7a9b48a357c37f596ed6dc9ee6f49d0a340715869d66",
-          "size": 1318879,
-          "date": "2026-12-03"
-        },
-        "0.8.1": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.8.1.zip",
-          "version": "0.8.1",
-          "sha256": "88a6cfffab1b94eaa64c3c0d664cf122ce908e2b3d1522de497e6c740e7b6715",
-          "size": 1320266,
-          "date": "2026-12-03"
-        },
-        "0.8.2": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.8.2.zip",
-          "version": "0.8.2",
-          "sha256": "0df9fa89e7aa26f838ba5d6045283e704339518c4b607ac401fe88b43e2c9a89",
-          "size": 1333097,
-          "date": "2026-12-03"
-        },
-        "0.8.3": {
-          "file": "agfo-domain-manager/agfo-domain-manager-0.8.3.zip",
-          "version": "0.8.3",
-          "sha256": "d96e5d70c09a997e760973adf5b5f530ba1676a3327c3084c38ccf7a1a2bfa6e",
-          "size": 1334150,
-          "date": "2026-12-10"
-        }
-      }
+ "generated_at": "2026-12-16T22:31:01",
+ "tools": {
+  "agfo-domain-manager": {
+   "latest": "0.8.3",
+   "versions": {
+    "0.4.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.4.2.zip",
+     "sha256": "e1651a8135f06f2588c0072954b98950c680e9679a1ae91104f9c484c2238736",
+     "size": 85117,
+     "date": "2026-11-29",
+     "origin": "original supplied package, unchanged"
     },
-    "agfo-mail-gate": {
-      "latest": "1.2.0",
-      "versions": {
-        "1.0.0": {
-          "file": "agfo-mail-gate/agfo-mail-gate-1.0.0.zip",
-          "version": "1.0.0",
-          "sha256": "a63471c12425b4392ac34773bbdca4e5e6b7ba3d5166ca0868ec37fd8e55c91f",
-          "size": 9785,
-          "date": "2026-12-01"
-        },
-        "1.1.0": {
-          "file": "agfo-mail-gate/agfo-mail-gate-1.1.0.zip",
-          "version": "1.1.0",
-          "sha256": "41cbb659bfb7d3360eb28af4cd13aaefc8779594f31533afabfa8a3a9453725d",
-          "size": 15622,
-          "date": "2026-12-04"
-        },
-        "1.2.0": {
-          "file": "agfo-mail-gate/agfo-mail-gate-1.2.0.zip",
-          "version": "1.2.0",
-          "sha256": "f9a0e5d1a2bc1c992f063288aebdf4540115a838cc7386c67da61e90a9e5e5f7",
-          "size": 16895,
-          "date": "2026-12-04"
-        }
-      }
+    "0.5.0": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.0.zip",
+     "version": "0.5.0",
+     "sha256": "54ab4bc7ef501230c26dd3349e8688725eaf0683295c3220c83bf3c0b61b6f87",
+     "size": 463396,
+     "date": "2026-11-30"
     },
-    "agfo-deploy-center": {
-      "latest": "2.5.2",
-      "versions": {
-        "1.0.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.0.0.zip",
-          "sha256": "06b1dabf852b335cd11fbf646cf3437c899f9ed094df294ba5e8ec2557464a85",
-          "size": 26780,
-          "date": "2026-12-01"
-        },
-        "1.1.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.0.zip",
-          "sha256": "0d70acfacea569e0793dcc5494a0aa4bfb2644b760c8db8fde6c3ef2fe1c488e",
-          "size": 32462,
-          "date": "2026-12-01"
-        },
-        "1.1.1": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.1.zip",
-          "sha256": "404bd4735bac181b3c03fd26f58bc83c727e4eea1bbe060bbcf0b444438f4c5e",
-          "size": 33085,
-          "date": "2026-12-01"
-        },
-        "1.1.2": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.2.zip",
-          "sha256": "940617f2cf5b1159b309001057b8ff86d31e5ac16b1bd6e2349ebbf436b974a6",
-          "size": 33387,
-          "date": "2026-12-01"
-        },
-        "1.1.3": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.1.3.zip",
-          "sha256": "ded848ac7da42d752a060d83a63de7704125b7f2884447358bc09c04efdb8bc0",
-          "size": 33508,
-          "date": "2026-12-01"
-        },
-        "1.2.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.2.0.zip",
-          "sha256": "24f1621651a5e7d1032fcaeabf44762a52ddc1da35405875cf3277064582050a",
-          "size": 35162,
-          "date": "2026-12-01"
-        },
-        "1.2.1": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.2.1.zip",
-          "sha256": "8f9ee6a817fb958acf73740edb9792203402d790b97d2aab1d858c2a432b250d",
-          "size": 35225,
-          "date": "2026-12-01"
-        },
-        "1.2.2": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.2.2.zip",
-          "sha256": "d1b2f1e0e4e2e7e13f9d77fbcaf28a5479c97272e130d8f646840ce22c25c3df",
-          "size": 35398,
-          "date": "2026-12-01"
-        },
-        "1.3.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-1.3.0.zip",
-          "sha256": "cd19c9fcd6a77a92ef0553ccbb0266eedc355fbd8c2d5a4acf5fe21dbd52f750",
-          "size": 36375,
-          "date": "2026-12-01"
-        },
-        "2.0.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-2.0.0.zip",
-          "version": "2.0.0",
-          "sha256": "5335ddbe0abe59793f783edb1cfb02066ec249c5aa6b5d8532db8f62dc638d94",
-          "size": 40236,
-          "date": "2026-12-01"
-        },
-        "2.5.0": {
-          "file": "agfo-deploy-center/agfo-deploy-center-2.5.0.zip",
-          "sha256": "7ff512954060cf848afa61dfdf9bfe2e976753a21b8d0131a6c9637bf1c426b6",
-          "size": 59717,
-          "date": "2026-12-03"
-        },
-        "2.5.1": {
-          "file": "agfo-deploy-center/agfo-deploy-center-2.5.1.zip",
-          "sha256": "5e8092982f285b4891b4cf0fcca7557139cb169447f69c780a904e7589918207",
-          "size": 59766,
-          "date": "2026-12-03"
-        },
-        "2.5.2": {
-          "file": "agfo-deploy-center/agfo-deploy-center-2.5.2.zip",
-          "version": "2.5.2",
-          "sha256": "a889e7c61b4bef7e5f8118cf1e6eb700562351fb08da85d68813cbc97a2fe4ec",
-          "size": 60059,
-          "date": "2026-12-10"
-        }
-      }
+    "0.5.1": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.1.zip",
+     "version": "0.5.1",
+     "sha256": "c10384d84efae3e775886cc930abd8b31b148b7f258102be0aa484479be1728d",
+     "size": 507373,
+     "date": "2026-11-30"
     },
-    "agfo-package-runner": {
-      "latest": "3.1.1",
-      "versions": {
-        "3.1.0": {
-          "file": "agfo-package-runner/agfo-package-runner-3.1.0.zip",
-          "version": "3.1.0",
-          "sha256": "b5a4c8335a53f26675e4ab4959b6852d6ae8607f8c139c01f8431e2d9102866b",
-          "size": 31813,
-          "date": "2026-12-01"
-        },
-        "3.1.1": {
-          "file": "agfo-package-runner/agfo-package-runner-3.1.1.zip",
-          "version": "3.1.1",
-          "sha256": "5cdd99dc63d68b41e5a7a28b619b6b8e3db855e97e1f4b3c54c0771797d8cec9",
-          "size": 31972,
-          "date": "2026-12-01"
-        }
-      }
+    "0.5.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.2.zip",
+     "version": "0.5.2",
+     "sha256": "e5a44cd79e71690b8f475176cfc23b6a94ae2038df7db20d02ef2fcde21f0b81",
+     "size": 517439,
+     "date": "2026-11-30"
     },
-    "agfo-wp-backup": {
-      "latest": "1.1.1",
-      "versions": {
-        "1.1.0": {
-          "file": "agfo-wp-backup/agfo-wp-backup-1.1.0.zip",
-          "version": "1.1.0",
-          "sha256": "18e71baf61d3259f31aa20543f9bffa869904505e22ddf00e0d500ec2eb3ff18",
-          "size": 12406,
-          "date": "2026-12-01"
-        },
-        "1.1.1": {
-          "file": "agfo-wp-backup/agfo-wp-backup-1.1.1.zip",
-          "version": "1.1.1",
-          "sha256": "59965fee5bae76d6dc6aa6260aeecca71631a19849c5c438d6d55ef3198173d3",
-          "size": 12563,
-          "date": "2026-12-01"
-        }
-      }
+    "0.5.3": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.3.zip",
+     "version": "0.5.3",
+     "sha256": "c4cec5a1c407683d56e746557a046169b6828a0e46d080b48f01dee262b285ee",
+     "size": 582958,
+     "date": "2026-11-30"
     },
-    "agfo-app-store": {
-      "latest": "1.7.5",
-      "versions": {
-        "1.2.3": {
-          "file": "agfo-app-store/agfo-app-store-1.2.3.zip",
-          "version": "1.2.3",
-          "sha256": "c445c375b6a5ce6ffae4fbe1ba406b4307f191d7a0a97e3c86c0e41ad33a61ce",
-          "size": 139269,
-          "date": "2026-12-01"
-        },
-        "1.3.0": {
-          "file": "agfo-app-store/agfo-app-store-1.3.0.zip",
-          "sha256": "9f5bbae63caa67556e3ae87789e251a4bc1fb0c2402ed410b1c3549becef3bdf",
-          "size": 147337,
-          "date": "2026-12-04"
-        },
-        "1.4.0": {
-          "file": "agfo-app-store/agfo-app-store-1.4.0.zip",
-          "sha256": "04f461a211bc20b02fe07dee86ce608538fb1aa5fd264952caaea37243495712",
-          "size": 161255,
-          "date": "2026-12-04"
-        },
-        "1.4.1": {
-          "file": "agfo-app-store/agfo-app-store-1.4.1.zip",
-          "sha256": "85b81bd246db0f5691004326e4c5f6d32d4f6b79c8fe1cd350b4774f6646eb92",
-          "size": 161485,
-          "date": "2026-12-04"
-        },
-        "1.5.0": {
-          "file": "agfo-app-store/agfo-app-store-1.5.0.zip",
-          "sha256": "f6f0cfc4114ccbf51612bc04de57002d16030b4b1f6fc65d7d4344983de12131",
-          "size": 165316,
-          "date": "2026-12-04"
-        },
-        "1.5.1": {
-          "file": "agfo-app-store/agfo-app-store-1.5.1.zip",
-          "sha256": "29de10f0fd8c8b3b92963a7e87f841d854d79c99d366a48ec24841cb4ccda47b",
-          "size": 165327,
-          "date": "2026-12-04"
-        },
-        "1.6.0": {
-          "file": "agfo-app-store/agfo-app-store-1.6.0.zip",
-          "sha256": "e1961e8c4370e1cb3559aa7694541525a3548fdefd937271dc01eef1515df80e",
-          "size": 174767,
-          "date": "2026-12-04"
-        },
-        "1.6.1": {
-          "file": "agfo-app-store/agfo-app-store-1.6.1.zip",
-          "sha256": "21184fb1d464360260c8e73ad6c64829595f3b9141336ba0576f44775ab8c834",
-          "size": 175588,
-          "date": "2026-12-04"
-        },
-        "1.6.2": {
-          "file": "agfo-app-store/agfo-app-store-1.6.2.zip",
-          "sha256": "7d6cdc10cf94ade1640d791f72d29053f1f93942d585294a47d556b2721eb171",
-          "size": 175733,
-          "date": "2026-12-04"
-        },
-        "1.7.0": {
-          "file": "agfo-app-store/agfo-app-store-1.7.0.zip",
-          "sha256": "a4a549ae3976dc8c53c509609823d933547030a2fc356dcec9fb1ab35c5747ae",
-          "size": 179516,
-          "date": "2026-12-04"
-        },
-        "1.7.1": {
-          "file": "agfo-app-store/agfo-app-store-1.7.1.zip",
-          "sha256": "72f9ad5ab49bda94b826b34a4c842e00fac46514882b903029322b5fb413f2a8",
-          "size": 179559,
-          "date": "2026-12-04"
-        },
-        "1.7.2": {
-          "file": "agfo-app-store/agfo-app-store-1.7.2.zip",
-          "sha256": "6ac16c3ab2ffc702d8d9cc83c7c8f432e7bb5f2c2fc052a862779815a9cc1a21",
-          "size": 180166,
-          "date": "2026-12-04"
-        },
-        "1.7.3": {
-          "file": "agfo-app-store/agfo-app-store-1.7.3.zip",
-          "sha256": "82dae51086eb23bab4d9690f783635b89b573e773af320d2c571f9553b6289be",
-          "size": 181763,
-          "date": "2026-12-04"
-        },
-        "1.7.4": {
-          "file": "agfo-app-store/agfo-app-store-1.7.4.zip",
-          "sha256": "08185bbd6de8bf1eb1c9050138ec627c32166a0dc4152a5dcc5aefce073b8846",
-          "size": 182124,
-          "date": "2026-12-04"
-        },
-        "1.7.5": {
-          "file": "agfo-app-store/agfo-app-store-1.7.5.zip",
-          "version": "1.7.5",
-          "sha256": "07cbe99abe1733b410ebf0c2fc7be12dc26a0940da59a9390642d93d3541b62a",
-          "size": 182616,
-          "date": "2026-12-10"
-        }
-      }
+    "0.5.4": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.5.4.zip",
+     "version": "0.5.4",
+     "sha256": "2b748191744744be9926185c2421840540335838e26a1280f2f78a9695601b5a",
+     "size": 662098,
+     "date": "2026-11-30"
     },
-    "agfo-ssh-terminal": {
-      "latest": "1.3.4",
-      "versions": {
-        "1.3.3": {
-          "file": "agfo-ssh-terminal/agfo-ssh-terminal-1.3.3.zip",
-          "version": "1.3.3",
-          "sha256": "819e5e8a8dadda6a8dd184e0311911d1546e4707c504c2bb5c61ac2d3fba077a",
-          "size": 121800,
-          "date": "2026-12-01"
-        },
-        "1.3.4": {
-          "file": "agfo-ssh-terminal/agfo-ssh-terminal-1.3.4.zip",
-          "version": "1.3.4",
-          "sha256": "338755fcc552e5d1ea14a697ed606c31f541839487f230f40e2a8a3164c5ab7c",
-          "size": 123493,
-          "date": "2026-12-10"
-        }
-      }
+    "0.6.0": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.6.0.zip",
+     "version": "0.6.0",
+     "sha256": "7a3da5250c502f9781f0f7cf8645bb537aa556e2154da4b9dc53b55a616be2f7",
+     "size": 1055219,
+     "date": "2026-11-30"
     },
-    "agfo-file-manager": {
-      "latest": "1.0.2",
-      "versions": {
-        "1.0.1": {
-          "file": "agfo-file-manager/agfo-file-manager-1.0.1.zip",
-          "version": "1.0.1",
-          "sha256": "42bf1efe64abe84ec84c43eb9d21a3576537e54b4c8267f310fa994c1dee6253",
-          "size": 3574191,
-          "date": "2026-12-01"
-        },
-        "1.0.2": {
-          "file": "agfo-file-manager/agfo-file-manager-1.0.2.zip",
-          "version": "1.0.2",
-          "sha256": "ab2db6f71372f5d1a5a012fe360a26358793b05df1f659232773130f986204b0",
-          "size": 3601622,
-          "date": "2026-12-10"
-        }
-      }
+    "0.6.1": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.6.1.zip",
+     "version": "0.6.1",
+     "sha256": "46caf93a86a7da84a9869cce753aa8395a994eed5007cae580b2e8b45196d37d",
+     "size": 1238676,
+     "date": "2026-11-30"
     },
-    "agfo-dns": {
-      "latest": "1.3.0",
-      "versions": {
-        "1.0.0": {
-          "file": "agfo-dns/agfo-dns-1.0.0.zip",
-          "version": "1.0.0",
-          "sha256": "b5054643ddfa09fe8a5800b6903d62187a89c168baf14627b90ce5a5f6cfd0d1",
-          "size": 15148,
-          "date": "2026-12-01"
-        },
-        "1.0.1": {
-          "file": "agfo-dns/agfo-dns-1.0.1.zip",
-          "version": "1.0.1",
-          "sha256": "d4a446f3bb353ab347df1dc8ad0610b45e9278e14b2cbe81d3e61b8f74b94a19",
-          "size": 15278,
-          "date": "2026-12-01"
-        },
-        "1.1.0": {
-          "file": "agfo-dns/agfo-dns-1.1.0.zip",
-          "version": "1.1.0",
-          "sha256": "189d57f5252fdc13abe4880c905a3b00165975f91812313682a41a3a1c3532ab",
-          "size": 16121,
-          "date": "2026-12-01"
-        },
-        "1.1.1": {
-          "file": "agfo-dns/agfo-dns-1.1.1.zip",
-          "version": "1.1.1",
-          "sha256": "264b64ad4668004e4f85960475785914f756bf2c1a32b72aedb05ef1f917b2f6",
-          "size": 17624,
-          "date": "2026-12-03"
-        },
-        "1.2.1": {
-          "file": "agfo-dns/agfo-dns-1.2.1.zip",
-          "version": "1.2.1",
-          "sha256": "f979ed49ddf568c02b4498477dc9f37990ade4ab9962e4fb9b7ccb99f3dfef7e",
-          "size": 28777,
-          "date": "2026-12-10"
-        },
-        "1.3.0": {
-          "file": "agfo-dns/agfo-dns-1.3.0.zip",
-          "version": "1.3.0",
-          "sha256": "13e69ae8b8f5be3d59f4517caf22faf87f4c37a7529a965ce4cd2b39766a9454",
-          "size": 32348,
-          "date": "2026-12-10"
-        }
-      }
+    "0.7.0": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.0.zip",
+     "version": "0.7.0",
+     "sha256": "53904fb3f7b42ccffe3f0058557e678d8b7976396922688fd3cd071a91e9a09a",
+     "size": 1259672,
+     "date": "2026-11-30"
     },
-    "agfo-domains": {
-      "latest": "1.0.2",
-      "versions": {
-        "1.0.0": {
-          "file": "agfo-domains/agfo-domains-1.0.0.zip",
-          "version": "1.0.0",
-          "sha256": "eccfcb12ffd977d3346b4c0931f0916ed4b6484efeabdf28ec2aa71627d1694c",
-          "size": 15090,
-          "date": "2026-12-01"
-        },
-        "1.0.1": {
-          "file": "agfo-domains/agfo-domains-1.0.1.zip",
-          "version": "1.0.1",
-          "sha256": "1a6c816819138043210b51f09eed0265a3bcfc9fb7c8ab221acf18b29c99d501",
-          "size": 16878,
-          "date": "2026-12-01"
-        },
-        "1.0.2": {
-          "file": "agfo-domains/agfo-domains-1.0.2.zip",
-          "version": "1.0.2",
-          "sha256": "0fd99f26b40147da3715229c42808e503fa3c2757d45897b3a7a5e2bb6dfeac9",
-          "size": 17783,
-          "date": "2026-12-10"
-        }
-      }
+    "0.6.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.6.2.zip",
+     "version": "0.6.2",
+     "sha256": "4216943b737a8ed0fffc37b1eff701abcce8f5da06358366cd03c094b8062768",
+     "size": 1207851,
+     "date": "2026-11-30"
     },
-    "agfo-remote": {
-      "latest": "2.23.1",
-      "versions": {
-        "1.0.0": {
-          "file": "agfo-remote/agfo-remote-1.0.0.zip",
-          "version": "1.0.0",
-          "sha256": "f7c34146ae1db9c75422fd746d8c915b3e03f7fdc72f48ab7d8717410380a4ea",
-          "size": 12659,
-          "date": "2026-12-11"
-        },
-        "1.0.1": {
-          "file": "agfo-remote/agfo-remote-1.0.1.zip",
-          "version": "1.0.1",
-          "sha256": "452c1c9cff0dad1e1663f715a0db11997f2714c464bf657285f1ac8555791a12",
-          "size": 13046,
-          "date": "2026-12-11"
-        },
-        "1.0.2": {
-          "file": "agfo-remote/agfo-remote-1.0.2.zip",
-          "version": "1.0.2",
-          "sha256": "99267160634b258b3ac0c8e6595cbefbbbc8b9ea548fcdfe377112d65e3b1d3e",
-          "size": 13155,
-          "date": "2026-12-11"
-        },
-        "1.1.0": {
-          "file": "agfo-remote/agfo-remote-1.1.0.zip",
-          "version": "1.1.0",
-          "sha256": "3f53ba54817c57a0b71a8200a5d15eb88c80bc20f9be2af04f004a7f5f8fb134",
-          "size": 17160,
-          "date": "2026-12-11"
-        },
-        "1.2.0": {
-          "file": "agfo-remote/agfo-remote-1.2.0.zip",
-          "version": "1.2.0",
-          "sha256": "91a36f1bc1aece1dc6d20070cea37ed67ad63af2181d69e40cf30fac0990e184",
-          "size": 19268,
-          "date": "2026-12-11"
-        },
-        "1.3.0": {
-          "file": "agfo-remote/agfo-remote-1.3.0.zip",
-          "version": "1.3.0",
-          "sha256": "f1c8dacd1b4157f454166da69a1b34d55addf8b7abff44063339b6842d50d8b6",
-          "size": 27126,
-          "date": "2026-12-11"
-        },
-        "1.4.0": {
-          "file": "agfo-remote/agfo-remote-1.4.0.zip",
-          "version": "1.4.0",
-          "sha256": "e930eda0779fbca2639926c12aa04ffd04fc37c689ff32558977f427251dd4ec",
-          "size": 28710,
-          "date": "2026-12-11"
-        },
-        "1.4.1": {
-          "file": "agfo-remote/agfo-remote-1.4.1.zip",
-          "version": "1.4.1",
-          "sha256": "8ad32194151a11f172e83ab0bea8742f2e5bde891744de13ba5c08972efbdd8f",
-          "size": 29275,
-          "date": "2026-12-11"
-        },
-        "1.4.2": {
-          "file": "agfo-remote/agfo-remote-1.4.2.zip",
-          "version": "1.4.2",
-          "sha256": "e2bebee081a536abb7ee6e020e8d9d126d79f1ffeb3d6ab2b0a6b65d50131a3e",
-          "size": 29358,
-          "date": "2026-12-11"
-        },
-        "1.5.0": {
-          "file": "agfo-remote/agfo-remote-1.5.0.zip",
-          "version": "1.5.0",
-          "sha256": "64d9fd7ea3dbff9dbc1ecd66dcc2ca5d6270734f55ca48f7e97d3e83c052736d",
-          "size": 33853,
-          "date": "2026-12-11"
-        },
-        "2.0.0": {
-          "file": "agfo-remote/agfo-remote-2.0.0.zip",
-          "version": "2.0.0",
-          "sha256": "c728e96dfe5b56a7d1e9f00fcacda9859c65e32e55b170a93d65663d8b976026",
-          "size": 54659,
-          "date": "2026-12-11"
-        },
-        "2.1.0": {
-          "file": "agfo-remote/agfo-remote-2.1.0.zip",
-          "sha256": "3b5ed1d8700af51bdda8030dde01eac03eae2e7da394201cb6a9d675e2579479",
-          "size": 59047,
-          "date": "2026-12-11"
-        },
-        "2.2.0": {
-          "file": "agfo-remote/agfo-remote-2.2.0.zip",
-          "sha256": "0b03f6d07f04a6efaec2b90a2d14881abf36558f0a79acd6cd893fe4c1d201e0",
-          "size": 62493,
-          "date": "2026-12-11"
-        },
-        "2.2.1": {
-          "file": "agfo-remote/agfo-remote-2.2.1.zip",
-          "sha256": "0e12356e272c8067d04597010d25a56cd9885436e9bc6f0c9c869e291af9613e",
-          "size": 62786,
-          "date": "2026-12-11"
-        },
-        "2.3.0": {
-          "file": "agfo-remote/agfo-remote-2.3.0.zip",
-          "sha256": "b484d0a29262f50ddf2b6b40e2f0b300d14ad3409bd9db95ffd3de93e3f4c7f2",
-          "size": 67124,
-          "date": "2026-12-11"
-        },
-        "2.4.0": {
-          "file": "agfo-remote/agfo-remote-2.4.0.zip",
-          "sha256": "8738bb36d456237162b514413aca25e1c4b92d4ea83ab8e8e8d7331066d7dfe2",
-          "size": 79491,
-          "date": "2026-12-11"
-        },
-        "2.5.0": {
-          "file": "agfo-remote/agfo-remote-2.5.0.zip",
-          "sha256": "4a17412b89fab7274be1d391a17500656bdfd534cc52f8e16603aebe9e0c7c8c",
-          "size": 83842,
-          "date": "2026-12-11"
-        },
-        "2.5.1": {
-          "file": "agfo-remote/agfo-remote-2.5.1.zip",
-          "sha256": "2156d3f484973a55cd51a2bf388a08079dcf5a470f20cfc155e36db82fe12c45",
-          "size": 84434,
-          "date": "2026-12-11"
-        },
-        "2.6.0": {
-          "file": "agfo-remote/agfo-remote-2.6.0.zip",
-          "sha256": "87f31fca26024e71cfa06829c9074829b75e316ee1228d76d5d27d6d99a3ca5f",
-          "size": 85962,
-          "date": "2026-12-11"
-        },
-        "2.7.0": {
-          "file": "agfo-remote/agfo-remote-2.7.0.zip",
-          "sha256": "c61130bad01743f68329fbc154796ddbb90b838751d88df7d3be14f7e03a0ef8",
-          "size": 95536,
-          "date": "2026-12-11"
-        },
-        "2.7.1": {
-          "file": "agfo-remote/agfo-remote-2.7.1.zip",
-          "sha256": "178acd14ca940ac55e3709b5161b4a72a2e6b8b33e253b8570e52f3233c21492",
-          "size": 97300,
-          "date": "2026-12-11"
-        },
-        "2.7.2": {
-          "file": "agfo-remote/agfo-remote-2.7.2.zip",
-          "sha256": "e30214b25b7149a17bf5a24e8ebc0880bccd80ee9dc5d17be0dff9dff27f0f62",
-          "size": 97416,
-          "date": "2026-12-11"
-        },
-        "2.7.3": {
-          "file": "agfo-remote/agfo-remote-2.7.3.zip",
-          "sha256": "0aaea5a801ee535d1593edf5e3dac0f1c12c63b84c99dba865d856766071d083",
-          "size": 97520,
-          "date": "2026-12-11"
-        },
-        "2.7.4": {
-          "file": "agfo-remote/agfo-remote-2.7.4.zip",
-          "sha256": "432816bbe3f38f13437fa7a9e4904bfeb4cd31b440b358e509f855af9b1da125",
-          "size": 97740,
-          "date": "2026-12-11"
-        },
-        "2.8.0": {
-          "file": "agfo-remote/agfo-remote-2.8.0.zip",
-          "sha256": "dadc6733e9efd9e8f136e992b062cf021ae17facc880032ada0d2c9a75284c98",
-          "size": 100121,
-          "date": "2026-12-11"
-        },
-        "2.8.1": {
-          "file": "agfo-remote/agfo-remote-2.8.1.zip",
-          "sha256": "7c441ded58f21df966a181d9c2189bbe8d19f161713187e9b74bb0ec5710354f",
-          "size": 100168,
-          "date": "2026-12-11"
-        },
-        "2.9.0": {
-          "file": "agfo-remote/agfo-remote-2.9.0.zip",
-          "sha256": "9e357fe5fea4c53deac7786f31d929ec241b9312b47f007920c59e6ce363bfd8",
-          "size": 178737,
-          "date": "2026-12-11"
-        },
-        "2.10.0": {
-          "file": "agfo-remote/agfo-remote-2.10.0.zip",
-          "sha256": "81f230ae2557b6a82c3048459702264d2677ee27761542609410455ea354a916",
-          "size": 185391,
-          "date": "2026-12-11"
-        },
-        "2.10.1": {
-          "file": "agfo-remote/agfo-remote-2.10.1.zip",
-          "sha256": "04305dd8b69f853eb3e62d73e3fc28a21b1f7c5a6dd1cfebf51909e8bedd952f",
-          "size": 187107,
-          "date": "2026-12-11"
-        },
-        "2.10.2": {
-          "file": "agfo-remote/agfo-remote-2.10.2.zip",
-          "sha256": "29db1447dcb1cbc5248d473c941f31d96b72685fdfbd391ed9650249c2d9e2f9",
-          "size": 187605,
-          "date": "2026-12-11"
-        },
-        "2.11.0": {
-          "file": "agfo-remote/agfo-remote-2.11.0.zip",
-          "sha256": "7624f8b2830b357ee576e91d45ae6553b1dafffa2c34a0e85fed62a02b6c7066",
-          "size": 189225,
-          "date": "2026-12-11"
-        },
-        "2.12.0": {
-          "file": "agfo-remote/agfo-remote-2.12.0.zip",
-          "sha256": "9aed833c4b3887165a9631a1528c206663d4bb6f607bc3b82ff463785e9deea5",
-          "size": 193831,
-          "date": "2026-12-11"
-        },
-        "2.13.0": {
-          "file": "agfo-remote/agfo-remote-2.13.0.zip",
-          "sha256": "c476848d4b628d68bbd747a219eb1e42788537c0f94ed80b125bad5610343653",
-          "size": 198310,
-          "date": "2026-12-11"
-        },
-        "2.14.0": {
-          "file": "agfo-remote/agfo-remote-2.14.0.zip",
-          "sha256": "6ba29a807d649572a1dacb79b1f5dd98180ec4d6ac4ee5f6820b73fd8dc83d97",
-          "size": 200584,
-          "date": "2026-12-11"
-        },
-        "2.14.1": {
-          "file": "agfo-remote/agfo-remote-2.14.1.zip",
-          "sha256": "e4a7bbf933af53e57610f9b7d83296380d4a77f2cc392a0a437d99ac5bf748f3",
-          "size": 200880,
-          "date": "2026-12-11"
-        },
-        "2.14.2": {
-          "file": "agfo-remote/agfo-remote-2.14.2.zip",
-          "sha256": "35dfe78c15a3fafb1d735cb46da07bc7ecbf49e79e7ac8e03836439fc9129420",
-          "size": 201033,
-          "date": "2026-12-11"
-        },
-        "2.14.3": {
-          "file": "agfo-remote/agfo-remote-2.14.3.zip",
-          "sha256": "318680115b3b38de8ae4dc2fecf386263fe23c76e31df5cf70eba426dc0bb7c5",
-          "size": 201230,
-          "date": "2026-12-11"
-        },
-        "2.14.4": {
-          "file": "agfo-remote/agfo-remote-2.14.4.zip",
-          "sha256": "0800f73dbc719cc9a22798047ee634301ea49f0129f6b29719aef38614490cae",
-          "size": 201353,
-          "date": "2026-12-11"
-        },
-        "2.14.5": {
-          "file": "agfo-remote/agfo-remote-2.14.5.zip",
-          "sha256": "5da9b42fd361b0eed9d7f2a0206e0afb70da9b18637c63707fd9c6c886ddf40a",
-          "size": 203654,
-          "date": "2026-12-11"
-        },
-        "2.14.6": {
-          "file": "agfo-remote/agfo-remote-2.14.6.zip",
-          "sha256": "1c061b8970d3b9bae3dc72517c1990a71b009d1d28933b533d3d698b952bba56",
-          "size": 205700,
-          "date": "2026-12-11"
-        },
-        "2.14.7": {
-          "file": "agfo-remote/agfo-remote-2.14.7.zip",
-          "sha256": "a742bda0d818fe29f17b2e92568b2dfc2caf4c0e14b3d3171b75679b7b3ca1a3",
-          "size": 205734,
-          "date": "2026-12-11"
-        },
-        "2.15.0": {
-          "file": "agfo-remote/agfo-remote-2.15.0.zip",
-          "sha256": "8338217b8aca68d36744edcfb05bc57c12bc7327053b96d0eedfc59043ee4c87",
-          "size": 207555,
-          "date": "2026-12-11"
-        },
-        "2.15.1": {
-          "file": "agfo-remote/agfo-remote-2.15.1.zip",
-          "sha256": "1ce189710c52267b79cde27cdfc4f530ed75eeead9dd80c2798f4bd90fc822ac",
-          "size": 207959,
-          "date": "2026-12-12"
-        },
-        "2.15.2": {
-          "file": "agfo-remote/agfo-remote-2.15.2.zip",
-          "sha256": "d73b809bf19d90cf65a6bebfe2ac0c70c767202db0d7a4db942a8f6bd1355002",
-          "size": 208144,
-          "date": "2026-12-12"
-        },
-        "2.15.3": {
-          "file": "agfo-remote/agfo-remote-2.15.3.zip",
-          "sha256": "d1aed27c8ead365c491289db3a9046952203d13ac42dcd74720f02b6fbbe2c5e",
-          "size": 208594,
-          "date": "2026-12-12"
-        },
-        "2.15.4": {
-          "file": "agfo-remote/agfo-remote-2.15.4.zip",
-          "sha256": "7e51352763fa99e89ea5abf080c5b0bfc59d2034594a288a3ff4d855f68ebce3",
-          "size": 237389,
-          "date": "2026-12-12"
-        },
-        "2.15.5": {
-          "file": "agfo-remote/agfo-remote-2.15.5.zip",
-          "sha256": "578a152b8e4380402da2111efb4d134d732e61e018b744a7d7326efc53dcbf0b",
-          "size": 237522,
-          "date": "2026-12-12"
-        },
-        "2.15.6": {
-          "file": "agfo-remote/agfo-remote-2.15.6.zip",
-          "sha256": "b299c38eb67f73ab5ab9dedfe1bca51739bd549bca4f50d9f21016155b469fc6",
-          "size": 237548,
-          "date": "2026-12-12"
-        },
-        "2.15.7": {
-          "file": "agfo-remote/agfo-remote-2.15.7.zip",
-          "sha256": "077d1d8137963bb0f0168f0ead99364c31af374b516fb96b1a5619d1ad31fcff",
-          "size": 237973,
-          "date": "2026-12-12"
-        },
-        "2.16.0": {
-          "file": "agfo-remote/agfo-remote-2.16.0.zip",
-          "sha256": "39845a95ff089c3a0149ffee06426bdaa5ffbb28fcb6d96176bbde51a7864759",
-          "size": 242127,
-          "date": "2026-12-12"
-        },
-        "2.17.0": {
-          "file": "agfo-remote/agfo-remote-2.17.0.zip",
-          "sha256": "aef6d3b67ba7900c53795bedce470285ad1e2d326dad65525aea563d96bde497",
-          "size": 243816,
-          "date": "2026-12-12"
-        },
-        "2.17.1": {
-          "file": "agfo-remote/agfo-remote-2.17.1.zip",
-          "sha256": "4faaff606e30f5a3f5222bc298a6cdf7b8c2a2d688722812597f7bc7b54cc2d0",
-          "size": 298768,
-          "date": "2026-12-12"
-        },
-        "2.17.2": {
-          "file": "agfo-remote/agfo-remote-2.17.2.zip",
-          "sha256": "59ea8bbfc37d80a3ca5bdf767c2b67e6eb471a3ba82423634be96fd842968acc",
-          "size": 299253,
-          "date": "2026-12-12"
-        },
-        "2.18.0": {
-          "file": "agfo-remote/agfo-remote-2.18.0.zip",
-          "sha256": "2e6a1c44738d5409a2003e0e39190bf25d10610e23f7c47f85aadf7bdc6f89cb",
-          "size": 306255,
-          "date": "2026-12-12"
-        },
-        "2.18.1": {
-          "file": "agfo-remote/agfo-remote-2.18.1.zip",
-          "sha256": "5cb2579d83d7fc9136a13c891ba0ec8c767a81a16f78831c412da26c2357c737",
-          "size": 306273,
-          "date": "2026-12-12"
-        },
-        "2.19.0": {
-          "file": "agfo-remote/agfo-remote-2.19.0.zip",
-          "sha256": "ddcb8195f65ca85fb3cf3c24669bfe09d3ceccf0087663ae649761b49620f7e7",
-          "size": 318448,
-          "date": "2026-12-12"
-        },
-        "2.20.0": {
-          "file": "agfo-remote/agfo-remote-2.20.0.zip",
-          "sha256": "901f2cc0405e3e0513428b52771bd045f34e53f855ad6b1a4c3c5de0c9cd5def",
-          "size": 320553,
-          "date": "2026-12-12"
-        },
-        "2.20.1": {
-          "file": "agfo-remote/agfo-remote-2.20.1.zip",
-          "sha256": "3e31246ff7b254c2c7c9ab460786c706bc13c7216d7f727cafdb29ffa67fac01",
-          "size": 320600,
-          "date": "2026-12-12"
-        },
-        "2.21.0": {
-          "file": "agfo-remote/agfo-remote-2.21.0.zip",
-          "sha256": "a3986db740af93653aaff0956cecf54b5df46305eb0cf919843fc195657d7950",
-          "size": 323380,
-          "date": "2026-12-12"
-        },
-        "2.22.0": {
-          "file": "agfo-remote/agfo-remote-2.22.0.zip",
-          "sha256": "e8025c504a5a049efcc0ffb72f965d92e49cc2a45dcfeee457d80e60f9fb9106",
-          "size": 330577,
-          "date": "2026-12-12"
-        },
-        "2.22.1": {
-          "file": "agfo-remote/agfo-remote-2.22.1.zip",
-          "sha256": "252d5e6effda9adb88d27c8b9e3af31d53a9e47cd6f7a119f7c255ef7c22e940",
-          "size": 330950,
-          "date": "2026-12-12"
-        },
-        "2.22.2": {
-          "file": "agfo-remote/agfo-remote-2.22.2.zip",
-          "sha256": "dbb7fca9aaf863afec9f57772db2bb1b62c1f8dd9bfb06f80505f5f2099e7404",
-          "size": 331547,
-          "date": "2026-12-12"
-        },
-        "2.22.3": {
-          "file": "agfo-remote/agfo-remote-2.22.3.zip",
-          "sha256": "10823866b233d18fedae80f9f6b8bc5b89ee248c7bccb28440ec086d8a4f6602",
-          "size": 331877,
-          "date": "2026-12-12"
-        },
-        "2.22.4": {
-          "file": "agfo-remote/agfo-remote-2.22.4.zip",
-          "sha256": "393c59e6b477bcf5c04f18d1180a0310b07c9e2751cf39505a35ac625ddc75c6",
-          "size": 332156,
-          "date": "2026-12-12"
-        },
-        "2.22.5": {
-          "file": "agfo-remote/agfo-remote-2.22.5.zip",
-          "sha256": "bceb2077650039f7a7f5c9ce2bed6dcf49c67805c2bdce5da1d7e1e3e6e5a176",
-          "size": 332438,
-          "date": "2026-12-12"
-        },
-        "2.23.0": {
-          "file": "agfo-remote/agfo-remote-2.23.0.zip",
-          "sha256": "71fac76ca9ba927b91ce1645baa26d6468727d5f4299ea6c240e94018921bba9",
-          "size": 338661,
-          "date": "2026-12-12"
-        },
-        "2.23.1": {
-          "file": "agfo-remote/agfo-remote-2.23.1.zip",
-          "sha256": "97af0923d901a29532e7e13438b9c5a77eeaf70afdc70cb2771400a79dc17d85",
-          "size": 338727,
-          "date": "2026-12-12"
-        }
-      }
+    "0.7.1": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.1.zip",
+     "version": "0.7.1",
+     "sha256": "028f0b4c86791da203446f36783a4b6d8c363fa21c324e5d271cbf4e18eb5dcc",
+     "size": 1286226,
+     "date": "2026-11-30"
+    },
+    "0.7.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.2.zip",
+     "version": "0.7.2",
+     "sha256": "6d958b4d405ddb58af69d5be6fc8ee3621317893f02ced448efbfca5a54ccee0",
+     "size": 1292800,
+     "date": "2026-11-30"
+    },
+    "0.7.3": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.3.zip",
+     "version": "0.7.3",
+     "sha256": "dfeab365775faca87c42c4910d1d16955c1150c7b2ef207cacd715aadebcd8b0",
+     "size": 1294411,
+     "date": "2026-11-30"
+    },
+    "0.7.4": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.4.zip",
+     "version": "0.7.4",
+     "sha256": "e8e68d7d439b07c019ce60072b7d2b0ac373e8da524e43505b99d24896a6a876",
+     "size": 1299600,
+     "date": "2026-11-30"
+    },
+    "0.7.5": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.5.zip",
+     "version": "0.7.5",
+     "sha256": "f2a786dfefda02738d8489d72487c736e295677598401c009f581bebfa387cdc",
+     "size": 1301406,
+     "date": "2026-11-30"
+    },
+    "0.7.6": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.6.zip",
+     "version": "0.7.6",
+     "sha256": "f1ba3a80affdb572233006749a3a6a2831b3eef3866322354226b4c7dc0c5aff",
+     "size": 1302338,
+     "date": "2026-11-30"
+    },
+    "0.7.7": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.7.7.zip",
+     "version": "0.7.7",
+     "sha256": "318afa46f562537bd591cf7df9376e938c464d541709a23ffd4d61262f8de351",
+     "size": 1304863,
+     "date": "2026-12-03"
+    },
+    "0.8.0": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.8.0.zip",
+     "version": "0.8.0",
+     "sha256": "5b1e14169953dc518d7f7a9b48a357c37f596ed6dc9ee6f49d0a340715869d66",
+     "size": 1318879,
+     "date": "2026-12-03"
+    },
+    "0.8.1": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.8.1.zip",
+     "version": "0.8.1",
+     "sha256": "88a6cfffab1b94eaa64c3c0d664cf122ce908e2b3d1522de497e6c740e7b6715",
+     "size": 1320266,
+     "date": "2026-12-03"
+    },
+    "0.8.2": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.8.2.zip",
+     "version": "0.8.2",
+     "sha256": "0df9fa89e7aa26f838ba5d6045283e704339518c4b607ac401fe88b43e2c9a89",
+     "size": 1333097,
+     "date": "2026-12-03"
+    },
+    "0.8.3": {
+     "file": "agfo-domain-manager/agfo-domain-manager-0.8.3.zip",
+     "version": "0.8.3",
+     "sha256": "d96e5d70c09a997e760973adf5b5f530ba1676a3327c3084c38ccf7a1a2bfa6e",
+     "size": 1334150,
+     "date": "2026-12-10"
     }
+   }
+  },
+  "agfo-mail-gate": {
+   "latest": "1.2.0",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-mail-gate/agfo-mail-gate-1.0.0.zip",
+     "version": "1.0.0",
+     "sha256": "a63471c12425b4392ac34773bbdca4e5e6b7ba3d5166ca0868ec37fd8e55c91f",
+     "size": 9785,
+     "date": "2026-12-01"
+    },
+    "1.1.0": {
+     "file": "agfo-mail-gate/agfo-mail-gate-1.1.0.zip",
+     "version": "1.1.0",
+     "sha256": "41cbb659bfb7d3360eb28af4cd13aaefc8779594f31533afabfa8a3a9453725d",
+     "size": 15622,
+     "date": "2026-12-04"
+    },
+    "1.2.0": {
+     "file": "agfo-mail-gate/agfo-mail-gate-1.2.0.zip",
+     "version": "1.2.0",
+     "sha256": "f9a0e5d1a2bc1c992f063288aebdf4540115a838cc7386c67da61e90a9e5e5f7",
+     "size": 16895,
+     "date": "2026-12-04"
+    }
+   }
+  },
+  "agfo-deploy-center": {
+   "latest": "2.5.2",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.0.0.zip",
+     "sha256": "06b1dabf852b335cd11fbf646cf3437c899f9ed094df294ba5e8ec2557464a85",
+     "size": 26780,
+     "date": "2026-12-01"
+    },
+    "1.1.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.0.zip",
+     "sha256": "0d70acfacea569e0793dcc5494a0aa4bfb2644b760c8db8fde6c3ef2fe1c488e",
+     "size": 32462,
+     "date": "2026-12-01"
+    },
+    "1.1.1": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.1.zip",
+     "sha256": "404bd4735bac181b3c03fd26f58bc83c727e4eea1bbe060bbcf0b444438f4c5e",
+     "size": 33085,
+     "date": "2026-12-01"
+    },
+    "1.1.2": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.2.zip",
+     "sha256": "940617f2cf5b1159b309001057b8ff86d31e5ac16b1bd6e2349ebbf436b974a6",
+     "size": 33387,
+     "date": "2026-12-01"
+    },
+    "1.1.3": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.1.3.zip",
+     "sha256": "ded848ac7da42d752a060d83a63de7704125b7f2884447358bc09c04efdb8bc0",
+     "size": 33508,
+     "date": "2026-12-01"
+    },
+    "1.2.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.2.0.zip",
+     "sha256": "24f1621651a5e7d1032fcaeabf44762a52ddc1da35405875cf3277064582050a",
+     "size": 35162,
+     "date": "2026-12-01"
+    },
+    "1.2.1": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.2.1.zip",
+     "sha256": "8f9ee6a817fb958acf73740edb9792203402d790b97d2aab1d858c2a432b250d",
+     "size": 35225,
+     "date": "2026-12-01"
+    },
+    "1.2.2": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.2.2.zip",
+     "sha256": "d1b2f1e0e4e2e7e13f9d77fbcaf28a5479c97272e130d8f646840ce22c25c3df",
+     "size": 35398,
+     "date": "2026-12-01"
+    },
+    "1.3.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-1.3.0.zip",
+     "sha256": "cd19c9fcd6a77a92ef0553ccbb0266eedc355fbd8c2d5a4acf5fe21dbd52f750",
+     "size": 36375,
+     "date": "2026-12-01"
+    },
+    "2.0.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-2.0.0.zip",
+     "version": "2.0.0",
+     "sha256": "5335ddbe0abe59793f783edb1cfb02066ec249c5aa6b5d8532db8f62dc638d94",
+     "size": 40236,
+     "date": "2026-12-01"
+    },
+    "2.5.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-2.5.0.zip",
+     "sha256": "7ff512954060cf848afa61dfdf9bfe2e976753a21b8d0131a6c9637bf1c426b6",
+     "size": 59717,
+     "date": "2026-12-03"
+    },
+    "2.5.1": {
+     "file": "agfo-deploy-center/agfo-deploy-center-2.5.1.zip",
+     "sha256": "5e8092982f285b4891b4cf0fcca7557139cb169447f69c780a904e7589918207",
+     "size": 59766,
+     "date": "2026-12-03"
+    },
+    "2.5.2": {
+     "file": "agfo-deploy-center/agfo-deploy-center-2.5.2.zip",
+     "version": "2.5.2",
+     "sha256": "a889e7c61b4bef7e5f8118cf1e6eb700562351fb08da85d68813cbc97a2fe4ec",
+     "size": 60059,
+     "date": "2026-12-10"
+    }
+   }
+  },
+  "agfo-package-runner": {
+   "latest": "3.1.1",
+   "versions": {
+    "3.1.0": {
+     "file": "agfo-package-runner/agfo-package-runner-3.1.0.zip",
+     "version": "3.1.0",
+     "sha256": "b5a4c8335a53f26675e4ab4959b6852d6ae8607f8c139c01f8431e2d9102866b",
+     "size": 31813,
+     "date": "2026-12-01"
+    },
+    "3.1.1": {
+     "file": "agfo-package-runner/agfo-package-runner-3.1.1.zip",
+     "version": "3.1.1",
+     "sha256": "5cdd99dc63d68b41e5a7a28b619b6b8e3db855e97e1f4b3c54c0771797d8cec9",
+     "size": 31972,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-wp-backup": {
+   "latest": "1.1.1",
+   "versions": {
+    "1.1.0": {
+     "file": "agfo-wp-backup/agfo-wp-backup-1.1.0.zip",
+     "version": "1.1.0",
+     "sha256": "18e71baf61d3259f31aa20543f9bffa869904505e22ddf00e0d500ec2eb3ff18",
+     "size": 12406,
+     "date": "2026-12-01"
+    },
+    "1.1.1": {
+     "file": "agfo-wp-backup/agfo-wp-backup-1.1.1.zip",
+     "version": "1.1.1",
+     "sha256": "59965fee5bae76d6dc6aa6260aeecca71631a19849c5c438d6d55ef3198173d3",
+     "size": 12563,
+     "date": "2026-12-01"
+    }
+   }
+  },
+  "agfo-app-store": {
+   "latest": "1.7.5",
+   "versions": {
+    "1.2.3": {
+     "file": "agfo-app-store/agfo-app-store-1.2.3.zip",
+     "version": "1.2.3",
+     "sha256": "c445c375b6a5ce6ffae4fbe1ba406b4307f191d7a0a97e3c86c0e41ad33a61ce",
+     "size": 139269,
+     "date": "2026-12-01"
+    },
+    "1.3.0": {
+     "file": "agfo-app-store/agfo-app-store-1.3.0.zip",
+     "sha256": "9f5bbae63caa67556e3ae87789e251a4bc1fb0c2402ed410b1c3549becef3bdf",
+     "size": 147337,
+     "date": "2026-12-04"
+    },
+    "1.4.0": {
+     "file": "agfo-app-store/agfo-app-store-1.4.0.zip",
+     "sha256": "04f461a211bc20b02fe07dee86ce608538fb1aa5fd264952caaea37243495712",
+     "size": 161255,
+     "date": "2026-12-04"
+    },
+    "1.4.1": {
+     "file": "agfo-app-store/agfo-app-store-1.4.1.zip",
+     "sha256": "85b81bd246db0f5691004326e4c5f6d32d4f6b79c8fe1cd350b4774f6646eb92",
+     "size": 161485,
+     "date": "2026-12-04"
+    },
+    "1.5.0": {
+     "file": "agfo-app-store/agfo-app-store-1.5.0.zip",
+     "sha256": "f6f0cfc4114ccbf51612bc04de57002d16030b4b1f6fc65d7d4344983de12131",
+     "size": 165316,
+     "date": "2026-12-04"
+    },
+    "1.5.1": {
+     "file": "agfo-app-store/agfo-app-store-1.5.1.zip",
+     "sha256": "29de10f0fd8c8b3b92963a7e87f841d854d79c99d366a48ec24841cb4ccda47b",
+     "size": 165327,
+     "date": "2026-12-04"
+    },
+    "1.6.0": {
+     "file": "agfo-app-store/agfo-app-store-1.6.0.zip",
+     "sha256": "e1961e8c4370e1cb3559aa7694541525a3548fdefd937271dc01eef1515df80e",
+     "size": 174767,
+     "date": "2026-12-04"
+    },
+    "1.6.1": {
+     "file": "agfo-app-store/agfo-app-store-1.6.1.zip",
+     "sha256": "21184fb1d464360260c8e73ad6c64829595f3b9141336ba0576f44775ab8c834",
+     "size": 175588,
+     "date": "2026-12-04"
+    },
+    "1.6.2": {
+     "file": "agfo-app-store/agfo-app-store-1.6.2.zip",
+     "sha256": "7d6cdc10cf94ade1640d791f72d29053f1f93942d585294a47d556b2721eb171",
+     "size": 175733,
+     "date": "2026-12-04"
+    },
+    "1.7.0": {
+     "file": "agfo-app-store/agfo-app-store-1.7.0.zip",
+     "sha256": "a4a549ae3976dc8c53c509609823d933547030a2fc356dcec9fb1ab35c5747ae",
+     "size": 179516,
+     "date": "2026-12-04"
+    },
+    "1.7.1": {
+     "file": "agfo-app-store/agfo-app-store-1.7.1.zip",
+     "sha256": "72f9ad5ab49bda94b826b34a4c842e00fac46514882b903029322b5fb413f2a8",
+     "size": 179559,
+     "date": "2026-12-04"
+    },
+    "1.7.2": {
+     "file": "agfo-app-store/agfo-app-store-1.7.2.zip",
+     "sha256": "6ac16c3ab2ffc702d8d9cc83c7c8f432e7bb5f2c2fc052a862779815a9cc1a21",
+     "size": 180166,
+     "date": "2026-12-04"
+    },
+    "1.7.3": {
+     "file": "agfo-app-store/agfo-app-store-1.7.3.zip",
+     "sha256": "82dae51086eb23bab4d9690f783635b89b573e773af320d2c571f9553b6289be",
+     "size": 181763,
+     "date": "2026-12-04"
+    },
+    "1.7.4": {
+     "file": "agfo-app-store/agfo-app-store-1.7.4.zip",
+     "sha256": "08185bbd6de8bf1eb1c9050138ec627c32166a0dc4152a5dcc5aefce073b8846",
+     "size": 182124,
+     "date": "2026-12-04"
+    },
+    "1.7.5": {
+     "file": "agfo-app-store/agfo-app-store-1.7.5.zip",
+     "version": "1.7.5",
+     "sha256": "07cbe99abe1733b410ebf0c2fc7be12dc26a0940da59a9390642d93d3541b62a",
+     "size": 182616,
+     "date": "2026-12-10"
+    }
+   }
+  },
+  "agfo-ssh-terminal": {
+   "latest": "1.3.4",
+   "versions": {
+    "1.3.3": {
+     "file": "agfo-ssh-terminal/agfo-ssh-terminal-1.3.3.zip",
+     "version": "1.3.3",
+     "sha256": "819e5e8a8dadda6a8dd184e0311911d1546e4707c504c2bb5c61ac2d3fba077a",
+     "size": 121800,
+     "date": "2026-12-01"
+    },
+    "1.3.4": {
+     "file": "agfo-ssh-terminal/agfo-ssh-terminal-1.3.4.zip",
+     "version": "1.3.4",
+     "sha256": "338755fcc552e5d1ea14a697ed606c31f541839487f230f40e2a8a3164c5ab7c",
+     "size": 123493,
+     "date": "2026-12-10"
+    }
+   }
+  },
+  "agfo-file-manager": {
+   "latest": "1.0.2",
+   "versions": {
+    "1.0.1": {
+     "file": "agfo-file-manager/agfo-file-manager-1.0.1.zip",
+     "version": "1.0.1",
+     "sha256": "42bf1efe64abe84ec84c43eb9d21a3576537e54b4c8267f310fa994c1dee6253",
+     "size": 3574191,
+     "date": "2026-12-01"
+    },
+    "1.0.2": {
+     "file": "agfo-file-manager/agfo-file-manager-1.0.2.zip",
+     "version": "1.0.2",
+     "sha256": "ab2db6f71372f5d1a5a012fe360a26358793b05df1f659232773130f986204b0",
+     "size": 3601622,
+     "date": "2026-12-10"
+    }
+   }
+  },
+  "agfo-dns": {
+   "latest": "1.4.0",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-dns/agfo-dns-1.0.0.zip",
+     "version": "1.0.0",
+     "sha256": "b5054643ddfa09fe8a5800b6903d62187a89c168baf14627b90ce5a5f6cfd0d1",
+     "size": 15148,
+     "date": "2026-12-01"
+    },
+    "1.0.1": {
+     "file": "agfo-dns/agfo-dns-1.0.1.zip",
+     "version": "1.0.1",
+     "sha256": "d4a446f3bb353ab347df1dc8ad0610b45e9278e14b2cbe81d3e61b8f74b94a19",
+     "size": 15278,
+     "date": "2026-12-01"
+    },
+    "1.1.0": {
+     "file": "agfo-dns/agfo-dns-1.1.0.zip",
+     "version": "1.1.0",
+     "sha256": "189d57f5252fdc13abe4880c905a3b00165975f91812313682a41a3a1c3532ab",
+     "size": 16121,
+     "date": "2026-12-01"
+    },
+    "1.1.1": {
+     "file": "agfo-dns/agfo-dns-1.1.1.zip",
+     "version": "1.1.1",
+     "sha256": "264b64ad4668004e4f85960475785914f756bf2c1a32b72aedb05ef1f917b2f6",
+     "size": 17624,
+     "date": "2026-12-03"
+    },
+    "1.2.1": {
+     "file": "agfo-dns/agfo-dns-1.2.1.zip",
+     "version": "1.2.1",
+     "sha256": "f979ed49ddf568c02b4498477dc9f37990ade4ab9962e4fb9b7ccb99f3dfef7e",
+     "size": 28777,
+     "date": "2026-12-10"
+    },
+    "1.3.0": {
+     "file": "agfo-dns/agfo-dns-1.3.0.zip",
+     "version": "1.3.0",
+     "sha256": "13e69ae8b8f5be3d59f4517caf22faf87f4c37a7529a965ce4cd2b39766a9454",
+     "size": 32348,
+     "date": "2026-12-10"
+    },
+    "1.4.0": {
+     "file": "agfo-dns/agfo-dns-1.4.0.zip",
+     "version": "1.4.0",
+     "sha256": "9d8c70eb07b43dd793360a18fa41b398c51c9e373bf4db2ab6be4d3d872fc34a",
+     "size": 36057,
+     "date": "2026-12-16"
+    }
+   }
+  },
+  "agfo-domains": {
+   "latest": "1.0.2",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-domains/agfo-domains-1.0.0.zip",
+     "version": "1.0.0",
+     "sha256": "eccfcb12ffd977d3346b4c0931f0916ed4b6484efeabdf28ec2aa71627d1694c",
+     "size": 15090,
+     "date": "2026-12-01"
+    },
+    "1.0.1": {
+     "file": "agfo-domains/agfo-domains-1.0.1.zip",
+     "version": "1.0.1",
+     "sha256": "1a6c816819138043210b51f09eed0265a3bcfc9fb7c8ab221acf18b29c99d501",
+     "size": 16878,
+     "date": "2026-12-01"
+    },
+    "1.0.2": {
+     "file": "agfo-domains/agfo-domains-1.0.2.zip",
+     "version": "1.0.2",
+     "sha256": "0fd99f26b40147da3715229c42808e503fa3c2757d45897b3a7a5e2bb6dfeac9",
+     "size": 17783,
+     "date": "2026-12-10"
+    }
+   }
+  },
+  "agfo-remote": {
+   "latest": "2.23.1",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-remote/agfo-remote-1.0.0.zip",
+     "version": "1.0.0",
+     "sha256": "f7c34146ae1db9c75422fd746d8c915b3e03f7fdc72f48ab7d8717410380a4ea",
+     "size": 12659,
+     "date": "2026-12-11"
+    },
+    "1.0.1": {
+     "file": "agfo-remote/agfo-remote-1.0.1.zip",
+     "version": "1.0.1",
+     "sha256": "452c1c9cff0dad1e1663f715a0db11997f2714c464bf657285f1ac8555791a12",
+     "size": 13046,
+     "date": "2026-12-11"
+    },
+    "1.0.2": {
+     "file": "agfo-remote/agfo-remote-1.0.2.zip",
+     "version": "1.0.2",
+     "sha256": "99267160634b258b3ac0c8e6595cbefbbbc8b9ea548fcdfe377112d65e3b1d3e",
+     "size": 13155,
+     "date": "2026-12-11"
+    },
+    "1.1.0": {
+     "file": "agfo-remote/agfo-remote-1.1.0.zip",
+     "version": "1.1.0",
+     "sha256": "3f53ba54817c57a0b71a8200a5d15eb88c80bc20f9be2af04f004a7f5f8fb134",
+     "size": 17160,
+     "date": "2026-12-11"
+    },
+    "1.2.0": {
+     "file": "agfo-remote/agfo-remote-1.2.0.zip",
+     "version": "1.2.0",
+     "sha256": "91a36f1bc1aece1dc6d20070cea37ed67ad63af2181d69e40cf30fac0990e184",
+     "size": 19268,
+     "date": "2026-12-11"
+    },
+    "1.3.0": {
+     "file": "agfo-remote/agfo-remote-1.3.0.zip",
+     "version": "1.3.0",
+     "sha256": "f1c8dacd1b4157f454166da69a1b34d55addf8b7abff44063339b6842d50d8b6",
+     "size": 27126,
+     "date": "2026-12-11"
+    },
+    "1.4.0": {
+     "file": "agfo-remote/agfo-remote-1.4.0.zip",
+     "version": "1.4.0",
+     "sha256": "e930eda0779fbca2639926c12aa04ffd04fc37c689ff32558977f427251dd4ec",
+     "size": 28710,
+     "date": "2026-12-11"
+    },
+    "1.4.1": {
+     "file": "agfo-remote/agfo-remote-1.4.1.zip",
+     "version": "1.4.1",
+     "sha256": "8ad32194151a11f172e83ab0bea8742f2e5bde891744de13ba5c08972efbdd8f",
+     "size": 29275,
+     "date": "2026-12-11"
+    },
+    "1.4.2": {
+     "file": "agfo-remote/agfo-remote-1.4.2.zip",
+     "version": "1.4.2",
+     "sha256": "e2bebee081a536abb7ee6e020e8d9d126d79f1ffeb3d6ab2b0a6b65d50131a3e",
+     "size": 29358,
+     "date": "2026-12-11"
+    },
+    "1.5.0": {
+     "file": "agfo-remote/agfo-remote-1.5.0.zip",
+     "version": "1.5.0",
+     "sha256": "64d9fd7ea3dbff9dbc1ecd66dcc2ca5d6270734f55ca48f7e97d3e83c052736d",
+     "size": 33853,
+     "date": "2026-12-11"
+    },
+    "2.0.0": {
+     "file": "agfo-remote/agfo-remote-2.0.0.zip",
+     "version": "2.0.0",
+     "sha256": "c728e96dfe5b56a7d1e9f00fcacda9859c65e32e55b170a93d65663d8b976026",
+     "size": 54659,
+     "date": "2026-12-11"
+    },
+    "2.1.0": {
+     "file": "agfo-remote/agfo-remote-2.1.0.zip",
+     "sha256": "3b5ed1d8700af51bdda8030dde01eac03eae2e7da394201cb6a9d675e2579479",
+     "size": 59047,
+     "date": "2026-12-11"
+    },
+    "2.2.0": {
+     "file": "agfo-remote/agfo-remote-2.2.0.zip",
+     "sha256": "0b03f6d07f04a6efaec2b90a2d14881abf36558f0a79acd6cd893fe4c1d201e0",
+     "size": 62493,
+     "date": "2026-12-11"
+    },
+    "2.2.1": {
+     "file": "agfo-remote/agfo-remote-2.2.1.zip",
+     "sha256": "0e12356e272c8067d04597010d25a56cd9885436e9bc6f0c9c869e291af9613e",
+     "size": 62786,
+     "date": "2026-12-11"
+    },
+    "2.3.0": {
+     "file": "agfo-remote/agfo-remote-2.3.0.zip",
+     "sha256": "b484d0a29262f50ddf2b6b40e2f0b300d14ad3409bd9db95ffd3de93e3f4c7f2",
+     "size": 67124,
+     "date": "2026-12-11"
+    },
+    "2.4.0": {
+     "file": "agfo-remote/agfo-remote-2.4.0.zip",
+     "sha256": "8738bb36d456237162b514413aca25e1c4b92d4ea83ab8e8e8d7331066d7dfe2",
+     "size": 79491,
+     "date": "2026-12-11"
+    },
+    "2.5.0": {
+     "file": "agfo-remote/agfo-remote-2.5.0.zip",
+     "sha256": "4a17412b89fab7274be1d391a17500656bdfd534cc52f8e16603aebe9e0c7c8c",
+     "size": 83842,
+     "date": "2026-12-11"
+    },
+    "2.5.1": {
+     "file": "agfo-remote/agfo-remote-2.5.1.zip",
+     "sha256": "2156d3f484973a55cd51a2bf388a08079dcf5a470f20cfc155e36db82fe12c45",
+     "size": 84434,
+     "date": "2026-12-11"
+    },
+    "2.6.0": {
+     "file": "agfo-remote/agfo-remote-2.6.0.zip",
+     "sha256": "87f31fca26024e71cfa06829c9074829b75e316ee1228d76d5d27d6d99a3ca5f",
+     "size": 85962,
+     "date": "2026-12-11"
+    },
+    "2.7.0": {
+     "file": "agfo-remote/agfo-remote-2.7.0.zip",
+     "sha256": "c61130bad01743f68329fbc154796ddbb90b838751d88df7d3be14f7e03a0ef8",
+     "size": 95536,
+     "date": "2026-12-11"
+    },
+    "2.7.1": {
+     "file": "agfo-remote/agfo-remote-2.7.1.zip",
+     "sha256": "178acd14ca940ac55e3709b5161b4a72a2e6b8b33e253b8570e52f3233c21492",
+     "size": 97300,
+     "date": "2026-12-11"
+    },
+    "2.7.2": {
+     "file": "agfo-remote/agfo-remote-2.7.2.zip",
+     "sha256": "e30214b25b7149a17bf5a24e8ebc0880bccd80ee9dc5d17be0dff9dff27f0f62",
+     "size": 97416,
+     "date": "2026-12-11"
+    },
+    "2.7.3": {
+     "file": "agfo-remote/agfo-remote-2.7.3.zip",
+     "sha256": "0aaea5a801ee535d1593edf5e3dac0f1c12c63b84c99dba865d856766071d083",
+     "size": 97520,
+     "date": "2026-12-11"
+    },
+    "2.7.4": {
+     "file": "agfo-remote/agfo-remote-2.7.4.zip",
+     "sha256": "432816bbe3f38f13437fa7a9e4904bfeb4cd31b440b358e509f855af9b1da125",
+     "size": 97740,
+     "date": "2026-12-11"
+    },
+    "2.8.0": {
+     "file": "agfo-remote/agfo-remote-2.8.0.zip",
+     "sha256": "dadc6733e9efd9e8f136e992b062cf021ae17facc880032ada0d2c9a75284c98",
+     "size": 100121,
+     "date": "2026-12-11"
+    },
+    "2.8.1": {
+     "file": "agfo-remote/agfo-remote-2.8.1.zip",
+     "sha256": "7c441ded58f21df966a181d9c2189bbe8d19f161713187e9b74bb0ec5710354f",
+     "size": 100168,
+     "date": "2026-12-11"
+    },
+    "2.9.0": {
+     "file": "agfo-remote/agfo-remote-2.9.0.zip",
+     "sha256": "9e357fe5fea4c53deac7786f31d929ec241b9312b47f007920c59e6ce363bfd8",
+     "size": 178737,
+     "date": "2026-12-11"
+    },
+    "2.10.0": {
+     "file": "agfo-remote/agfo-remote-2.10.0.zip",
+     "sha256": "81f230ae2557b6a82c3048459702264d2677ee27761542609410455ea354a916",
+     "size": 185391,
+     "date": "2026-12-11"
+    },
+    "2.10.1": {
+     "file": "agfo-remote/agfo-remote-2.10.1.zip",
+     "sha256": "04305dd8b69f853eb3e62d73e3fc28a21b1f7c5a6dd1cfebf51909e8bedd952f",
+     "size": 187107,
+     "date": "2026-12-11"
+    },
+    "2.10.2": {
+     "file": "agfo-remote/agfo-remote-2.10.2.zip",
+     "sha256": "29db1447dcb1cbc5248d473c941f31d96b72685fdfbd391ed9650249c2d9e2f9",
+     "size": 187605,
+     "date": "2026-12-11"
+    },
+    "2.11.0": {
+     "file": "agfo-remote/agfo-remote-2.11.0.zip",
+     "sha256": "7624f8b2830b357ee576e91d45ae6553b1dafffa2c34a0e85fed62a02b6c7066",
+     "size": 189225,
+     "date": "2026-12-11"
+    },
+    "2.12.0": {
+     "file": "agfo-remote/agfo-remote-2.12.0.zip",
+     "sha256": "9aed833c4b3887165a9631a1528c206663d4bb6f607bc3b82ff463785e9deea5",
+     "size": 193831,
+     "date": "2026-12-11"
+    },
+    "2.13.0": {
+     "file": "agfo-remote/agfo-remote-2.13.0.zip",
+     "sha256": "c476848d4b628d68bbd747a219eb1e42788537c0f94ed80b125bad5610343653",
+     "size": 198310,
+     "date": "2026-12-11"
+    },
+    "2.14.0": {
+     "file": "agfo-remote/agfo-remote-2.14.0.zip",
+     "sha256": "6ba29a807d649572a1dacb79b1f5dd98180ec4d6ac4ee5f6820b73fd8dc83d97",
+     "size": 200584,
+     "date": "2026-12-11"
+    },
+    "2.14.1": {
+     "file": "agfo-remote/agfo-remote-2.14.1.zip",
+     "sha256": "e4a7bbf933af53e57610f9b7d83296380d4a77f2cc392a0a437d99ac5bf748f3",
+     "size": 200880,
+     "date": "2026-12-11"
+    },
+    "2.14.2": {
+     "file": "agfo-remote/agfo-remote-2.14.2.zip",
+     "sha256": "35dfe78c15a3fafb1d735cb46da07bc7ecbf49e79e7ac8e03836439fc9129420",
+     "size": 201033,
+     "date": "2026-12-11"
+    },
+    "2.14.3": {
+     "file": "agfo-remote/agfo-remote-2.14.3.zip",
+     "sha256": "318680115b3b38de8ae4dc2fecf386263fe23c76e31df5cf70eba426dc0bb7c5",
+     "size": 201230,
+     "date": "2026-12-11"
+    },
+    "2.14.4": {
+     "file": "agfo-remote/agfo-remote-2.14.4.zip",
+     "sha256": "0800f73dbc719cc9a22798047ee634301ea49f0129f6b29719aef38614490cae",
+     "size": 201353,
+     "date": "2026-12-11"
+    },
+    "2.14.5": {
+     "file": "agfo-remote/agfo-remote-2.14.5.zip",
+     "sha256": "5da9b42fd361b0eed9d7f2a0206e0afb70da9b18637c63707fd9c6c886ddf40a",
+     "size": 203654,
+     "date": "2026-12-11"
+    },
+    "2.14.6": {
+     "file": "agfo-remote/agfo-remote-2.14.6.zip",
+     "sha256": "1c061b8970d3b9bae3dc72517c1990a71b009d1d28933b533d3d698b952bba56",
+     "size": 205700,
+     "date": "2026-12-11"
+    },
+    "2.14.7": {
+     "file": "agfo-remote/agfo-remote-2.14.7.zip",
+     "sha256": "a742bda0d818fe29f17b2e92568b2dfc2caf4c0e14b3d3171b75679b7b3ca1a3",
+     "size": 205734,
+     "date": "2026-12-11"
+    },
+    "2.15.0": {
+     "file": "agfo-remote/agfo-remote-2.15.0.zip",
+     "sha256": "8338217b8aca68d36744edcfb05bc57c12bc7327053b96d0eedfc59043ee4c87",
+     "size": 207555,
+     "date": "2026-12-11"
+    },
+    "2.15.1": {
+     "file": "agfo-remote/agfo-remote-2.15.1.zip",
+     "sha256": "1ce189710c52267b79cde27cdfc4f530ed75eeead9dd80c2798f4bd90fc822ac",
+     "size": 207959,
+     "date": "2026-12-12"
+    },
+    "2.15.2": {
+     "file": "agfo-remote/agfo-remote-2.15.2.zip",
+     "sha256": "d73b809bf19d90cf65a6bebfe2ac0c70c767202db0d7a4db942a8f6bd1355002",
+     "size": 208144,
+     "date": "2026-12-12"
+    },
+    "2.15.3": {
+     "file": "agfo-remote/agfo-remote-2.15.3.zip",
+     "sha256": "d1aed27c8ead365c491289db3a9046952203d13ac42dcd74720f02b6fbbe2c5e",
+     "size": 208594,
+     "date": "2026-12-12"
+    },
+    "2.15.4": {
+     "file": "agfo-remote/agfo-remote-2.15.4.zip",
+     "sha256": "7e51352763fa99e89ea5abf080c5b0bfc59d2034594a288a3ff4d855f68ebce3",
+     "size": 237389,
+     "date": "2026-12-12"
+    },
+    "2.15.5": {
+     "file": "agfo-remote/agfo-remote-2.15.5.zip",
+     "sha256": "578a152b8e4380402da2111efb4d134d732e61e018b744a7d7326efc53dcbf0b",
+     "size": 237522,
+     "date": "2026-12-12"
+    },
+    "2.15.6": {
+     "file": "agfo-remote/agfo-remote-2.15.6.zip",
+     "sha256": "b299c38eb67f73ab5ab9dedfe1bca51739bd549bca4f50d9f21016155b469fc6",
+     "size": 237548,
+     "date": "2026-12-12"
+    },
+    "2.15.7": {
+     "file": "agfo-remote/agfo-remote-2.15.7.zip",
+     "sha256": "077d1d8137963bb0f0168f0ead99364c31af374b516fb96b1a5619d1ad31fcff",
+     "size": 237973,
+     "date": "2026-12-12"
+    },
+    "2.16.0": {
+     "file": "agfo-remote/agfo-remote-2.16.0.zip",
+     "sha256": "39845a95ff089c3a0149ffee06426bdaa5ffbb28fcb6d96176bbde51a7864759",
+     "size": 242127,
+     "date": "2026-12-12"
+    },
+    "2.17.0": {
+     "file": "agfo-remote/agfo-remote-2.17.0.zip",
+     "sha256": "aef6d3b67ba7900c53795bedce470285ad1e2d326dad65525aea563d96bde497",
+     "size": 243816,
+     "date": "2026-12-12"
+    },
+    "2.17.1": {
+     "file": "agfo-remote/agfo-remote-2.17.1.zip",
+     "sha256": "4faaff606e30f5a3f5222bc298a6cdf7b8c2a2d688722812597f7bc7b54cc2d0",
+     "size": 298768,
+     "date": "2026-12-12"
+    },
+    "2.17.2": {
+     "file": "agfo-remote/agfo-remote-2.17.2.zip",
+     "sha256": "59ea8bbfc37d80a3ca5bdf767c2b67e6eb471a3ba82423634be96fd842968acc",
+     "size": 299253,
+     "date": "2026-12-12"
+    },
+    "2.18.0": {
+     "file": "agfo-remote/agfo-remote-2.18.0.zip",
+     "sha256": "2e6a1c44738d5409a2003e0e39190bf25d10610e23f7c47f85aadf7bdc6f89cb",
+     "size": 306255,
+     "date": "2026-12-12"
+    },
+    "2.18.1": {
+     "file": "agfo-remote/agfo-remote-2.18.1.zip",
+     "sha256": "5cb2579d83d7fc9136a13c891ba0ec8c767a81a16f78831c412da26c2357c737",
+     "size": 306273,
+     "date": "2026-12-12"
+    },
+    "2.19.0": {
+     "file": "agfo-remote/agfo-remote-2.19.0.zip",
+     "sha256": "ddcb8195f65ca85fb3cf3c24669bfe09d3ceccf0087663ae649761b49620f7e7",
+     "size": 318448,
+     "date": "2026-12-12"
+    },
+    "2.20.0": {
+     "file": "agfo-remote/agfo-remote-2.20.0.zip",
+     "sha256": "901f2cc0405e3e0513428b52771bd045f34e53f855ad6b1a4c3c5de0c9cd5def",
+     "size": 320553,
+     "date": "2026-12-12"
+    },
+    "2.20.1": {
+     "file": "agfo-remote/agfo-remote-2.20.1.zip",
+     "sha256": "3e31246ff7b254c2c7c9ab460786c706bc13c7216d7f727cafdb29ffa67fac01",
+     "size": 320600,
+     "date": "2026-12-12"
+    },
+    "2.21.0": {
+     "file": "agfo-remote/agfo-remote-2.21.0.zip",
+     "sha256": "a3986db740af93653aaff0956cecf54b5df46305eb0cf919843fc195657d7950",
+     "size": 323380,
+     "date": "2026-12-12"
+    },
+    "2.22.0": {
+     "file": "agfo-remote/agfo-remote-2.22.0.zip",
+     "sha256": "e8025c504a5a049efcc0ffb72f965d92e49cc2a45dcfeee457d80e60f9fb9106",
+     "size": 330577,
+     "date": "2026-12-12"
+    },
+    "2.22.1": {
+     "file": "agfo-remote/agfo-remote-2.22.1.zip",
+     "sha256": "252d5e6effda9adb88d27c8b9e3af31d53a9e47cd6f7a119f7c255ef7c22e940",
+     "size": 330950,
+     "date": "2026-12-12"
+    },
+    "2.22.2": {
+     "file": "agfo-remote/agfo-remote-2.22.2.zip",
+     "sha256": "dbb7fca9aaf863afec9f57772db2bb1b62c1f8dd9bfb06f80505f5f2099e7404",
+     "size": 331547,
+     "date": "2026-12-12"
+    },
+    "2.22.3": {
+     "file": "agfo-remote/agfo-remote-2.22.3.zip",
+     "sha256": "10823866b233d18fedae80f9f6b8bc5b89ee248c7bccb28440ec086d8a4f6602",
+     "size": 331877,
+     "date": "2026-12-12"
+    },
+    "2.22.4": {
+     "file": "agfo-remote/agfo-remote-2.22.4.zip",
+     "sha256": "393c59e6b477bcf5c04f18d1180a0310b07c9e2751cf39505a35ac625ddc75c6",
+     "size": 332156,
+     "date": "2026-12-12"
+    },
+    "2.22.5": {
+     "file": "agfo-remote/agfo-remote-2.22.5.zip",
+     "sha256": "bceb2077650039f7a7f5c9ce2bed6dcf49c67805c2bdce5da1d7e1e3e6e5a176",
+     "size": 332438,
+     "date": "2026-12-12"
+    },
+    "2.23.0": {
+     "file": "agfo-remote/agfo-remote-2.23.0.zip",
+     "sha256": "71fac76ca9ba927b91ce1645baa26d6468727d5f4299ea6c240e94018921bba9",
+     "size": 338661,
+     "date": "2026-12-12"
+    },
+    "2.23.1": {
+     "file": "agfo-remote/agfo-remote-2.23.1.zip",
+     "sha256": "97af0923d901a29532e7e13438b9c5a77eeaf70afdc70cb2771400a79dc17d85",
+     "size": 338727,
+     "date": "2026-12-12"
+    }
+   }
   }
+ }
 }

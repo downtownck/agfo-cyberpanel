@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""agfo-dc-ssh: extra SSH hosts for the Domain Center terminal (e.g. agspain over Tailscale).
+
+  agfo-dc-ssh add <ad> <host> [--label Etiket] [--user root] [--port 22]
+  agfo-dc-ssh test <ad>
+  agfo-dc-ssh list
+  agfo-dc-ssh remove <ad>
+  agfo-dc-ssh pubkey
+
+<host> may be a Tailscale machine name (agspain); it is resolved to its 100.x address.
+Python standard library only (3.8+).
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HOSTS_FILE = "/etc/agfo/dc-ssh-hosts.json"
+SSH_DIR = "/etc/agfo/dc-ssh"
+KEY_FILE = SSH_DIR + "/id_ed25519"
+KNOWN_FILE = SSH_DIR + "/known_hosts"
+RESERVED = ("netcup", "hetzner")
+KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,31}$")
+HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$")
+USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+
+
+def die(msg, code=1):
+    print("HATA: " + msg, file=sys.stderr)
+    sys.exit(code)
+
+
+def load():
+    try:
+        with open(HOSTS_FILE, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return d if isinstance(d.get("hosts"), dict) else {"hosts": {}}
+    except (OSError, ValueError, AttributeError):
+        return {"hosts": {}}
+
+
+def save(d):
+    os.makedirs(os.path.dirname(HOSTS_FILE), exist_ok=True)
+    tmp = HOSTS_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, indent=1, ensure_ascii=False)
+    os.chmod(tmp, 0o644)  # no secrets inside; Domain Center (PHP) reads it for the menu
+    os.replace(tmp, HOSTS_FILE)
+
+
+def ensure_key():
+    os.makedirs(SSH_DIR, mode=0o700, exist_ok=True)
+    os.chmod(SSH_DIR, 0o700)
+    if not os.path.exists(KEY_FILE):
+        subprocess.check_call(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "agfo-domain-center", "-f", KEY_FILE])
+    os.chmod(KEY_FILE, 0o600)
+    if not os.path.exists(KNOWN_FILE):
+        open(KNOWN_FILE, "a").close()
+    os.chmod(KNOWN_FILE, 0o600)
+    with open(KEY_FILE + ".pub", encoding="utf-8") as fh:
+        return fh.read().strip()
+
+
+def resolve(host):
+    if "." in host or ":" in host or not shutil.which("tailscale"):
+        return host
+    try:
+        out = subprocess.run(["tailscale", "ip", "-4", host], capture_output=True, text=True, timeout=10)
+        ip = (out.stdout or "").strip().splitlines()
+        if out.returncode == 0 and ip and re.match(r"^100\.\d+\.\d+\.\d+$", ip[0]):
+            return ip[0]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return host
+
+
+def ssh_base(h):
+    return ["ssh", "-i", KEY_FILE, "-o", "IdentitiesOnly=yes", "-o", "StrictHostKeyChecking=accept-new",
+            "-o", "UserKnownHostsFile=" + KNOWN_FILE, "-o", "ConnectTimeout=10", "-p", str(h["port"])]
+
+
+def test(h):
+    cmd = ssh_base(h) + ["-o", "BatchMode=yes", "-l", h["user"], "--", h["host"], "true"]
+    return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode == 0
+
+
+def authorize(h, pub):
+    """Put our public key on the host, asking the host password once (needs a terminal)."""
+    if not sys.stdin.isatty():
+        return False
+    print("%s@%s şifresi bir kez sorulacak (anahtar yetkilendirilecek)." % (h["user"], h["host"]))
+    remote = ("umask 077; mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && "
+              "grep -qxF '%s' ~/.ssh/authorized_keys || echo '%s' >> ~/.ssh/authorized_keys") % (pub, pub)
+    cmd = ssh_base(h) + ["-o", "PubkeyAuthentication=no", "-o", "PreferredAuthentications=password,keyboard-interactive",
+                         "-l", h["user"], "--", h["host"], remote]
+    return subprocess.run(cmd).returncode == 0
+
+
+def parse_opts(args):
+    opts, rest, i = {}, [], 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--label", "--user", "--port") and i + 1 < len(args):
+            opts[a[2:]] = args[i + 1]
+            i += 2
+            continue
+        rest.append(a)
+        i += 1
+    return opts, rest
+
+
+def main(argv):
+    if os.geteuid() != 0:
+        die("root gerekli")
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.strip())
+        return 0
+    cmd, args = argv[0], argv[1:]
+    d = load()
+    hosts = d["hosts"]
+    if cmd == "pubkey":
+        print(ensure_key())
+        return 0
+    if cmd == "list":
+        if not hosts:
+            print("(kayıtlı sunucu yok)")
+        for k, h in sorted(hosts.items()):
+            print("%-12s %-14s %s@%s:%s" % (k, h.get("label", k), h.get("user", "root"), h.get("host"), h.get("port", 22)))
+        return 0
+    if cmd == "remove":
+        if not args:
+            die("ad gerekli")
+        if hosts.pop(args[0], None) is None:
+            die("%s kayıtlı değil" % args[0])
+        save(d)
+        print("%s silindi (sunucudaki authorized_keys satırı elle silinebilir)" % args[0])
+        return 0
+    if cmd == "test":
+        if not args or args[0] not in hosts:
+            die("kayıtlı sunucu adı gerekli")
+        ensure_key()
+        ok = test(hosts[args[0]])
+        print("bağlantı " + ("tamam" if ok else "BAŞARISIZ"))
+        return 0 if ok else 1
+    if cmd == "add":
+        opts, rest = parse_opts(args)
+        if len(rest) != 2:
+            die("kullanım: agfo-dc-ssh add <ad> <host> [--label Etiket] [--user root] [--port 22]")
+        key, host = rest[0].lower(), rest[1]
+        if not KEY_RE.match(key) or key in RESERVED:
+            die("geçersiz ad (küçük harf, rakam, tire; netcup/hetzner olamaz)")
+        user = opts.get("user", "root")
+        try:
+            port = int(opts.get("port", 22))
+        except ValueError:
+            die("geçersiz port")
+        host = resolve(host)
+        if not HOST_RE.match(host) or not USER_RE.match(user) or not 0 < port < 65536:
+            die("geçersiz host/kullanıcı/port")
+        h = {"label": (opts.get("label") or key)[:40], "host": host, "user": user, "port": port}
+        pub = ensure_key()
+        ok = test(h)
+        if not ok:
+            ok = authorize(h, pub) and test(h)
+        hosts[key] = h
+        save(d)
+        print("%s kaydedildi: %s@%s:%d (%s)" % (key, user, host, port, h["label"]))
+        if ok:
+            print("bağlantı tamam — Domain Center → SSH Terminal → %s" % h["label"])
+            return 0
+        print("Bağlantı henüz yok. %s üzerinde root olarak şunu çalıştırın:" % h["label"])
+        print("  mkdir -p ~/.ssh && echo '%s' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys" % pub)
+        print("Sonra: agfo-dc-ssh test %s" % key)
+        return 1
+    die("bilinmeyen komut: %s (agfo-dc-ssh help)" % cmd)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]) or 0)

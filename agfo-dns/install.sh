@@ -10,7 +10,7 @@
 #   AGFO_DNS_PHP=8.4            lsphp surumu (verilmezse 8.2+ en yenisi)
 #   AGFO_DNS_NS1/NS2/HOSTMASTER yeni bolgeler icin varsayilanlar
 set -euo pipefail
-APP_VERSION="1.3.0"
+APP_VERSION="1.4.0"
 SLUG="agfo-dns"
 PA_VER="4.4.3"
 PA_SHA="7ac0bf019dc183ba1790ec9dafa54bce124e251dda1a5e96f24fc965896262a9"
@@ -52,6 +52,9 @@ mkdir -p "$DIR/app" "$CFG" /var/lib/agfo/installed "/var/lib/agfo/packages/$SLUG
 cp -a "$HERE/app/." "$DIR/app/"
 cp -a "$HERE/VERSION" "$HERE/uninstall.sh" "$HERE/README.md" "$DIR/" 2>/dev/null || true
 chown -R root:root "$DIR/app"; chmod 755 "$DIR" "$DIR/app"; chmod 700 "$CFG"
+chmod 755 "$DIR/app/agfo-dc-ssh"
+ln -sfn "$DIR/app/agfo-dc-ssh" /usr/local/sbin/agfo-dc-ssh
+command -v ssh >/dev/null && command -v ssh-keygen >/dev/null && "$DIR/app/agfo-dc-ssh" pubkey >/dev/null || say "UYARI: ssh istemcisi yok; ek SSH sunuculari calismaz"
 
 # --- Poweradmin ---
 CUR="$(cat "$DIR/poweradmin/.agfo-pa-version" 2>/dev/null || true)"
@@ -236,7 +239,7 @@ json.dump({"slug": slug, "version": ver, "installed_at": datetime.datetime.now()
            "paths": ["/opt/agfo-dns"], "units": ["agfo-dns.service", "agfo-dns-php.service"],
            "ports": [{"port": int(port), "via": via}], "users": ["agfo-dns"],
            "databases": ["poweradmin"], "db_users": ["agfo_dns@localhost"],
-           "files_added": ["/etc/systemd/system/agfo-dns.service", "/etc/systemd/system/agfo-dns-php.service", "/etc/systemd/system/agfo-dns-watch.service", "/etc/systemd/system/agfo-dns-watch.timer"],
+           "files_added": ["/usr/local/sbin/agfo-dc-ssh", "/etc/systemd/system/agfo-dns.service", "/etc/systemd/system/agfo-dns-php.service", "/etc/systemd/system/agfo-dns-watch.service", "/etc/systemd/system/agfo-dns-watch.timer"],
            "upstream": {"poweradmin": "4.4.3"}},
           open("/var/lib/agfo/installed/%s.json" % slug, "w"), indent=1)
 PY
@@ -249,5 +252,6 @@ echo " Panel      : $(python3 -c "import json;print(json.load(open('$CFG/config.
 echo " Menu linki : (config.json -> public_url + ?t=login_token)"
 [ -n "$NEWCRED$PANELPW" ] && echo " Sifreler   : /root/agfo-dns-credentials.txt"
 [ -z "$VIA" ] && echo " UYARI: port $PORT sunucu icinde acilmadi; Hetzner ise Hetzner Console -> Firewall -> TCP $PORT ekleyin."
+echo " Ek SSH     : agfo-dc-ssh add agspain agspain --label Ispanya"
 echo " Kaldirma   : bash /opt/agfo-dns/uninstall.sh"
 echo "============================================================"
