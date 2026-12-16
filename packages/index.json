@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-16T22:44:25",
+ "generated_at": "2026-12-16T23:17:30",
  "tools": {
   "agfo-domain-manager": {
    "latest": "0.8.3",
@@ -953,6 +953,18 @@
      "sha256": "97af0923d901a29532e7e13438b9c5a77eeaf70afdc70cb2771400a79dc17d85",
      "size": 338727,
      "date": "2026-12-12"
+    }
+   }
+  },
+  "agfo-serp": {
+   "latest": "1.0.0",
+   "versions": {
+    "1.0.0": {
+     "file": "agfo-serp/agfo-serp-1.0.0.zip",
+     "version": "1.0.0",
+     "sha256": "3a5a4a21fdc3e15342383635150beaf5ef86f9cc46e5b338a2fce91e5fd0cdd3",
+     "size": 7393,
+     "date": "2026-12-16"
     }
    }
   }

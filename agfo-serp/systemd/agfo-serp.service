@@ -1,0 +1,19 @@
+[Unit]
+Description=AGFO SERP - Google results from this server's country (Tailscale only)
+After=network-online.target tailscaled.service
+Wants=network-online.target tailscaled.service
+
+[Service]
+Type=simple
+User=agfo-serp
+Group=agfo-serp
+Environment=HOME=/var/lib/agfo-serp
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/agfo-serp/browsers
+ExecStart=/opt/agfo-serp/venv/bin/python /opt/agfo-serp/app/server.py
+Restart=always
+RestartSec=5
+MemoryMax=750M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target
