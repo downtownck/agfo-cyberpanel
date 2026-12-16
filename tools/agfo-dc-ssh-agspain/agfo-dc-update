@@ -1,0 +1,47 @@
+#!/bin/bash
+# AGFO Domain Center: pull the fork from GitHub (deploy key) and apply it to the live Poweradmin tree.
+# Usage: agfo-dc-update check | apply
+set -euo pipefail
+SRC=/opt/agfo-domain-center-src
+DST=/opt/agfo-dns/poweradmin
+REPO=git@github-adc:downtownck/agfo-domain-center.git
+KEEP="config/settings.php .agfo-pa-version"
+EXCL=(--exclude=.git --exclude=.github --exclude=.devcontainer --exclude=.phan --exclude=playwright --exclude=tests
+      --exclude=Dockerfile --exclude=docker-entrypoint.sh --exclude=.dockerignore --exclude=.hadolint.yaml
+      --exclude=/config/settings.php --exclude=/.agfo-pa-version --exclude=/var --exclude=/install
+      --exclude=/package.json --exclude=/phpunit.xml.dist --exclude=/phpstan.neon --exclude=/phpcs.xml --exclude=/phpdoc.dist.xml
+      --exclude=/playwright.config.js --exclude=/cliff.toml --exclude=/.php-cs-fixer.php --exclude=/.gitignore --exclude=/CONTRIBUTING.md)
+health() {
+  local t j code
+  t=$(python3 -c "import json;print(json.load(open('/opt/agfo-dns/config/config.json'))['auth']['login_token'])")
+  j=$(mktemp); curl -sk -c "$j" -b "$j" -L -o /dev/null "https://127.0.0.1:8827/?t=$t" -H 'Host: agfocert.net' || true
+  code=$(curl -sk -c "$j" -b "$j" -o /dev/null -w '%{http_code}' https://127.0.0.1:8827/agfo/sites -H 'Host: agfocert.net' || echo 000)
+  rm -f "$j"; echo "$code"
+}
+[ -d "$SRC/.git" ] || git clone -q --depth 1 "$REPO" "$SRC"
+cd "$SRC"
+OLD=$(git rev-parse --short HEAD)
+git fetch -q --depth 1 origin main
+NEW=$(git rev-parse --short origin/main)
+case "${1:-check}" in
+  check)
+    echo "kurulu: $OLD  depo: $NEW"
+    rsync -rlcn --delete "${EXCL[@]}" "$SRC/" "$DST/" --out-format='%n' | grep -v '/$' | head -50 || true
+    ;;
+  apply)
+    git reset -q --hard origin/main
+    TS=$(date +%Y%m%d-%H%M%S); B=/root/agfo-retired/domain-center-$TS
+    mkdir -p "$B"; cp -a "$DST" "$B/poweradmin"
+    rsync -rlc --delete "${EXCL[@]}" "$SRC/" "$DST/"
+    O=$(stat -c %U:%G "$B/poweradmin/index.php")
+    find "$DST" ! -path "$DST/config/settings.php" -exec chown "$O" {} +
+    find "$DST" -type d -exec chmod 755 {} +; find "$DST" -type f ! -path "$DST/config/settings.php" -exec chmod 644 {} +
+    rm -rf "$DST/var/cache"/* 2>/dev/null || true
+    sleep 1; C=$(health)
+    if [ "$C" != "200" ]; then
+      echo "Sağlık denetimi başarısız ($C), geri alınıyor"; rsync -a --delete "$B/poweradmin/" "$DST/"; exit 1
+    fi
+    echo "$OLD -> $NEW uygulandı (yedek: $B)"
+    ;;
+  *) echo "Kullanım: agfo-dc-update check|apply"; exit 2;;
+esac
