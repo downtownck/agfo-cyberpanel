@@ -10,7 +10,7 @@
 #   AGFO_DNS_PHP=8.4            lsphp surumu (verilmezse 8.2+ en yenisi)
 #   AGFO_DNS_NS1/NS2/HOSTMASTER yeni bolgeler icin varsayilanlar
 set -euo pipefail
-APP_VERSION="1.4.0"
+APP_VERSION="1.4.1"
 SLUG="agfo-dns"
 PA_VER="4.4.3"
 PA_SHA="7ac0bf019dc183ba1790ec9dafa54bce124e251dda1a5e96f24fc965896262a9"
@@ -30,7 +30,14 @@ die() { echo "[$SLUG] HATA: $*" >&2; exit 1; }
 [ "$(id -u)" = 0 ] || die "root gerekli"
 [ -d /usr/local/CyberCP ] || die "CyberPanel yok"
 command -v mysql >/dev/null || die "mysql istemcisi yok"
-mysql -Ne "select 1" >/dev/null 2>&1 || die "root mysql erisimi yok (/root/.my.cnf)"
+# Runner HOME'u /root olmadan calistirabilir: once /root/.my.cnf, sonra CyberPanel'in root sifresi.
+export HOME=/root
+if ! mysql -Ne "select 1" >/dev/null 2>&1 && [ -r /etc/cyberpanel/mysqlPassword ]; then
+  MYCNF="$(mktemp)"; chmod 600 "$MYCNF"; trap 'rm -f "$MYCNF"' EXIT
+  printf '[client]\nuser=root\npassword="%s"\n' "$(head -n1 /etc/cyberpanel/mysqlPassword | tr -d '\r\n')" > "$MYCNF"
+  mysql() { command mysql --defaults-extra-file="$MYCNF" "$@"; }
+fi
+mysql -Ne "select 1" >/dev/null 2>&1 || die "root mysql erisimi yok (/root/.my.cnf ya da /etc/cyberpanel/mysqlPassword)"
 mysql -Ne "select count(*) from ${PDNS_DB}.records" >/dev/null 2>&1 || die "${PDNS_DB}.records yok (PowerDNS/CyberPanel DNS kurulu mu?)"
 umask 022
 say "$APP_VERSION kurulumu basliyor (Poweradmin $PA_VER)"

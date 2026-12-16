@@ -4,6 +4,12 @@
 set -euo pipefail
 DIR=/opt/agfo-dns
 [ "$(id -u)" = 0 ] || exit 1
+export HOME=/root
+if ! mysql -Ne "select 1" >/dev/null 2>&1 && [ -r /etc/cyberpanel/mysqlPassword ]; then
+  MYCNF="$(mktemp)"; chmod 600 "$MYCNF"; trap 'rm -f "$MYCNF"' EXIT
+  printf '[client]\nuser=root\npassword="%s"\n' "$(head -n1 /etc/cyberpanel/mysqlPassword | tr -d '\r\n')" > "$MYCNF"
+  mysql() { command mysql --defaults-extra-file="$MYCNF" "$@"; }
+fi
 systemctl disable --now agfo-dns-watch.timer agfo-dns agfo-dns-php >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/agfo-dns-watch.service /etc/systemd/system/agfo-dns-watch.timer /etc/systemd/system/agfo-dns.service /etc/systemd/system/agfo-dns-php.service
 systemctl daemon-reload

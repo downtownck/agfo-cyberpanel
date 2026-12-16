@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1 — 2026-12-16
+
+- Kurulum Package Runner'dan "root mysql erisimi yok" hatasıyla duruyordu (Runner HOME'u /root değil). Kurulum artık HOME=/root ile `/root/.my.cnf`'i, o da yoksa CyberPanel'in `/etc/cyberpanel/mysqlPassword` dosyasını kullanır; şifre geçici 0600 dosyada durur, iş bitince silinir.
+
 ## 1.4.0 — 2026-12-16
 
 - SSH Terminal'e ek sunucular: Netcup ve Hetzner dışındaki makineler (ör. İspanya'daki **agspain**) Tailscale üzerinden doğrudan ssh ile açılır. Kayıt `agfo-dc-ssh add <ad> <host> --label <Etiket>`; Tailscale makine adı 100.x adresine çevrilir, Domain Center'ın kendi anahtarı (`/etc/agfo/dc-ssh/id_ed25519`) sunucuya bir kez şifre sorularak yetkilendirilir. Kayıtlar `/etc/agfo/dc-ssh-hosts.json` (sır içermez).
