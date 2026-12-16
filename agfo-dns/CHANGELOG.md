@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.2 — 2026-12-16
+
+- **Düzeltme (1.4.0/1.4.1 Domain Center'ı bozuyordu):** yeniden kurulum `config/settings.php`'yi düz Poweradmin şablonuyla ezip Domain Center ayarlarını (agfo modülü, tema, ad sunucuları) siliyor ve bütün ağacın sahipliğini root yapıyordu. Artık var olan settings.php'ye dokunulmaz (her kurulumda `config/settings.php.bak-*` yedeği, son 5 tutulur); sahiplik/izin yalnız Poweradmin ilk kez indirildiğinde ayarlanır. Bozulan kurulum `tools/agfo-dns-onarim` paketiyle son agfo-dc-update yedeğinden geri yüklenir.
+
 ## 1.4.1 — 2026-12-16
 
 - Kurulum Package Runner'dan "root mysql erisimi yok" hatasıyla duruyordu (Runner HOME'u /root değil). Kurulum artık HOME=/root ile `/root/.my.cnf`'i, o da yoksa CyberPanel'in `/etc/cyberpanel/mysqlPassword` dosyasını kullanır; şifre geçici 0600 dosyada durur, iş bitince silinir.

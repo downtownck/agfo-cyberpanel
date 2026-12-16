@@ -10,7 +10,7 @@
 #   AGFO_DNS_PHP=8.4            lsphp surumu (verilmezse 8.2+ en yenisi)
 #   AGFO_DNS_NS1/NS2/HOSTMASTER yeni bolgeler icin varsayilanlar
 set -euo pipefail
-APP_VERSION="1.4.1"
+APP_VERSION="1.4.2"
 SLUG="agfo-dns"
 PA_VER="4.4.3"
 PA_SHA="7ac0bf019dc183ba1790ec9dafa54bce124e251dda1a5e96f24fc965896262a9"
@@ -81,10 +81,11 @@ if [ "$CUR" != "$PA_VER" ]; then
   if [ -d "$DIR/poweradmin" ]; then mv "$DIR/poweradmin" "$DIR/poweradmin.old-$TS"; fi
   mv "$DIR/poweradmin.new" "$DIR/poweradmin"
   rm -rf "${TMP:?}"
+  chown -R root:root "$DIR/poweradmin"
+  find "$DIR/poweradmin" -type d -exec chmod 755 {} +
+  find "$DIR/poweradmin" -type f -exec chmod 644 {} +
 fi
-chown -R root:root "$DIR/poweradmin"
-find "$DIR/poweradmin" -type d -exec chmod 755 {} +
-find "$DIR/poweradmin" -type f -exec chmod 644 {} +
+# Mevcut agac (Domain Center, agfo-dc-update ile gelir) sahiplik ve izinleriyle oldugu gibi kalir.
 
 # --- veritabani ---
 if [ -f "$CFG/db.json" ]; then
@@ -128,6 +129,12 @@ SESSKEY="$(python3 -c "import secrets;print(secrets.token_urlsafe(36))")"
 if [ -f "$DIR/poweradmin/config/settings.php" ]; then
   SESSKEY="$(grep -oP "'session_key' => '\K[^']+" "$DIR/poweradmin/config/settings.php" || echo "$SESSKEY")"
 fi
+if [ -f "$DIR/poweradmin/config/settings.php" ]; then
+  # Domain Center ayarlari (modules.agfo, tema, ns3/ns4 ...) elle yonetilir: dokunulmaz.
+  cp -a "$DIR/poweradmin/config/settings.php" "$CFG/settings.php.bak-$TS"
+  ls -1t "$CFG"/settings.php.bak-* 2>/dev/null | tail -n +6 | xargs -r rm -f
+  say "settings.php korundu (yedek: $CFG/settings.php.bak-$TS)"
+else
 cat > "$DIR/poweradmin/config/settings.php" <<PHP
 <?php
 // AGFO DNS kurulumu tarafindan yazildi; yeniden kurulumda yenilenir.
@@ -162,6 +169,7 @@ return [
 ];
 PHP
 chown root:agfo-dns "$DIR/poweradmin/config/settings.php"; chmod 640 "$DIR/poweradmin/config/settings.php"
+fi
 
 # --- on panel ayarlari (varsa korunur) ---
 CERT=""; KEY=""
