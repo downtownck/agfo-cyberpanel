@@ -82,8 +82,13 @@ def ssh_base(h):
 
 
 def test(h):
+    """True when key login works. A hang after connecting usually means Tailscale SSH answers on port 22."""
     cmd = ssh_base(h) + ["-o", "BatchMode=yes", "-l", h["user"], "--", h["host"], "true"]
-    return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=30).returncode == 0
+    try:
+        return subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, timeout=25).returncode == 0
+    except subprocess.TimeoutExpired:
+        print("UYARI: %s yanıt vermedi. Tailscale SSH açıksa kapatın (orada: tailscale set --ssh=false)." % h["host"])
+        return None
 
 
 def authorize(h, pub):
@@ -161,11 +166,11 @@ def main(argv):
             die("geçersiz host/kullanıcı/port")
         h = {"label": (opts.get("label") or key)[:40], "host": host, "user": user, "port": port}
         pub = ensure_key()
-        ok = test(h)
-        if not ok:
-            ok = authorize(h, pub) and test(h)
         hosts[key] = h
         save(d)
+        ok = test(h)
+        if ok is False:
+            ok = authorize(h, pub) and test(h)
         print("%s kaydedildi: %s@%s:%d (%s)" % (key, user, host, port, h["label"]))
         if ok:
             print("bağlantı tamam — Domain Center → SSH Terminal → %s" % h["label"])

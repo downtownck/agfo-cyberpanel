@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-16T22:37:24",
+ "generated_at": "2026-12-16T22:44:25",
  "tools": {
   "agfo-domain-manager": {
    "latest": "0.8.3",
@@ -438,7 +438,7 @@
    }
   },
   "agfo-dns": {
-   "latest": "1.4.2",
+   "latest": "1.4.3",
    "versions": {
     "1.0.0": {
      "file": "agfo-dns/agfo-dns-1.0.0.zip",
@@ -501,6 +501,13 @@
      "version": "1.4.2",
      "sha256": "5051e6bbb3a8c8ad6c86b695b9fc76286b984e93ad113b072b6020ec6c46c647",
      "size": 37015,
+     "date": "2026-12-16"
+    },
+    "1.4.3": {
+     "file": "agfo-dns/agfo-dns-1.4.3.zip",
+     "version": "1.4.3",
+     "sha256": "35df1dfff0d9b471f783870792fcd5a51c04b750d7c7cfc0e0130cd415b4a7b0",
+     "size": 37244,
      "date": "2026-12-16"
     }
    }

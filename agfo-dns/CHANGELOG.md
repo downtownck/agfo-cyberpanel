@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.3 — 2026-12-16
+
+- `agfo-dc-ssh add`: sunucu önce kaydedilir (düğme hemen görünür); bağlantı denemesi takılırsa hata dökümü yerine Tailscale SSH uyarısı verilir.
+
 ## 1.4.2 — 2026-12-16
 
 - **Düzeltme (1.4.0/1.4.1 Domain Center'ı bozuyordu):** yeniden kurulum `config/settings.php`'yi düz Poweradmin şablonuyla ezip Domain Center ayarlarını (agfo modülü, tema, ad sunucuları) siliyor ve bütün ağacın sahipliğini root yapıyordu. Artık var olan settings.php'ye dokunulmaz (her kurulumda `config/settings.php.bak-*` yedeği, son 5 tutulur); sahiplik/izin yalnız Poweradmin ilk kez indirildiğinde ayarlanır. Bozulan kurulum `tools/agfo-dns-onarim` paketiyle son agfo-dc-update yedeğinden geri yüklenir.
