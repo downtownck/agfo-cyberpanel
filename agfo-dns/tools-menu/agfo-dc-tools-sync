@@ -30,6 +30,25 @@ EMBED = {'agfocert.net:8829': 'sites.agfo.net.tr', 'agfocert.net:8823': 'firewal
          'agfocert.net:8832': 'remote.agfo.net.tr'}
 # Retired from the Domain Center menu (merged into AGFO Security / Firewall AI).
 RENAME = {'Site Center': 'WP Control Center'}  # older menu text on the other server
+# Tools on this server whose sign-in token is read live, so a copy of the link on the other server's menu can't go stale.
+LOCAL_TOKEN = {'agfocert.net:8829': '/var/lib/agfo/deploy-center/panel-config.json'}
+
+
+def live_token(url):
+    parts = urlsplit(url)
+    path = LOCAL_TOKEN.get(parts.netloc)
+    if not path:
+        return url
+    try:
+        with open(path, encoding='utf-8') as f:
+            token = (json.load(f).get('auth') or {}).get('login_token')
+    except Exception:
+        return url
+    if not isinstance(token, str) or not re.fullmatch(r'[A-Za-z0-9_-]{20,256}', token):
+        return url
+    return parts._replace(query='token=' + token).geturl()
+
+
 HIDE = {'SafeGuard', 'WordPress Backup'}  # WordPress Backup: WP Control Center → Yedekler
 ICONS = {'fa-box-archive': 'archive', 'fa-box-open': 'box-seam', 'fa-rocket': 'rocket-takeoff', 'fa-terminal': 'terminal',
          'fa-folder-open': 'folder2-open', 'fa-store': 'shop', 'fa-shield-alt': 'shield-check', 'fa-shield-halved': 'shield-lock',
@@ -105,6 +124,7 @@ def main():
             continue
         seen.add(key)
         tid = hashlib.sha256(key.encode()).hexdigest()[:12]
+        url = live_token(url)
         parts = urlsplit(url)
         embed = EMBED.get(parts.netloc)
         if embed:
