@@ -1,0 +1,30 @@
+#!/bin/bash
+# AGFO Domain Center: use the AI Manager connection already saved in Firewall AI on this server.
+# The key is not printed. Run again after the key is renewed in Firewall AI.
+# Usage: agfo-dc-aim-link [model]      Remove: rm /etc/agfo/dc-aim.json
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "root gerekli"; exit 1; }
+getent group agfo-dns >/dev/null || { echo "agfo-dns kurulu degil"; exit 1; }
+umask 077
+python3 - "${1:-}" <<'PY'
+import json, os, sys
+src = "/opt/agfo-firewall-ai/config/providers.json"
+dst = "/etc/agfo/dc-aim.json"
+try:
+    key = json.load(open(src))["agfo_aim"]["key"].strip()
+except (OSError, ValueError, KeyError):
+    key = ""
+if not key:
+    sys.exit("Firewall AI icinde AI Manager baglantisi yok")
+old = {}
+if os.path.exists(dst):
+    old = json.load(open(dst))
+out = {"url": "https://agfo.app/wp-json/agfo-ai/v1/editor/excel/chat/completions", "key": key,
+       "model": sys.argv[1] or old.get("model", "")}
+tmp = dst + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(out, f)
+os.replace(tmp, dst)
+PY
+chown root:agfo-dns /etc/agfo/dc-aim.json; chmod 640 /etc/agfo/dc-aim.json
+echo "Domain Center AI Manager baglantisi hazir"
