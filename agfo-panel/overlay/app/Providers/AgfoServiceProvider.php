@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\AiKeysController;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\ServiceProvider;
 
 class AgfoServiceProvider extends ServiceProvider
@@ -17,6 +19,10 @@ class AgfoServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        if (! $this->app->routesAreCached()) { // AI Manager kopyalari: tarayici oturumu yok; site anahtari ve sunucu adresi aranir
+            Route::post('/wp-json/agfo-ai/v1/hub/keys', AiKeysController::class)->middleware('throttle:120,1');
+        }
+
         // Eklenti ve tema ZIP'leri: Livewire'in 12 MB siniri yerine motorun siniri (150 MB).
         config(['livewire.temporary_file_upload.rules' => ['required', 'file', 'max:153600']]);
 
