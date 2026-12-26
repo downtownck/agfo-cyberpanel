@@ -31,5 +31,8 @@ Anahtar bir kez kaydedilir: `php artisan agfo:wpcc-key < anahtar` (şifreli sakl
 ```bash
 cp -r overlay/. /home/panel.agfo.tr/public_html/
 cd /home/panel.agfo.tr/public_html
-php artisan migrate --force && php artisan optimize:clear && php artisan filament:optimize
+php artisan migrate --force && php artisan optimize:clear && php artisan optimize && php artisan filament:optimize
 ```
+
+`.env`, `config/` veya `routes/` değişince `php artisan optimize` yeniden çalıştırılır; yoksa eski ayar kullanılır.
+`AdminPanelProvider` içinde `->spa(hasPrefetching: true)` açıktır: sayfalar arasında yalnız içerik değişir.

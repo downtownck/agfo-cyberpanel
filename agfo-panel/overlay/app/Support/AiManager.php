@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 /**
@@ -34,13 +35,19 @@ class AiManager
     /** @return array<string, mixed> */
     public static function info(): array
     {
-        return self::request('get', '/editor/info');
+        return self::remember('info');
     }
 
     /** @return array<string, mixed> */
     public static function models(): array
     {
-        return self::request('get', '/editor/models');
+        return self::remember('models');
+    }
+
+    /** Sablon ve model listeleri seyrek degisir; sayfa her acilista uzak siteyi beklemesin. @return array<string, mixed> */
+    private static function remember(string $what): array
+    {
+        return Cache::remember('ai:'.$what.':'.md5(self::url()), 600, fn (): array => self::request('get', '/editor/'.$what));
     }
 
     /** @return array<string, mixed> */

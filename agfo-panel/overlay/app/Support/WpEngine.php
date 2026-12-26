@@ -15,6 +15,9 @@ class WpEngine
 {
     public const KEY = 'wpcc_key';
 
+    /** @var array<string, array<string, mixed>> */
+    private static array $memo = [];
+
     public const SERVERS = ['netcup' => 'Netcup', 'hetzner' => 'Hetzner'];
 
     /** Motorun saati (sunucu saati) Turkiye saatine cevrilir. */
@@ -66,13 +69,15 @@ class WpEngine
     /** @return array<string, mixed> */
     private static function cached(string $name, string $path, int $seconds = 300): array
     {
-        return Cache::remember('wpcc:'.$name, $seconds, fn () => self::call('GET', $path));
+        // Ayni istekte birden cok kez okunur (menudeki sayi, dugmeler, liste); veritabanina bir kez gidilir.
+        return self::$memo[$name] ??= Cache::remember('wpcc:'.$name, $seconds, fn () => self::call('GET', $path));
     }
 
     public static function forget(string ...$names): void
     {
         foreach ($names as $name) {
             Cache::forget('wpcc:'.$name);
+            unset(self::$memo[$name]);
         }
     }
 
