@@ -93,10 +93,10 @@ class WpRecovery extends Page implements HasTable
     }
 
     /** @return array<string, string> */
-    private function activePlugins(array $record): array
+    private function plugins(array $record, string $which): array
     {
         try {
-            $list = WpEngine::recoveryStatus($record['server'], $record['domain'])['active'] ?? [];
+            $list = WpEngine::recoveryStatus($record['server'], $record['domain'])[$which] ?? [];
         } catch (\Throwable $e) {
             Notification::make()->danger()->title('Eklentiler okunamadı')->body($e->getMessage())->persistent()->send();
 
@@ -157,9 +157,17 @@ class WpRecovery extends Page implements HasTable
                         ->modalSubmitActionLabel('Kapat')->modalCancelActionLabel('Vazgeç')
                         ->schema(fn (array $record): array => [
                             Select::make('plugin')->label('Eklenti')->required()->searchable()
-                                ->options($this->activePlugins($record)),
+                                ->options($this->plugins($record, 'active')),
                         ])
                         ->action(fn (array $record, array $data) => $this->run($record, 'deactivate', (string) $data['plugin'])),
+                    Action::make('activate')->label('Eklenti aç')->icon('heroicon-o-play')
+                        ->modalHeading(fn (array $record): string => $record['domain'].' · Eklenti aç')
+                        ->modalSubmitActionLabel('Aç')->modalCancelActionLabel('Vazgeç')
+                        ->schema(fn (array $record): array => [
+                            Select::make('plugin')->label('Eklenti')->required()->searchable()
+                                ->options($this->plugins($record, 'inactive')),
+                        ])
+                        ->action(fn (array $record, array $data) => $this->run($record, 'activate', (string) $data['plugin'])),
                     ...$ops,
                     Action::make('clear_mode')->label('Kurtarma modunu temizle')->icon('heroicon-o-check')
                         ->visible(fn (array $record): bool => ! empty($record['mode']))

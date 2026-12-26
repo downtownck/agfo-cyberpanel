@@ -1114,6 +1114,23 @@ def _active(s):
     return list(v.values()) if isinstance(v, dict) else list(v or [])
 
 
+def _inactive(s, active):
+    """Installed but not active plugins as "folder/main.php"."""
+    base = os.path.join(s["root"], "wp-content", "plugins")
+    out = []
+    for slug in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        p = os.path.join(base, slug)
+        if not os.path.isdir(p) or os.path.islink(p):
+            continue
+        for f in sorted(os.listdir(p)):
+            full = slug + "/" + f
+            if f.endswith(".php") and PLUGIN_FILE_RE.match(full) and read_header(os.path.join(p, f), {"Plugin Name": "name"}).get("name"):
+                if full not in active:
+                    out.append(full)
+                break
+    return out
+
+
 def _set_active(s, plugins):
     r = _wpr(s, "option", "update", "active_plugins", json.dumps(sorted(dict.fromkeys(plugins))), "--format=json")
     if r is None or r.returncode != 0:
@@ -1130,7 +1147,7 @@ def _tail(path, lines=40):
         return []
 
 
-EARLY_LOADERS = ("agfo-mesh-failsafe-loader.php", "agfo-failsafe-recovery.php", "failsafe.php", "safe.php")
+EARLY_LOADERS = ("agfo-mesh-failsafe-loader.php", "agfo-failsafe-recovery.php", "failsafe.php", "fail-safe.php", "safe.php")
 
 
 def early_loader(content):
@@ -1163,8 +1180,10 @@ def act_rec_status(req):
     row = _rec_light(domain, s)
     content = os.path.join(s["root"], "wp-content")
     dec = _opt(s, FS_DECISION, {}) or {}
+    active = _active(s)
     row.update({
-        "active": _active(s),
+        "active": active,
+        "inactive": _inactive(s, active),
         "theme": _opt(s, "stylesheet", ""),
         "decision": {"time": dec.get("time"), "error": dec.get("error"), "best": dec.get("best"), "candidates": (dec.get("candidates") or [])[:8]} if isinstance(dec, dict) else {},
         "last_plugin": _opt(s, FS_LAST, None),
@@ -1202,7 +1221,17 @@ def act_rec_action(req):
                 if not main:
                     raise ValueError("Eklenti bulunamadı")
                 full = target + "/" + main
-            _set_active(s, active + [full]); done.append("açıldı: " + full)
+            if not os.path.isfile(os.path.join(s["root"], "wp-content", "plugins", full)):
+                raise ValueError("Eklenti bulunamadı")
+            st0 = http_probe(domain)
+            _set_active(s, active + [full])
+            purge_cache(domain, s["user"])
+            st1 = http_probe(domain)
+            if (st1[2] or st1[0] >= 500 or not st1[0]) and not (st0[2] or st0[0] >= 500 or not st0[0]):
+                _set_active(s, active)
+                purge_cache(domain, s["user"])
+                raise ValueError("Site hata verdi (HTTP %s), eklenti yeniden kapatıldı" % st1[0])
+            done.append("açıldı: " + full)
     elif op == "disable_suspects":
         dec = _opt(s, FS_DECISION, {}) or {}
         ids = [c.get("id") for c in ([dec.get("best")] if dec.get("best") else []) + (dec.get("candidates") or []) if c and c.get("type") == "plugin"]
@@ -1241,6 +1270,14 @@ def act_rec_action(req):
             _wpr(s, "option", "update", k, defaults[0])
         done.append("tema: " + defaults[0])
         mode("theme_switched", defaults[0])
+    elif op == "install_loader":
+        have = early_loader(os.path.join(s["root"], "wp-content"))
+        if have:
+            raise ValueError("Çökme koruması zaten var: " + have)
+        act_mesh_join({"site": domain})
+        if not early_loader(os.path.join(s["root"], "wp-content")):
+            raise RuntimeError("Çökme koruması kurulamadı")
+        done.append("çökme koruması kuruldu")
     elif op == "clear_mode":
         _wpr(s, "option", "delete", FS_MODE); done.append("kurtarma modu temizlendi")
     else:

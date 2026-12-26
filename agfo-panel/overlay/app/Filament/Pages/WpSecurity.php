@@ -107,6 +107,19 @@ class WpSecurity extends Page implements HasTable
                 Action::make('enable')->label('Aç')->icon('heroicon-o-lock-closed')
                     ->visible(fn (array $record): bool => $record['level'] === 'off')
                     ->action(fn (array $record) => $this->run($record, 'enable', 'açıldı')),
+                Action::make('loader')->label('Çökme koruması kur')->icon('heroicon-o-lifebuoy')->color('warning')
+                    ->visible(fn (array $record): bool => ! ($record['loader'] ?? ''))
+                    ->requiresConfirmation()->modalDescription(null)
+                    ->action(function (array $record): void {
+                        try {
+                            WpEngine::recoveryDo($record['server'], $record['domain'], 'install_loader');
+                            Notification::make()->success()->title($record['domain'].' · çökme koruması kuruldu')->send();
+                        } catch (\Throwable $e) {
+                            Notification::make()->danger()->title($record['domain'])->body($e->getMessage())->persistent()->send();
+                        }
+                        WpEngine::forget('guard');
+                        $this->flushCachedTableRecords();
+                    }),
                 ActionGroup::make([
                     Action::make('log')->label('Kayıt')->icon('heroicon-o-document-text')
                         ->visible(fn (array $record): bool => (bool) $record['installed'])

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6.1 — 2026-12-26
+
+- Kurtarma: kapalı eklentiler listesi. Eklenti açılınca site hata verirse eklenti yeniden kapatılır.
+- Kurtarma: çökme koruması (Mesh Fail-Safe yükleyicisi) tek işlemle kurulur; `fail-safe.php` adı da tanınır.
+
 ## 2.6.0 — 2026-12-26
 
 - Güvenlik motoru: iki sunucudaki her WordPress sitesinde yönetici korumasının (mu-plugin) durumu; kur, güncelle, aç, kapat, kaldır. Kurulum site kullanıcısıyla yapılır, site hata verirse geri alınır. Koruma dosyası depoda yoktur, `/var/lib/agfo/deploy-center/guard/` altında durur.
