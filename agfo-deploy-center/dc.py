@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.9.0"
+APP_VERSION = "2.10.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -1064,6 +1064,22 @@ def rec(server, action, **kw):
         raise RuntimeError(r.get("error") or "ajan hatası")
     if action == "rec_action":
         audit("recovery", server=server, site=kw.get("site"), op=kw.get("op"), plugin=kw.get("plugin"), done=r.get("done"), http=r.get("http"))
+    return r
+
+
+# ---------------------------------------------------------------------- 2.10.0: snippets
+def snip(site, op, sid=0, active=False, body=None, actor="cli"):
+    inv = jload(INVENTORY, {"sites": {}})["sites"].get(site)
+    if not inv:
+        raise ValueError("site bilinmiyor")
+    push_agent(inv["server"])
+    data = json.dumps(body).encode() if op == "save" else None
+    r = agent(inv["server"], {"action": "snip", "site": site, "op": op, "id": int(sid or 0), "active": bool(active)}, data=data, timeout=300)
+    if op not in ("list", "get"):
+        audit("snippet", op=op, site=site, id=r.get("id") or sid, active=bool(active), ok=bool(r.get("ok")), error=r.get("error", ""),
+              title=(body or {}).get("title", ""), sha256=hashlib.sha256(str((body or {}).get("code", "")).encode()).hexdigest() if body else "", actor=actor)
+    if not r.get("ok") and not r.get("undone"):
+        raise ValueError(re.sub(r"^(ValueError|RuntimeError): ", "", str(r.get("error") or "ajan hatası")))
     return r
 
 

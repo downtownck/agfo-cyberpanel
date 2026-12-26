@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.0 — 2026-12-26
+
+- Snippet Editor kodları AGFO Panel'den düzenlenir ve siteye gönderilir. Kod siteye yazılmadan önce sitenin PHP sürümüyle denetlenir; site hata verirse eski hâli geri konur.
+- Snippet API'si yalnız yerel bağlantıda (AGFO Panel) açıktır.
+
 ## 2.9.0 — 2026-12-26
 
 - Her eklenti için canlı site ile geliştirme sitesi ayrı ayrı seçilir ve kaydedilir.

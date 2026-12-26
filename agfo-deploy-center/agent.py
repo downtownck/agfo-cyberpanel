@@ -1530,7 +1530,220 @@ def act_guard_set(req):
     return {"ok": True, "http": after[0], "row": _guard_row(domain, s)}
 
 
-ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
+# ------------------------------------------------------------------ 2.10.0: AGFO Snippet Editor, edited from the panel
+SNIP_LOC = ("functions", "header", "footer")
+# Runs as the site user in WordPress without plugins or theme, so a snippet never executes while it is being edited
+# and a broken site can still be repaired. Storage format is that of AGFO Snippet Editor 2.9.x.
+SNIP_PHP = r"""<?php
+$P = json_decode(base64_decode('__P__'), true);
+$T = 'agfo_snippet';
+$out = function ($a) { echo "\nAGFOSNIP" . base64_encode(json_encode($a, JSON_INVALID_UTF8_SUBSTITUTE)) . "\n"; };
+$fail = function ($m) use ($out) { $out(array('ok' => false, 'error' => $m)); exit; };
+$path = function ($id) { return WP_CONTENT_DIR . '/agfo-snippets/snippet-' . (int) $id . '.php'; };
+$build = function ($c) {
+    $c = html_entity_decode((string) $c, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $c = str_replace(array("\r\n", "\r"), "\n", $c);
+    $c = trim(preg_replace('/^\xEF\xBB\xBF/', '', $c));
+    if (preg_match('/^```(?:php)?\s*(.*?)\s*```$/is', $c, $m)) { $c = trim($m[1]); }
+    $c = trim(preg_replace('/^\s*php\s*\n/i', '', $c)) . "\n";
+    return preg_match('/^\s*<\?(?:php|=)?\b/i', $c) ? $c : "<?php\n" . $c;
+};
+$write = function ($id, $text) use ($path) {
+    $f = $path($id);
+    wp_mkdir_p(dirname($f));
+    $tmp = $f . '.' . wp_generate_password(8, false) . '.tmp';
+    if (file_put_contents($tmp, $text, LOCK_EX) !== strlen($text) || !rename($tmp, $f)) { @unlink($tmp); return false; }
+    return true;
+};
+$row = function ($p) use ($path) {
+    $m = function ($k) use ($p) { return get_post_meta($p->ID, $k, true); };
+    return array('id' => (int) $p->ID, 'title' => (string) $p->post_title, 'status' => $p->post_status, 'active' => '1' === (string) $m('_agfo_active'),
+        'location' => (string) ($m('_agfo_location') ?: 'functions'), 'priority' => (int) ($m('_agfo_priority') ?: 10),
+        'error' => (string) $m('_agfo_last_error'), 'type' => (string) ($m('_agfo_pro_type') ?: 'php'), 'locked' => '1' === (string) $m('_agfo_sn_locked'),
+        'modified' => (string) $p->post_modified, 'size' => strlen((string) $p->post_content), 'file' => is_file($path($p->ID)));
+};
+$load = function ($id) use ($T, $fail) {
+    $p = get_post((int) $id);
+    if (!$p || $p->post_type !== $T || in_array($p->post_status, array('trash', 'auto-draft'), true)) { $fail('Snippet bulunamadı'); }
+    return $p;
+};
+$put = function ($id, $d) use ($T) {
+    kses_remove_filters();
+    $a = array('post_type' => $T, 'post_status' => $d['status'], 'post_title' => $d['title'], 'post_content' => $d['code']);
+    if ($id) { $a['ID'] = (int) $id; } else {
+        $u = get_users(array('role' => 'administrator', 'number' => 1, 'fields' => 'ID', 'orderby' => 'ID'));
+        $a['post_author'] = $u ? (int) $u[0] : 0;
+    }
+    $r = $id ? wp_update_post(wp_slash($a), true) : wp_insert_post(wp_slash($a), true);
+    if (is_wp_error($r)) { return $r; }
+    clean_post_cache($r);
+    if ((string) get_post($r)->post_content !== (string) $d['code']) {
+        global $wpdb;
+        $wpdb->update($wpdb->posts, array('post_content' => $d['code']), array('ID' => $r));
+        clean_post_cache($r);
+        if ((string) get_post($r)->post_content !== (string) $d['code']) { return new WP_Error('code', 'Kod eksiksiz kaydedilemedi'); }
+    }
+    update_post_meta($r, '_agfo_active', $d['active'] ? '1' : '0');
+    update_post_meta($r, '_agfo_location', $d['location']);
+    update_post_meta($r, '_agfo_priority', (int) $d['priority']);
+    return (int) $r;
+};
+$op = $P['op'];
+if ($op === 'list') {
+    $rows = array();
+    foreach (get_posts(array('post_type' => $T, 'post_status' => array('publish', 'draft', 'private', 'pending', 'future'), 'numberposts' => 500, 'orderby' => 'title', 'order' => 'ASC', 'suppress_filters' => true)) as $p) { $rows[] = $row($p); }
+    $out(array('ok' => true, 'rows' => $rows, 'safe_mode' => (bool) get_option('agfo_sn_pro_safe_mode')));
+} elseif ($op === 'get') {
+    $p = $load($P['id']);
+    $h = array();
+    foreach ((array) get_post_meta($p->ID, '_agfo_sn_history', true) as $x) {
+        if (is_array($x) && isset($x['code'])) { $h[] = array('time' => (int) ($x['time'] ?? 0), 'title' => (string) ($x['title'] ?? ''), 'code' => (string) $x['code']); }
+    }
+    $out(array('ok' => true, 'history' => $h, 'code' => (string) $p->post_content, 'base' => md5((string) $p->post_content)) + $row($p));
+} elseif ($op === 'build') {
+    $out(array('ok' => true, 'file' => base64_encode($build($P['code']))));
+} elseif ($op === 'save' || $op === 'toggle') {
+    $id = (int) ($P['id'] ?? 0);
+    $prev = null;
+    if ($id) {
+        $p = $load($id);
+        $r = $row($p);
+        if ($r['locked']) { $fail('Snippet kilitli'); }
+        if ($r['type'] !== 'php') { $fail('Yalnız PHP snippet düzenlenir'); }
+        if ($op === 'save' && !hash_equals(md5((string) $p->post_content), (string) ($P['base'] ?? ''))) { $fail('Kod siz açtıktan sonra değişmiş. Sayfayı yenileyin.'); }
+        $f = $path($id);
+        $prev = array('title' => $p->post_title, 'code' => $p->post_content, 'status' => $p->post_status, 'active' => $r['active'], 'location' => $r['location'],
+            'priority' => $r['priority'], 'error' => $r['error'], 'file' => is_file($f) ? base64_encode(file_get_contents($f)) : null, 'history' => get_post_meta($id, '_agfo_sn_history', true));
+        if ($op === 'toggle') { $P = array('title' => $p->post_title, 'code' => $p->post_content, 'location' => $r['location'], 'priority' => $r['priority']) + $P; }
+        elseif (trim($p->post_content) !== '' && ($p->post_content !== $P['code'] || $p->post_title !== $P['title'])) {
+            $h = is_array($prev['history']) ? $prev['history'] : array();
+            array_unshift($h, array('time' => time(), 'title' => $p->post_title, 'code' => $p->post_content, 'active' => $r['active'] ? '1' : '0', 'location' => $r['location'], 'priority' => $r['priority'], 'error' => $r['error']));
+            update_post_meta($id, '_agfo_sn_history', wp_slash(array_slice($h, 0, 5)));
+        }
+    } elseif ($op === 'toggle') { $fail('Snippet bulunamadı'); }
+    $new = $put($id, array('status' => 'publish', 'title' => $P['title'], 'code' => $P['code'], 'active' => !empty($P['active']), 'location' => $P['location'], 'priority' => $P['priority']));
+    if (is_wp_error($new)) { $fail($new->get_error_message()); }
+    delete_post_meta($new, '_agfo_last_error');
+    $done = $write($new, $build($P['code']));
+    delete_option('agfo_sn_manifest');
+    $out(array('ok' => $done, 'error' => $done ? '' : 'Snippet dosyası yazılamadı', 'id' => $new, 'prev' => $prev, 'base' => md5((string) get_post($new)->post_content)));
+} elseif ($op === 'undo') {
+    $id = (int) $P['id'];
+    $v = $P['prev'];
+    if ($v) {
+        $r = $put($id, $v);
+        if ($v['file'] !== null) { $write($id, base64_decode($v['file'])); } else { @unlink($path($id)); }
+        if (is_array($v['history'])) { update_post_meta($id, '_agfo_sn_history', wp_slash($v['history'])); } else { delete_post_meta($id, '_agfo_sn_history'); }
+        if ($v['error'] !== '') { update_post_meta($id, '_agfo_last_error', wp_slash($v['error'])); } else { delete_post_meta($id, '_agfo_last_error'); }
+    } else { $r = update_post_meta($id, '_agfo_active', '0'); }
+    delete_option('agfo_sn_manifest');
+    $out(array('ok' => !is_wp_error($r)));
+} elseif ($op === 'trash') {
+    $p = $load($P['id']);
+    if ($row($p)['locked']) { $fail('Snippet kilitli'); }
+    update_post_meta($p->ID, '_agfo_active', '0');
+    $r = wp_trash_post($p->ID);
+    delete_option('agfo_sn_manifest');
+    $out(array('ok' => (bool) $r, 'error' => $r ? '' : 'Silinemedi'));
+}
+"""
+
+
+def _snip(s, **p):
+    php = next((c for c in PHP_CANDIDATES if os.path.isfile(c)), None)
+    if not php or not os.path.isfile("/usr/bin/wp") or not s.get("user") or s["user"] == "root":
+        raise RuntimeError("wp-cli ya da site kullanıcısı yok")
+    code = SNIP_PHP.replace("__P__", base64.b64encode(json.dumps(p).encode()).decode())
+    r = subprocess.run(["sudo", "-u", s["user"], php, "/usr/bin/wp", "--skip-plugins", "--skip-themes", "--path=" + s["root"], "eval-file", "-"],
+                       input=code.encode(), capture_output=True, timeout=90)
+    m = re.findall(r"^AGFOSNIP([A-Za-z0-9+/=]+)$", r.stdout.decode("utf-8", "replace"), re.M)
+    if not m:
+        raise RuntimeError("Site yanıt vermedi: " + (r.stderr.decode("utf-8", "replace").strip()[-200:] or "kod %s" % r.returncode))
+    res = json.loads(base64.b64decode(m[-1]))
+    if not res.get("ok"):
+        raise ValueError(res.get("error") or "Olmadı")
+    return res
+
+
+def _snip_lint(s, domain, text):
+    v = php_version(domain).replace(".", "")
+    php = next((c for c in ("/usr/local/lsws/lsphp%s/bin/php" % v,) + PHP_CANDIDATES if os.path.isfile(c)), None)
+    r = subprocess.run(["sudo", "-u", s["user"], php, "-d", "display_errors=1", "-d", "log_errors=0", "-l"], input=text, capture_output=True, timeout=30)
+    if r.returncode != 0:
+        msg = next((x for x in (r.stdout + r.stderr).decode("utf-8", "replace").splitlines() if " on line " in x), "PHP hatası")
+        raise ValueError(re.sub(r" in (Standard input code|php://stdin|-) on line ", ", satır ", msg)[:300])
+
+
+def _snip_probe(domain):
+    rows = []
+    for u in ("/?agfo_sn=%d" % int(time.time()), "/wp-login.php"):
+        st, body = http_status("https://%s%s" % (domain, u))
+        rows.append({"http": st, "bad": st == 0 or st >= 500 or any(m in body for m in FATAL_MARKERS), "len": len(body)})
+    return rows
+
+
+def _snip_broken(before, after):
+    for b, a in zip(before, after):
+        if a["bad"] and not b["bad"]:
+            return "Site hata verdi (HTTP %s)" % a["http"]
+        if b["http"] == a["http"] == 200 and b["len"] > 2000 and a["len"] < 200:
+            return "Sayfa boş geldi"
+    return ""
+
+
+def act_snip(req):
+    domain, s = site_of(req.get("site"))
+    op = str(req.get("op") or "")
+    if op == "list":
+        res = _snip(s, op="list")
+        res["engine"] = any(p.split("/")[0] == "agfo-snippet-editor" for p in _active(s))
+        return res
+    sid = int(req.get("id") or 0)
+    if op == "get":
+        return _snip(s, op="get", id=sid)
+    if op == "trash":
+        res = _snip(s, op="trash", id=sid)
+        purge_cache(domain, s["user"])
+        return res
+    if op not in ("save", "toggle"):
+        raise ValueError("Bilinmeyen işlem")
+    p = {"op": op, "id": sid, "active": bool(req.get("active"))}
+    if op == "save":
+        d = json.loads(sys.stdin.buffer.read(4 * 1024 * 1024).decode("utf-8"))
+        p.update(title=str(d.get("title") or "").strip()[:200], code=str(d.get("code") or ""), base=str(d.get("base") or ""),
+                 location=d.get("location"), priority=max(1, min(999, int(d.get("priority") or 10))))
+        if not p["title"] or not p["code"].strip():
+            raise ValueError("Ad ve kod gerekli")
+        if p["location"] not in SNIP_LOC:
+            raise ValueError("Yer geçersiz")
+        code = p["code"]
+    else:
+        code = _snip(s, op="get", id=sid)["code"]
+    if p["active"] or op == "save":
+        _snip_lint(s, domain, base64.b64decode(_snip(s, op="build", code=code)["file"]))
+    engine = any(x.split("/")[0] == "agfo-snippet-editor" for x in _active(s))
+    before = _snip_probe(domain) if engine else []
+    res = _snip(s, **p)
+    if not engine:
+        return {"ok": True, "id": res["id"], "base": res["base"], "engine": False}
+    time.sleep(3)  # opcache looks at file times every 2 seconds
+    purge_cache(domain, s["user"])
+    why = _snip_broken(before, _snip_probe(domain))
+    now_ = _snip(s, op="get", id=res["id"])
+    if p["active"] and not now_["active"]:
+        why = now_["error"] or why or "Site snippet'i durdurdu"
+    if why:
+        _snip(s, op="undo", id=res["id"], prev=res["prev"])
+        time.sleep(3)
+        purge_cache(domain, s["user"])
+        again = _snip_broken(before, _snip_probe(domain))
+        return {"ok": False, "error": "%s. %s%s" % (why[:300].rstrip("."), "Eski hâli geri konuldu." if res["prev"] else "Snippet kapalı olarak kaydedildi.",
+                                                  " SİTE HÂLÂ HATALI, Kurtarma ekranına bakın." if again else ""), "id": res["id"], "undone": True,
+                "base": p.get("base", "") if res["prev"] else res["base"]}
+    return {"ok": True, "id": res["id"], "base": res["base"], "engine": True}
+
+
+ACTIONS = {"snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,

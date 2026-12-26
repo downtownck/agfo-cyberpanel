@@ -142,6 +142,24 @@ class WpEngine
         return (int) (self::call('POST', '/api/main-sites', ['items' => $items])['changed'] ?? 0);
     }
 
+    /** @return array<string, mixed> */
+    public static function snippets(string $site): array
+    {
+        return self::call('GET', '/api/snip', ['site' => $site]);
+    }
+
+    /** @return array<string, mixed> */
+    public static function snippet(string $site, int $id): array
+    {
+        return self::call('GET', '/api/snip', ['site' => $site, 'id' => $id]);
+    }
+
+    /** Site hata verirse motor eski hali geri koyar ve ok=false doner. @return array<string, mixed> */
+    public static function snippetDo(string $op, string $site, int $id, array $data = []): array
+    {
+        return self::call('POST', '/api/snip', ['op' => $op, 'site' => $site, 'id' => $id] + $data);
+    }
+
     /** @return array<int, array<string, mixed>> */
     public static function jobs(): array
     {
