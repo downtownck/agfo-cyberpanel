@@ -70,6 +70,13 @@ class WpSnippetEdit extends Page
                 $this->error = $e->getMessage();
             }
         }
+        if (! $this->id && ($lib = (string) request()->query('lib', ''))) {
+            try {
+                $row = array_merge($row, array_intersect_key(WpEngine::libraryGet($lib), array_flip(['title', 'code', 'location'])));
+            } catch (\Throwable $e) {
+                $this->error = $e->getMessage();
+            }
+        }
         $this->form->fill(['site' => $this->site ?: null] + array_intersect_key($row, array_flip(['title', 'code', 'location', 'priority', 'active'])));
     }
 
@@ -140,6 +147,23 @@ class WpSnippetEdit extends Page
     {
         return [
             Action::make('back')->label('Liste')->icon('heroicon-o-arrow-left')->color('gray')->url(WpSnippets::getUrl()),
+            Action::make('library')->label('Kütüphaneye ekle')->icon('heroicon-o-bookmark')->color('gray')
+                ->visible(fn (): bool => ! $this->error)
+                ->modalSubmitActionLabel('Ekle')->modalCancelActionLabel('Vazgeç')
+                ->fillForm(fn (): array => ['title' => $this->data['title'] ?? '', 'cat' => 'Diğer'])
+                ->schema([
+                    TextInput::make('title')->label('Ad')->required()->maxLength(200),
+                    Select::make('cat')->label('Kategori')->options(WpLibrary::CATEGORIES)->required(),
+                    TextInput::make('desc')->label('Ne yapar')->maxLength(300),
+                ])
+                ->action(function (array $data): void {
+                    try {
+                        WpEngine::libraryPut($data + ['code' => (string) ($this->data['code'] ?? ''), 'location' => $this->data['location'] ?? 'functions', 'shelf' => 'library']);
+                        Notification::make()->success()->title('Kütüphaneye eklendi')->send();
+                    } catch (\Throwable $e) {
+                        $this->fail($e);
+                    }
+                }),
             Action::make('history')->label('Önceki sürümler')->icon('heroicon-o-clock')->color('gray')
                 ->visible(fn (): bool => $this->id > 0 && ! $this->error)
                 ->modalSubmitActionLabel('Düzenleyiciye al')->modalCancelActionLabel('Vazgeç')

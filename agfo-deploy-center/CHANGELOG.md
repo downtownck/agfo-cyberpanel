@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.11.0 — 2026-12-26
+
+- Snippet kütüphanesi: kodlar sunucuda tutulur, AGFO Panel'den aranır ve siteye gönderilir. Kütüphane ve arşiv rafları ayrıdır.
+
 ## 2.10.1 — 2026-12-26
 
 - Snippet değişiklik saati UTC olarak verilir; panel Türkiye saatine çevirir.

@@ -23,7 +23,7 @@ class WpJobs extends Page
 
     protected static ?string $slug = 'wordpress/isler';
 
-    protected static ?int $navigationSort = 8;
+    protected static ?int $navigationSort = 9;
 
     protected string $view = 'filament.pages.wp-jobs';
 

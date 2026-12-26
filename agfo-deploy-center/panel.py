@@ -377,6 +377,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, dc.rec_sites())
             if u.path == "/api/rec/status":
                 return self.send_json(200, dc.rec(q.get("server", ""), "rec_status", site=q.get("site", "")))
+            if u.path == "/api/lib" and isinstance(self, LocalH):
+                return self.send_json(200, dc.lib_get(q["id"]) if q.get("id") else {"rows": dc.lib_list()})
             if u.path == "/api/snip" and isinstance(self, LocalH):
                 return self.send_json(200, dc.snip(q.get("site", ""), "get" if q.get("id") else "list", q.get("id") or 0))
             if u.path == "/api/backups":
@@ -572,6 +574,8 @@ class H(BaseHTTPRequestHandler):
                     if slugs:
                         done += len(dc.set_archived(slugs, kind, data.get("archived", True) is not False))
                 return self.send_json(200, {"ok": True, "count": done})
+            if path == "/api/lib" and isinstance(self, LocalH):
+                return self.send_json(200, dc.lib_delete(data.get("id"), actor) if data.get("op") == "delete" else dc.lib_put(data, actor))
             if path == "/api/snip" and isinstance(self, LocalH):
                 if data.get("op") not in ("save", "toggle", "trash"):
                     raise ValueError("işlem geçersiz")
@@ -608,9 +612,9 @@ class PanelServer(ThreadingHTTPServer):
 class LocalH(H):
     """2.6.0: loopback API for AGFO Panel (Filament). Bearer key instead of a browser session; listed paths only."""
     GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job",
-              "/api/overview", "/api/plan", "/api/backups", "/api/snip"}
+              "/api/overview", "/api/plan", "/api/backups", "/api/snip", "/api/lib"}
     POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan",
-               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip"}
+               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip", "/api/lib"}
 
     def ip(self):
         return "agfo-panel"

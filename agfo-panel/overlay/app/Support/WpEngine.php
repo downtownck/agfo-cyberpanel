@@ -161,6 +161,28 @@ class WpEngine
     }
 
     /** @return array<int, array<string, mixed>> */
+    public static function library(): array
+    {
+        return self::call('GET', '/api/lib')['rows'] ?? [];
+    }
+
+    /** @return array<string, mixed> */
+    public static function libraryGet(string $id): array
+    {
+        return self::call('GET', '/api/lib', ['id' => $id]);
+    }
+
+    public static function libraryPut(array $data): string
+    {
+        return (string) self::call('POST', '/api/lib', $data)['id'];
+    }
+
+    public static function libraryDelete(string $id): void
+    {
+        self::call('POST', '/api/lib', ['op' => 'delete', 'id' => $id]);
+    }
+
+    /** @return array<int, array<string, mixed>> */
     public static function jobs(): array
     {
         return self::call('GET', '/api/jobs')['jobs'] ?? [];

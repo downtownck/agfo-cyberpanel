@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.10.1"
+APP_VERSION = "2.11.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -1081,6 +1081,79 @@ def snip(site, op, sid=0, active=False, body=None, actor="cli"):
     if not r.get("ok") and not r.get("undone"):
         raise ValueError(re.sub(r"^(ValueError|RuntimeError): ", "", str(r.get("error") or "ajan hatası")))
     return r
+
+
+# ---------------------------------------------------------------------- 2.11.0: snippet library
+LIB = os.path.join(STATE, "snippet-library")
+LIB_INDEX = os.path.join(LIB, "index.json")
+LIB_ID = re.compile(r"^[a-f0-9]{12}$")
+
+
+def _lib_file(i):
+    if not LIB_ID.match(str(i or "")):
+        raise ValueError("kayıt geçersiz")
+    return os.path.join(LIB, i + ".php")
+
+
+def lib_list():
+    return sorted((dict(v, id=k) for k, v in jload(LIB_INDEX, {}).items()), key=lambda x: x["title"].lower())
+
+
+def lib_get(i):
+    path, row = _lib_file(i), jload(LIB_INDEX, {}).get(i)
+    if not row:
+        raise ValueError("kayıt bulunamadı")
+    with open(path, encoding="utf-8", newline="") as fh:
+        return dict(row, id=i, code=fh.read())
+
+
+def lib_put(data, actor="cli"):
+    """Add or update one entry. Only given fields change on an existing entry."""
+    i = data.get("id") or hashlib.sha256(os.urandom(16)).hexdigest()[:12]
+    path = _lib_file(i)
+    with LOCK:
+        idx = jload(LIB_INDEX, {})
+        old = idx.get(i)
+        if data.get("id") and not old:
+            raise ValueError("kayıt bulunamadı")
+        row = dict(old or {"desc": "", "cat": "Diğer", "shelf": "library", "location": "functions", "sources": [], "added": now()})
+        for k, n in (("title", 200), ("desc", 300), ("cat", 40)):
+            if data.get(k) is not None:
+                row[k] = str(data[k]).strip()[:n]
+        for k, ok in (("shelf", ("library", "archive")), ("location", ("functions", "header", "footer"))):
+            if data.get(k) is not None:
+                if data[k] not in ok:
+                    raise ValueError("değer geçersiz")
+                row[k] = data[k]
+        code = data.get("code")
+        if not row.get("title") or (not old and not str(code or "").strip()):
+            raise ValueError("Ad ve kod gerekli")
+        os.makedirs(LIB, mode=0o700, exist_ok=True)
+        if code is not None:
+            fd = os.open(path + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+                fh.write(str(code))
+            os.replace(path + ".tmp", path)
+            row["size"] = len(str(code).encode())
+        row["updated"] = now()
+        idx[i] = row
+        jsave(LIB_INDEX, idx)
+    audit("library_put", id=i, title=row["title"], shelf=row["shelf"], actor=actor)
+    return {"ok": True, "id": i}
+
+
+def lib_delete(i, actor="cli"):
+    path = _lib_file(i)
+    with LOCK:
+        idx = jload(LIB_INDEX, {})
+        row = idx.pop(i, None)
+        if not row:
+            raise ValueError("kayıt bulunamadı")
+        jsave(LIB_INDEX, idx)
+        if os.path.exists(path):
+            os.unlink(path)
+    audit("library_delete", id=i, title=row["title"], actor=actor)
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------------- CLI
