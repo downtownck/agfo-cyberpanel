@@ -91,7 +91,7 @@ class WpEngine
     /** @return array<string, mixed> */
     public static function recoveryStatus(string $server, string $site): array
     {
-        return Cache::remember('wpcc:rec:'.$site, 60, fn () => self::call('GET', '/api/rec/status', compact('server', 'site')));
+        return Cache::remember('wpcc:rec:'.$site, 60, fn () => self::call('GET', '/api/rec/status', ['server' => $server, 'site' => $site]));
     }
 
     /** @return array<string, mixed> */

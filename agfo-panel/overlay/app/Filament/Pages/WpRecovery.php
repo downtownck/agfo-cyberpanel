@@ -98,6 +98,8 @@ class WpRecovery extends Page implements HasTable
         try {
             $list = WpEngine::recoveryStatus($record['server'], $record['domain'])['active'] ?? [];
         } catch (\Throwable $e) {
+            Notification::make()->danger()->title('Eklentiler okunamadı')->body($e->getMessage())->persistent()->send();
+
             return [];
         }
 
