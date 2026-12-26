@@ -688,9 +688,11 @@ class PanelServer(ThreadingHTTPServer):
 class LocalH(H):
     """2.6.0: loopback API for AGFO Panel (Filament). Bearer key instead of a browser session; listed paths only."""
     GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job",
-              "/api/overview", "/api/plan", "/api/backups", "/api/snip", "/api/lib"}
+              "/api/overview", "/api/plan", "/api/backups", "/api/snip", "/api/lib",
+              "/api/template", "/api/wp/free", "/api/wpb/sites", "/api/wpb/list", "/api/wpb/job"}
     POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan",
-               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip", "/api/lib", "/api/update", "/api/mesh-auto"}
+               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip", "/api/lib", "/api/update", "/api/mesh-auto",
+               "/api/upload", "/api/archive", "/api/template/apply", "/api/mesh/install", "/api/wpb/create", "/api/wpb/restore"}
 
     def ip(self):
         return "agfo-panel"

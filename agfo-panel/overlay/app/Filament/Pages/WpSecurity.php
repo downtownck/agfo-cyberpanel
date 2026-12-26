@@ -30,7 +30,7 @@ class WpSecurity extends Page implements HasTable
 
     protected static ?string $slug = 'wordpress/guvenlik';
 
-    protected static ?int $navigationSort = 2;
+    protected static ?int $navigationSort = 5;
 
     protected string $view = 'filament.pages.wp-table';
 

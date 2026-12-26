@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use GuzzleHttp\Psr7\Utils;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -19,6 +20,26 @@ class WpEngine
     private static array $memo = [];
 
     public const SERVERS = ['netcup' => 'Netcup', 'hetzner' => 'Hetzner'];
+
+    /** Saat dilimi yazili zaman (yedekler UTC tutulur). */
+    public static function when(?string $time): string
+    {
+        try {
+            return $time ? Carbon::parse($time)->setTimezone('Europe/Istanbul')->format('d.m.Y H:i') : '';
+        } catch (\Throwable) {
+            return (string) $time;
+        }
+    }
+
+    /** @param int|float|null $bytes */
+    public static function size($bytes): string
+    {
+        return match (true) {
+            $bytes === null => '—',
+            $bytes >= 1e9 => number_format($bytes / 1e9, 1, ',', '.').' GB',
+            default => number_format($bytes / 1e6, 0, ',', '.').' MB',
+        };
+    }
 
     /** Motorun saati (sunucu saati) Turkiye saatine cevrilir. */
     public static function local(?string $time): string
@@ -53,7 +74,12 @@ class WpEngine
             ->connectTimeout(5)
             ->timeout(180);
         try {
-            $res = $method === 'GET' ? $http->get($path, $data) : $http->asJson()->post($path, $data);
+            $res = match ($method) {
+                'GET' => $http->get($path, $data),
+                'UPLOAD' => $http->withHeaders(['X-Filename' => rawurlencode($data['name'])])
+                    ->withBody(Utils::streamFor($data['file']), 'application/zip')->post($path),
+                default => $http->asJson()->post($path, $data),
+            };
         } catch (\Throwable $e) {
             throw new RuntimeException('WP Control Center yanıt vermiyor.');
         }
@@ -140,9 +166,90 @@ class WpEngine
     }
 
     /** @return array<string, mixed> */
-    public static function backups(string $site, string $slug = ''): array
+    public static function backups(string $site, string $slug = '', string $kind = 'plugin'): array
     {
-        return self::call('GET', '/api/backups', ['site' => $site, 'slug' => $slug]);
+        return self::call('GET', '/api/backups', ['site' => $site, 'slug' => $slug, 'kind' => $kind]);
+    }
+
+    /** Bir surumun hangi sitelere gidebilecegi. @return array<string, mixed> */
+    public static function plan(string $kind, string $slug, string $version): array
+    {
+        return self::$memo["plan:$kind:$slug:$version"] ??= self::call('GET', '/api/plan', compact('kind', 'slug', 'version'));
+    }
+
+    /** ZIP motora dosyadan akitilir. @return array<string, mixed> */
+    public static function upload(string $path, string $name): array
+    {
+        self::forget('overview');
+        $file = fopen($path, 'rb');
+        if (! $file) {
+            throw new RuntimeException('Dosya okunamadı.');
+        }
+
+        return self::call('UPLOAD', '/api/upload', ['file' => $file, 'name' => $name]);
+    }
+
+    /** @param array<int, string> $slugs */
+    public static function archive(string $kind, array $slugs, bool $on): int
+    {
+        self::forget('overview');
+
+        return (int) (self::call('POST', '/api/archive', [
+            'items' => array_map(fn (string $s): array => ['kind' => $kind, 'slug' => $s], $slugs), 'archived' => $on,
+        ])['count'] ?? 0);
+    }
+
+    // ---- site yedekleri
+
+    /** @return array<string, mixed> */
+    public static function siteBackups(bool $fresh = false): array
+    {
+        if ($fresh) {
+            self::forget('wpb');
+        }
+
+        return self::cached('wpb', '/api/wpb/sites', 20);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public static function siteBackupList(string $server, string $domain): array
+    {
+        return self::$memo["wpb:$server:$domain"] ??= self::call('GET', '/api/wpb/list', compact('server', 'domain'))['backups'] ?? [];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public static function siteBackupJobs(string $server, string $domain, string $id): array
+    {
+        return self::call('GET', '/api/wpb/job', compact('server', 'domain', 'id'))['jobs'] ?? [];
+    }
+
+    /** @param array<int, string> $components */
+    public static function siteBackup(string $server, string $domain, array $components): string
+    {
+        self::forget('wpb', "wpb:$server:$domain");
+
+        return (string) self::call('POST', '/api/wpb/create', compact('server', 'domain', 'components'))['id'];
+    }
+
+    /** @param array<int, string> $components */
+    public static function siteRestore(string $server, string $domain, string $id, array $components): void
+    {
+        self::forget('wpb', "wpb:$server:$domain");
+        self::call('POST', '/api/wpb/restore', compact('server', 'domain', 'id', 'components') + ['confirm' => 'RESTORE']);
+    }
+
+    // ---- WordPress kurulumu
+
+    /** @return array<string, mixed> */
+    public static function freeSites(): array
+    {
+        return self::cached('free', '/api/wp/free', 30);
+    }
+
+    /** @return array<string, mixed> */
+    public static function template(): array
+    {
+        return self::cached('template', '/api/template', 30);
     }
 
     /** @return array<string, mixed> */
@@ -162,10 +269,10 @@ class WpEngine
     }
 
     /** @return array<string, mixed> */
-    public static function rollback(string $site, string $slug, string $backup): array
+    public static function rollback(string $site, string $slug, string $backup, string $kind = 'plugin'): array
     {
         self::forget('overview');
-        $res = self::call('POST', '/api/rollback', ['site' => $site, 'slug' => $slug, 'backup' => $backup]);
+        $res = self::call('POST', '/api/rollback', ['site' => $site, 'slug' => $slug, 'backup' => $backup, 'kind' => $kind]);
         if (empty($res['ok'])) {
             throw new RuntimeException((string) ($res['error'] ?? 'Geri dönülemedi.'));
         }

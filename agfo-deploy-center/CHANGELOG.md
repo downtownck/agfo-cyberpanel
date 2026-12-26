@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.18.0 — 2026-12-26
+
+- AGFO Panel'in kullandığı yerel API'ye yedekler, WordPress kurulabilecek siteler, şablon, Mesh kurulumu, arşiv ve ZIP yükleme eklendi.
+- "WP kur" listesi başka bir uygulama çalıştıran siteleri (Domain Center, AGFO Panel gibi) göstermez; oraya WordPress kurmak uygulamayı arşive taşırdı.
+
 ## 2.17.0 — 2026-12-26
 
 - `agfo-deploy access tailscale --deny <sunucu adresleri>`: panel yalnız kişisel Tailscale cihazlarından açılır; diğerleri "Not Found" görür. `agfo-deploy access all` geri açar.

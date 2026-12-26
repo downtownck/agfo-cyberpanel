@@ -2,11 +2,13 @@
 
 namespace App\Filament\Widgets;
 
-use App\Filament\Pages\WpUpdates;
+use App\Filament\Pages\WpPlugins;
+use App\Filament\Pages\WpThemes;
+use App\Support\WpUpdates;
 use Filament\Widgets\StatsOverviewWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
 
-/** Giris ekraninda bekleyen guncelleme sayisi; tiklaninca Guncellemeler acilir. */
+/** Giris ekraninda bekleyen guncelleme sayisi; tiklaninca Eklentiler (ya da Temalar) acilir. */
 class WpUpdatesStat extends StatsOverviewWidget
 {
     protected static ?int $sort = -10;
@@ -15,13 +17,14 @@ class WpUpdatesStat extends StatsOverviewWidget
 
     public static function canView(): bool
     {
-        return WpUpdates::canAccess();
+        return WpPlugins::canAccess();
     }
 
     protected function getStats(): array
     {
         try {
-            $n = count(WpUpdates::ready());
+            $p = count(WpUpdates::ready('plugin'));
+            $n = $p + count(WpUpdates::ready('theme'));
         } catch (\Throwable) {
             return [];
         }
@@ -29,7 +32,7 @@ class WpUpdatesStat extends StatsOverviewWidget
         return [
             Stat::make('WordPress', $n ? $n.' güncelleme bekliyor' : 'Her şey güncel')
                 ->description('Güncellemeler')->descriptionIcon('heroicon-o-arrow-right')
-                ->color($n ? 'warning' : 'success')->url(WpUpdates::getUrl()),
+                ->color($n ? 'warning' : 'success')->url(($n && ! $p ? WpThemes::class : WpPlugins::class)::getUrl()),
         ];
     }
 }

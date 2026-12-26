@@ -966,6 +966,17 @@ def act_wpb_restore(req):
     return {"ok": True, "id": bid}
 
 
+def _serves_app(domain, root):
+    """A site that runs another program (a proxy or a Laravel app, e.g. Domain Center, AGFO Panel): never offered for WordPress."""
+    if os.path.exists(os.path.join(root, "artisan")):
+        return True
+    try:
+        with open("/usr/local/lsws/conf/vhosts/%s/vhost.conf" % domain, encoding="utf-8", errors="replace") as fh:
+            return bool(re.search(r"^context\s+/\s*\{[^}]*type\s+proxy", fh.read(), re.M))
+    except OSError:
+        return False
+
+
 def act_wp_free(req):
     """CyberPanel sites without WordPress (candidates for WP kur)."""
     out = []
@@ -976,7 +987,8 @@ def act_wp_free(req):
                 items = len(os.listdir(root))
             except OSError:
                 items = -1
-            out.append({"domain": name, "items": items})
+            if not _serves_app(name, root):
+                out.append({"domain": name, "items": items})
     return {"ok": True, "sites": out}
 
 

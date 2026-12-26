@@ -29,13 +29,20 @@ class WpSites extends Page implements HasTable
 
     protected static ?string $slug = 'wordpress/siteler';
 
-    protected static ?int $navigationSort = 1;
+    protected static ?int $navigationSort = 2;
 
     protected string $view = 'filament.pages.wp-table';
 
     public ?string $error = null;
 
     public ?string $at = null;
+
+    public string $free = '';
+
+    public function getSubheading(): ?string
+    {
+        return $this->free ? 'Boş disk: '.$this->free : null;
+    }
 
     /** @return array<string, array<string, mixed>> */
     public function rows(?string $search = null): array
@@ -44,6 +51,7 @@ class WpSites extends Page implements HasTable
             $data = WpEngine::health();
             $this->error = implode(' · ', array_map(fn ($k, $v) => $k.': '.$v, array_keys($data['errors'] ?? []), $data['errors'] ?? [])) ?: null;
             $this->at = $data['at'] ?? null;
+            $this->free = collect($data['disks'] ?? [])->map(fn (array $d): string => $d['label'].' '.WpEngine::size($d['free']))->implode(' · ');
         } catch (\Throwable $e) {
             $this->error = $e->getMessage();
 
@@ -78,9 +86,14 @@ class WpSites extends Page implements HasTable
                 TextColumn::make('ssl_days')->label('SSL')->suffix(' gün')->placeholder('—'),
                 TextColumn::make('wp')->label('WordPress'),
                 TextColumn::make('php')->label('PHP'),
+                TextColumn::make('disk')->label('Disk')->formatStateUsing(fn ($state): string => WpEngine::size($state))->placeholder('—'),
                 TextColumn::make('fatals_24h')->label('24 sa hata')
                     ->color(fn ($state): string => $state ? 'danger' : 'gray')
                     ->tooltip(fn (array $record): ?string => ($record['last_fatal'] ?? '') ?: null),
+            ])
+            ->recordActions([
+                Action::make('admin')->label('wp-admin')->icon('heroicon-o-arrow-top-right-on-square')->color('gray')
+                    ->url(fn (array $record): string => 'https://'.$record['site'].'/wp-admin/', true),
             ]);
     }
 

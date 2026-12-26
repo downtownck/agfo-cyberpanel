@@ -25,7 +25,7 @@ trait StartsWpJobs
     #[On('wp-job-done')]
     public function jobDone(): void
     {
-        WpEngine::forget('overview');
+        WpEngine::forget('overview', 'recovery', 'template', 'free');
         $this->flushCachedTableRecords();
         $this->dispatch('refresh-sidebar');
     }

@@ -1,4 +1,4 @@
-<x-filament-panels::page>
+<div>
     @if ($error)
         <p style="margin:0;color:rgb(185 28 28)">{{ $error }}</p>
     @else
@@ -63,4 +63,4 @@
             </div>
         </div>
     @endif
-</x-filament-panels::page>
+</div>

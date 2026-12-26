@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Concerns\StartsWpJobs;
 use App\Filament\Concerns\TailscaleOnly;
 use App\Support\WpEngine;
 use BackedEnum;
@@ -19,6 +20,7 @@ use UnitEnum;
 class WpRecovery extends Page implements HasTable
 {
     use InteractsWithTable;
+    use StartsWpJobs;
     use TailscaleOnly;
 
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-lifebuoy';
@@ -31,7 +33,7 @@ class WpRecovery extends Page implements HasTable
 
     protected static ?string $slug = 'wordpress/kurtarma';
 
-    protected static ?int $navigationSort = 3;
+    protected static ?int $navigationSort = 6;
 
     protected string $view = 'filament.pages.wp-table';
 
@@ -127,7 +129,18 @@ class WpRecovery extends Page implements HasTable
             return [$e->getMessage()];
         }
 
-        return array_merge($st['debug'] ?? [], $st['log'] ?? []);
+        $d = $st['decision'] ?? [];
+        $suspects = collect([$d['best'] ?? null, ...($d['candidates'] ?? [])])->filter()
+            ->map(fn (array $c): string => ($c['label'] ?? $c['id'] ?? '?').' · '.($c['score'] ?? ''))->unique()->all();
+        $top = array_filter([
+            'Tema' => $st['theme'] ?? '',
+            'Kurtarma modu' => trim(($st['mode']['type'] ?? '').' '.($st['mode']['plugin'] ?? '')),
+            'Son hata' => ($d['error']['message'] ?? '') ? $d['error']['message'].' · '.($d['error']['file'] ?? '').':'.($d['error']['line'] ?? '') : '',
+            'Şüpheliler' => implode(', ', $suspects),
+            'Son etkinleştirilen' => $st['last_plugin']['plugin'] ?? '',
+        ]);
+
+        return array_merge(array_map(fn (string $k, string $v): string => $k.': '.$v, array_keys($top), $top), $st['debug'] ?? [], $st['log'] ?? []);
     }
 
     public function table(Table $table): Table
@@ -163,6 +176,12 @@ class WpRecovery extends Page implements HasTable
                     ->modalContent(fn (array $record) => view('filament.pages.wp-log', ['lines' => $this->errorLines($record)]))
                     ->modalSubmitAction(false)->modalCancelActionLabel('Kapat'),
                 ActionGroup::make([
+                    Action::make('mesh')->label('Mesh kur')->icon('heroicon-o-share')
+                        ->visible(fn (array $record): bool => ! ($record['failsafe'] ?? true))
+                        ->requiresConfirmation()->modalDescription(null)
+                        ->modalHeading(fn (array $record): string => $record['domain'].' · Mesh kurulsun mu?')
+                        ->modalSubmitActionLabel('Kur')->modalCancelActionLabel('Vazgeç')
+                        ->action(fn (array $record) => $this->startJob('/api/mesh/install', ['site' => $record['domain'], 'server' => $record['server']])),
                     Action::make('deactivate')->label('Eklenti kapat')->icon('heroicon-o-puzzle-piece')
                         ->modalHeading(fn (array $record): string => $record['domain'].' · Eklenti kapat')
                         ->modalSubmitActionLabel('Kapat')->modalCancelActionLabel('Vazgeç')

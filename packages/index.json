@@ -180,7 +180,7 @@
       }
     },
     "agfo-deploy-center": {
-      "latest": "2.17.0",
+      "latest": "2.18.0",
       "versions": {
         "1.0.0": {
           "file": "agfo-deploy-center/agfo-deploy-center-1.0.0.zip",
@@ -356,6 +356,12 @@
           "file": "agfo-deploy-center/agfo-deploy-center-2.17.0.zip",
           "sha256": "396924fa7a05fab23c38a42117fc5e1eac6e28cb09536b954315d1e92864199b",
           "size": 82002,
+          "date": "2026-12-26"
+        },
+        "2.18.0": {
+          "file": "agfo-deploy-center/agfo-deploy-center-2.18.0.zip",
+          "sha256": "440de182b3ef9481a93ae07bd1896474a46df682f1793742188f3d8705dca814",
+          "size": 82381,
           "date": "2026-12-26"
         }
       }

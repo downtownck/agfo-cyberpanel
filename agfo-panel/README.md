@@ -22,7 +22,8 @@ sunucusunda (`/etc/agfo/dc-extra-links.json`, 0600) durur; panel `.env` dosyası
 
 ## WordPress (WP Control Center)
 
-**Güncellemeler**, **Siteler**, **Güvenlik**, **Kurtarma**, **Eklentiler**, **Ana siteler**, **Eklenti temizliği**, **Snippet Editor**, **Snippet kütüphanesi** ve **İşler** ekranları WP Control Center motoruna (2.16.0+) yalnız `127.0.0.1:18829` üzerinden bağlanır.
+**Eklentiler**, **Temalar**, **Siteler**, **Yedekler**, **WordPress kur**, **Güvenlik**, **Kurtarma**, **Snippet Editor**, **Snippet kütüphanesi** ve **İşler** ekranları WP Control Center motoruna (2.18.0+) yalnız `127.0.0.1:18829` üzerinden bağlanır.
+Eklentiler ve Temalar aynı sınıftan gelir (`WpItems`): güncelleme, sürüm dağıtma, eski sürüm, kaldırma, ana site, arşiv ve ZIP yükleme tek ekrandadır; satır tıklanınca **Yönet** penceresi açılır.
 Panel sunucuda root işi yapmaz. Ekranlar yalnız Tailscale cihazlarından açılır; sunucuların kendi adresleri `AGFO_TS_DENY` ile dışarıda bırakılır.
 Anahtar bir kez kaydedilir: `php artisan agfo:wpcc-key < anahtar` (şifreli saklanır).
 
@@ -38,3 +39,8 @@ php artisan migrate --force && php artisan optimize:clear && php artisan optimiz
 `AdminPanelProvider` içinde `->spa(hasPrefetching: true)` açıktır: sayfalar arasında yalnız içerik değişir.
 
 Panel boşta kalınca PHP kapanır ve ilk açılış 1,5 saniye sürer. `/etc/cron.d/agfo-panel-warm` 30 saniyede bir giriş sayfasını yerelden açar.
+
+## Görünüm
+
+Domain Center renkleri `public/css/agfo/theme.css` içindedir. `App\Providers\AgfoServiceProvider` sayfaya ekler ve ZIP yükleme sınırını 150 MB yapar;
+`bootstrap/providers.php` dosyasına bir kez yazılır. `AdminPanelProvider` içinde birincil renk `Color::hex('#1f63f0')`.

@@ -1,0 +1,52 @@
+/* AGFO Panel: Domain Center renkleri. Filament siniflari uzerine yazilir; acik ve koyu gorunum. */
+:root { --agfo-hot: linear-gradient(90deg, #ff5f3d, #ff3d7f); --agfo-blue: linear-gradient(90deg, #1f63f0, #5a45f0); --agfo-line: linear-gradient(90deg, #1f63f0, #7a3cf0 45%, #ff3d7f 75%, #ff5f3d); }
+a { text-decoration: none !important; }
+.fi-body { background-color: #f2f4fb; background-image: radial-gradient(1200px 400px at 100% -10%, rgb(122 60 240 / .08), transparent 60%), radial-gradient(900px 360px at 0% 110%, rgb(31 99 240 / .07), transparent 60%); background-attachment: fixed; }
+.dark .fi-body, .dark.fi-body { background-color: #0f1330; }
+
+/* Ust cubuk */
+.fi-topbar { position: relative; background: #fff; box-shadow: 0 1px 0 rgb(23 32 92 / .06); }
+.dark .fi-topbar { background: #171c40; }
+.fi-topbar::after { content: ""; position: absolute; inset: auto 0 0 0; height: 3px; background: var(--agfo-line); }
+.fi-topbar .fi-logo { color: #17205c; }
+.dark .fi-topbar .fi-logo { color: #fff; }
+
+/* Sol menu */
+.fi-sidebar.fi-main-sidebar { background: linear-gradient(180deg, #17205c 0%, #2b1a6b 55%, #3d1773 100%); box-shadow: 4px 0 24px rgb(23 32 92 / .25); }
+.fi-main-sidebar .fi-sidebar-header { background: rgb(0 0 0 / .18); box-shadow: none; border-bottom: 1px solid rgb(255 255 255 / .12); }
+.fi-main-sidebar .fi-logo { color: #fff; }
+.fi-main-sidebar .fi-sidebar-nav { padding: 1rem .75rem; row-gap: 1rem; scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / .28) transparent; }
+.fi-main-sidebar .fi-sidebar-nav-groups { row-gap: 1rem; margin-inline: 0; }
+.fi-main-sidebar .fi-sidebar-group-label { color: #ffb48f; font-size: .78rem; font-weight: 500; letter-spacing: .08em; text-transform: uppercase; }
+.fi-main-sidebar .fi-sidebar-group-collapse-btn { color: #ffb48f; }
+.fi-main-sidebar .fi-sidebar-item-btn { color: #d9ddff; border-radius: .5rem; transition: background-color .15s, transform .15s; }
+.fi-main-sidebar .fi-sidebar-item-btn .fi-sidebar-item-label, .fi-main-sidebar .fi-sidebar-item-btn .fi-sidebar-item-icon { color: inherit; }
+.fi-main-sidebar .fi-sidebar-item-btn:hover, .fi-main-sidebar .fi-sidebar-item-btn:focus-visible { background: rgb(255 255 255 / .12); color: #fff; transform: translateX(2px); }
+.fi-main-sidebar .fi-sidebar-item-btn:focus-visible { outline: 2px solid #ffb48f; outline-offset: 1px; }
+.fi-main-sidebar .fi-sidebar-item.fi-active > .fi-sidebar-item-btn { background: var(--agfo-hot); color: #fff; box-shadow: 0 6px 16px rgb(255 61 127 / .35); }
+.fi-main-sidebar .fi-badge { background: rgb(255 255 255 / .22); color: #fff; box-shadow: none; --tw-ring-color: transparent; }
+
+/* Basliklar, kutular */
+.fi-header-heading { color: #17205c; font-size: 1.5rem; }
+.dark .fi-header-heading { color: #fff; }
+.fi-ta-ctn, .fi-section:not(.fi-section-not-contained), .fi-wi-stats-overview-stat { border-radius: .75rem; box-shadow: 0 1px 2px rgb(23 32 92 / .06), 0 6px 18px rgb(23 32 92 / .08); --tw-ring-color: transparent; }
+.fi-ta-table thead { background: #f7f8fd; }
+.dark .fi-ta-table thead { background: rgb(255 255 255 / .04); }
+.fi-ta-header-cell { color: #3b3f6b; }
+.dark .fi-ta-header-cell { color: #c9cdf2; }
+.fi-ta-row:hover { background: #f0f3ff; }
+.dark .fi-ta-row:hover { background: rgb(255 255 255 / .05); }
+.fi-wi-stats-overview-stat { background: linear-gradient(135deg, #1f63f0, #5a45f0); }
+.fi-wi-stats-overview-stat :is(.fi-wi-stats-overview-stat-label, .fi-wi-stats-overview-stat-value, .fi-wi-stats-overview-stat-description, svg) { color: #fff; }
+
+/* Dugmeler, sekmeler */
+.fi-btn.fi-color-primary:not(.fi-outlined) { background: var(--agfo-blue); color: #fff; box-shadow: 0 3px 10px rgb(31 99 240 / .28); }
+.fi-btn.fi-color-primary:not(.fi-outlined) :is(svg, .fi-btn-label) { color: #fff; }
+.fi-btn.fi-color-primary:not(.fi-outlined):hover { background: linear-gradient(90deg, #1a55d6, #6a3ae6); box-shadow: 0 5px 14px rgb(90 69 240 / .35); }
+.fi-tabs { margin-inline: 0; box-shadow: 0 1px 2px rgb(23 32 92 / .06), 0 6px 18px rgb(23 32 92 / .08); --tw-ring-color: transparent; }
+.fi-tabs-item.fi-active { background: var(--agfo-hot); box-shadow: 0 4px 12px rgb(255 61 127 / .3); }
+.fi-tabs-item.fi-active .fi-tabs-item-label { color: #fff; }
+.fi-tabs-item.fi-active .fi-badge { background: rgb(255 255 255 / .25); color: #fff; --tw-ring-color: transparent; }
+.fi-modal-window { border-top: 4px solid #7a3cf0; }
+.fi-simple-layout { background: linear-gradient(135deg, #17205c, #3d1773); }
+@media (prefers-reduced-motion: reduce) { .fi-main-sidebar .fi-sidebar-item-btn { transition: none; } .fi-main-sidebar .fi-sidebar-item-btn:hover { transform: none; } }

@@ -1,34 +1,21 @@
 <?php
 
-namespace App\Filament\Pages;
+namespace App\Livewire;
 
-use App\Filament\Concerns\TailscaleOnly;
+use App\Support\Tailscale;
 use App\Support\WpEngine;
-use BackedEnum;
-use Filament\Actions\Action;
 use Filament\Notifications\Notification;
-use Filament\Pages\Page;
+use Illuminate\Contracts\View\View;
 use Livewire\Attributes\Locked;
-use UnitEnum;
+use Livewire\Component;
 
-/** Her eklentinin ana sitesi: oneri secili gelir, liste topluca kaydedilir. */
-class WpMainSites extends Page
+/** Eklentiler > Ana siteler: her eklentinin ana sitesi, oneri secili gelir, liste topluca kaydedilir. */
+class WpMainSites extends Component
 {
-    use TailscaleOnly;
-
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-home-modern';
-
-    protected static string | UnitEnum | null $navigationGroup = 'WordPress';
-
-    protected static ?string $navigationLabel = 'Ana siteler';
-
-    protected static ?string $title = 'Ana siteler';
-
-    protected static ?string $slug = 'wordpress/ana-siteler';
-
-    protected static ?int $navigationSort = 5;
-
-    protected string $view = 'filament.pages.wp-main-sites';
+    public function boot(): void
+    {
+        abort_unless(auth()->check() && Tailscale::current(), 403);
+    }
 
     /** @var array<int, array<string, mixed>> */
     #[Locked]
@@ -111,10 +98,8 @@ class WpMainSites extends Page
         Notification::make()->success()->title(count($items).' eklenti kaydedildi')->send();
     }
 
-    protected function getHeaderActions(): array
+    public function render(): View
     {
-        return [
-            Action::make('save')->label('Kaydet')->icon('heroicon-o-check')->action(fn () => $this->save()),
-        ];
+        return view('livewire.wp-main-sites');
     }
 }
