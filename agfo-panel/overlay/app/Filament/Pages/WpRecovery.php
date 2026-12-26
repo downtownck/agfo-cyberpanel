@@ -141,7 +141,8 @@ class WpRecovery extends Page implements HasTable
             ])
             ->recordActions([
                 Action::make('restore_all')->label('Eklentileri geri aç')->icon('heroicon-o-arrow-uturn-left')
-                    ->visible(fn (array $record): bool => (bool) ($record['backup'] ?? false))
+                    // Eski bir yedek bilerek kapatilan eklentileri acabilir: yalniz kurtarma modunda gorunur.
+                    ->visible(fn (array $record): bool => ! empty($record['backup']) && ! empty($record['mode']))
                     ->requiresConfirmation()->modalDescription(null)
                     ->action(fn (array $record) => $this->run($record, 'restore_all')),
                 Action::make('log')->label('Hata kaydı')->icon('heroicon-o-document-text')->color('gray')
