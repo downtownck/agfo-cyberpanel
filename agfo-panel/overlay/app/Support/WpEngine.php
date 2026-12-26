@@ -134,7 +134,7 @@ class WpEngine
         return $res;
     }
 
-    /** @param array<string, string> $items eklenti => site */
+    /** @param array<string, array{site: string, dev: string}> $items */
     public static function saveMainSites(array $items): int
     {
         self::forget('overview');

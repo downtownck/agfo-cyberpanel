@@ -38,8 +38,11 @@ class WpMainSites extends Page
     #[Locked]
     public array $sites = [];
 
-    /** @var array<int, string> satir sirasi => site */
+    /** @var array<int, string> satir sirasi => canli site */
     public array $main = [];
+
+    /** @var array<int, string> satir sirasi => gelistirme sitesi ya da bos */
+    public array $dev = [];
 
     #[Locked]
     public ?string $error = null;
@@ -72,6 +75,7 @@ class WpMainSites extends Page
                 'at' => array_map(fn (array $s): array => ['site' => $s['site'], 'active' => ! empty($s['active'])], $p['sites']),
                 'state' => $p['main']['saved'] ? 'saved' : ($p['main']['sure'] ? 'sure' : 'unsure'),
                 'main' => $p['main']['site'],
+                'dev' => $p['main']['dev'],
             ];
         }
         $order = ['unsure' => 0, 'sure' => 1, 'saved' => 2];
@@ -79,6 +83,7 @@ class WpMainSites extends Page
             <=> [count($b['at']) < 2, $order[$b['state']], mb_strtolower($b['name'])]);
         $this->rows = $rows;
         $this->main = array_column($rows, 'main');
+        $this->dev = array_column($rows, 'dev');
     }
 
     public function save(): void
@@ -86,8 +91,9 @@ class WpMainSites extends Page
         $items = [];
         foreach ($this->rows as $i => $row) {
             $site = $this->main[$i] ?? '';
+            $dev = $this->dev[$i] ?? '';
             if (in_array($site, $this->sites, true)) {
-                $items[$row['slug']] = $site;
+                $items[$row['slug']] = ['site' => $site, 'dev' => $dev];
             }
         }
         try {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.9.0 — 2026-12-26
+
+- Her eklenti için canlı site ile geliştirme sitesi ayrı ayrı seçilir ve kaydedilir.
+
 ## 2.8.0 — 2026-12-26
 
 - Eklentiler için ana site: öneri listesi, seçim ve kayıt (AGFO Panel "Ana siteler" ekranı).

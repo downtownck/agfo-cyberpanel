@@ -34,8 +34,16 @@
                                     {{ ['saved' => 'Kayıtlı', 'sure' => 'Tahmin', 'unsure' => 'Emin değilim'][$row['state']] }}
                                 </x-filament::badge>
                             </div>
-                            <x-filament::input.wrapper style="flex:0 0 13rem">
-                                <x-filament::input.select wire:model="main.{{ $i }}" aria-label="{{ $row['name'] }} ana site">
+                            <x-filament::input.wrapper prefix="Geliştirme" style="flex:0 0 17rem">
+                                <x-filament::input.select wire:model="dev.{{ $i }}" aria-label="{{ $row['name'] }} geliştirme sitesi">
+                                    <option value="">Yok</option>
+                                    @foreach ($sites as $site)
+                                        <option value="{{ $site }}">{{ $site }}</option>
+                                    @endforeach
+                                </x-filament::input.select>
+                            </x-filament::input.wrapper>
+                            <x-filament::input.wrapper prefix="Canlı" style="flex:0 0 15rem">
+                                <x-filament::input.select wire:model="main.{{ $i }}" aria-label="{{ $row['name'] }} canlı site">
                                     @foreach ($sites as $site)
                                         <option value="{{ $site }}">{{ $site }}</option>
                                     @endforeach
