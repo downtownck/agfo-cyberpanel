@@ -134,6 +134,14 @@ class WpEngine
         return $res;
     }
 
+    /** @param array<string, string> $items eklenti => site */
+    public static function saveMainSites(array $items): int
+    {
+        self::forget('overview');
+
+        return (int) (self::call('POST', '/api/main-sites', ['items' => $items])['changed'] ?? 0);
+    }
+
     /** @return array<int, array<string, mixed>> */
     public static function jobs(): array
     {

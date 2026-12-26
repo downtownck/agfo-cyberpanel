@@ -37,7 +37,7 @@ class WpSitePlugins extends Page implements HasTable
 
     protected static ?string $slug = 'wordpress/eklenti-temizligi';
 
-    protected static ?int $navigationSort = 5;
+    protected static ?int $navigationSort = 6;
 
     protected string $view = 'filament.pages.wp-table';
 

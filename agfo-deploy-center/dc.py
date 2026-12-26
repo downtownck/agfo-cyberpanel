@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.7.0"
+APP_VERSION = "2.8.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -628,6 +628,42 @@ def is_own(slug, author=""):
     return slug.startswith(OWN_PREFIXES) or any(x in a for x in OWN_AUTHORS)
 
 
+MAIN_SITES = os.path.join(STATE, "main-sites.json")            # {slug: site}, chosen in the panel
+MAIN_GUESS = os.path.join(STATE, "main-sites-guess.json")      # {slug: [site, sure]}, optional suggestions
+
+
+def main_site(slug, sites, saved, guess):
+    """2.8.0: home site of a plugin: the saved choice, else a suggestion."""
+    if saved.get(slug):
+        return {"site": saved[slug], "saved": True, "sure": True}
+    g = guess.get(slug)
+    if isinstance(g, list) and len(g) == 2:
+        return {"site": g[0], "saved": False, "sure": bool(g[1])}
+    if len(sites) == 1:
+        return {"site": sites[0]["site"], "saved": False, "sure": True}
+    act = [x["site"] for x in sites if x.get("active")] or [x["site"] for x in sites]
+    return {"site": act[0] if act else "", "saved": False, "sure": False}
+
+
+def save_main_sites(items, actor="cli"):
+    if not isinstance(items, dict) or not items:
+        raise ValueError("liste boş")
+    known = set(jload(INVENTORY, {"sites": {}})["sites"])
+    plugins = index()["plugins"]
+    for slug, site in items.items():
+        if slug not in plugins:
+            raise ValueError("eklenti bilinmiyor: %s" % str(slug)[:80])
+        if site not in known:
+            raise ValueError("site bilinmiyor: %s" % str(site)[:80])
+    with LOCK:
+        cur = jload(MAIN_SITES, {})
+        changed = {k: v for k, v in items.items() if cur.get(k) != v}
+        cur.update(items)
+        jsave(MAIN_SITES, cur)
+    audit("main_sites", changed=changed, actor=actor)
+    return {"ok": True, "saved": len(items), "changed": len(changed)}
+
+
 def newest_version(p):
     """Newest archived version that was not rejected: (key, entry, conflict). conflict: same number, different contents."""
     rows = [(k, e) for k, e in p["versions"].items() if e["status"] != "rejected"]
@@ -647,6 +683,7 @@ def overview_rows(kind):
     inv = jload(INVENTORY, {"sites": {}})
     b = bucket(kind)
     rows = []
+    saved, guess = (jload(MAIN_SITES, {}), jload(MAIN_GUESS, {})) if kind == "plugin" else ({}, {})
     for slug, p in sorted(idx[b].items()):
         lk, le = latest_approved(slug, kind, idx)
         sites = []
@@ -679,7 +716,8 @@ def overview_rows(kind):
                      "archived": bool(p.get("archived")) or not sites, "archived_manual": bool(p.get("archived")), "latest": lk, "latest_version": le["version"] if le else None,
                      "versions": sorted(p["versions"], key=lambda k: vkey(p["versions"][k]["version"]), reverse=True),
                      "pending": pending, "sites": sites, "newest": nk, "newest_version": ne["version"] if ne else None,
-                     "clash": clash, "behind": behind})
+                     "clash": clash, "behind": behind,
+                     "main": main_site(slug, sites, saved, guess) if kind == "plugin" else None})
     return rows
 
 

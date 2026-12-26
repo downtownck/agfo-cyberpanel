@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.8.0 — 2026-12-26
+
+- Eklentiler için ana site: öneri listesi, seçim ve kayıt (AGFO Panel "Ana siteler" ekranı).
+
 ## 2.7.0 — 2026-12-26
 
 - AGFO Panel eklenti ekranları için yerel API: sürümler, dağıtım, toplu kaldırma, yedekten dönme, onay.

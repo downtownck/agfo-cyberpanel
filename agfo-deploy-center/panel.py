@@ -570,6 +570,8 @@ class H(BaseHTTPRequestHandler):
                     if slugs:
                         done += len(dc.set_archived(slugs, kind, data.get("archived", True) is not False))
                 return self.send_json(200, {"ok": True, "count": done})
+            if path == "/api/main-sites":
+                return self.send_json(200, dc.save_main_sites(data.get("items"), self.ip()))
             if path == "/api/status":
                 dc.set_status(data.get("slug"), data.get("version"), data.get("status"), data.get("kind", "plugin"))
                 return self.send_json(200, {"ok": True})
@@ -601,7 +603,7 @@ class LocalH(H):
     GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job",
               "/api/overview", "/api/plan", "/api/backups"}
     POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan",
-               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status"}
+               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites"}
 
     def ip(self):
         return "agfo-panel"
