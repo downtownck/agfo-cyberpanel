@@ -1,5 +1,5 @@
 {
- "generated_at": "2026-12-26T12:03:40Z",
+ "generated_at": "2026-12-26T12:12:56Z",
  "tools": {
   "agfo-domain-manager": {
    "latest": "0.8.3",
@@ -180,7 +180,7 @@
    }
   },
   "agfo-deploy-center": {
-   "latest": "2.6.2",
+   "latest": "2.7.0",
    "versions": {
     "1.0.0": {
      "file": "agfo-deploy-center/agfo-deploy-center-1.0.0.zip",
@@ -278,6 +278,12 @@
      "file": "agfo-deploy-center/agfo-deploy-center-2.6.2.zip",
      "sha256": "ad5ab405443560fc3f148b3550f10b946fcf41650298f9f15dfe0353cb399883",
      "size": 64133,
+     "date": "2026-12-26"
+    },
+    "2.7.0": {
+     "file": "agfo-deploy-center/agfo-deploy-center-2.7.0.zip",
+     "sha256": "4c96e901969e195fddda736ddfc4e6da5ef8fe9a53bf7c8e1cd562137b47c7c6",
+     "size": 65674,
      "date": "2026-12-26"
     }
    }
