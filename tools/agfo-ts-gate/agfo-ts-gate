@@ -8,6 +8,8 @@
 
 Everyone else gets a plain 404. Certificate renewal stays open. The servers' own Tailscale
 addresses are refused; they are read from /etc/agfo/ts-gate.json: {"deny": [...], "sites": [...]}.
+HTTP/3 is off on a gated address: such a connection survives switching Tailscale on, so the browser
+would keep arriving from its old address and keep getting the 404.
 Exact addresses can stay open to named servers: "open": {"<domain>": [{"path": "/x", "from": ["ip"]}]}.
 """
 import ipaddress
@@ -23,6 +25,7 @@ VHOSTS = os.environ.get("AGFO_TS_GATE_VHOSTS", "/usr/local/lsws/conf/vhosts")
 START, END = "# agfo-ts-gate:start", "# agfo-ts-gate:end"
 BLOCK = re.compile(re.escape(START) + r".*?" + re.escape(END) + r"\n", re.S)
 RULES = re.compile(r"(^rewrite\s*\{.*?^\s*rules\s+<<<(\w+)\n)", re.M | re.S)
+VHSSL = re.compile(r"^vhssl\s*\{[^\n]*\n", re.M)
 OPEN_PATH = re.compile(r"^/[A-Za-z0-9/_-]{8,200}$")
 DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
@@ -76,7 +79,8 @@ def wanted(text, deny, doors=None):
         return text
     if not RULES.search(text):
         raise SystemExit("rewrite blogu bulunamadi")
-    return RULES.sub(lambda m: m.group(1) + block(deny, doors), text, count=1)
+    text = RULES.sub(lambda m: m.group(1) + block(deny, doors), text, count=1)
+    return VHSSL.sub(lambda m: m.group(0) + "%s\nenableQuic 0\n%s\n" % (START, END), text, count=1)
 
 
 def apply(domain, deny, doors=None):
