@@ -1,0 +1,39 @@
+#ait { display: grid; gap: 1.25rem; min-width: 0; }
+.ait-top { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); }
+.ait-box, .ait-card { background: #fff; border-radius: .9rem; box-shadow: 0 1px 3px rgb(23 32 92 / .1), 0 8px 24px rgb(23 32 92 / .06); padding: 1.1rem 1.25rem; min-width: 0; }
+.dark .ait-box, .dark .ait-card { background: #171c40; }
+.ait-box label { display: block; font-size: .875rem; font-weight: 500; margin: .75rem 0 .35rem; }
+.ait-box > label:first-child { margin-top: 0; }
+.ait-box textarea, .ait-box input, .ait-box select { width: 100%; border: 1px solid #cdd3e6; border-radius: .6rem; background: #fff; color: #1b2145; padding: .55rem .7rem; font-size: .95rem; line-height: 1.5; }
+.dark .ait-box textarea, .dark .ait-box input, .dark .ait-box select { background: #0f1330; color: #e8eaff; border-color: #38406e; }
+.ait-box textarea { resize: vertical; }
+.ait-box :focus-visible, .ait-list button:focus-visible { outline: 2px solid #1f63f0; outline-offset: 1px; }
+.ait-row { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.ait-row select { margin-top: .35rem; }
+.ait-box > .ait-row:first-child select { margin-top: 0; }
+.ait-list { margin-top: .75rem; height: 19.5rem; overflow: auto; border: 1px solid #e1e5f2; border-radius: .6rem; font-size: .9rem; }
+.dark .ait-list { border-color: #38406e; }
+.ait-list button { display: flex; width: 100%; gap: .75rem; align-items: baseline; justify-content: space-between; padding: .45rem .7rem; text-align: left; border-bottom: 1px solid #eef0f8; }
+.dark .ait-list button { border-color: #262d57; }
+.ait-list button:hover { background: #eef3ff; }
+.dark .ait-list button:hover { background: #262d57; }
+.ait-list button[aria-pressed=true] { background: #e2ebff; font-weight: 600; }
+.dark .ait-list button[aria-pressed=true] { background: #2d3a78; }
+.ait-list span { overflow-wrap: anywhere; }
+.ait-list small, .ait-card small { color: #5b6388; white-space: nowrap; }
+.dark .ait-list small, .dark .ait-card small { color: #a9b0d8; }
+.ait-bar { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.ait-sel { display: flex; flex-wrap: wrap; gap: .5rem; flex: 1; font-size: .875rem; }
+.ait-sel button { background: #e2ebff; color: #17205c; border-radius: 2rem; padding: .3rem .8rem; }
+.ait-sel button::after { content: " ×"; }
+.ait-out { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); align-items: start; }
+.ait-card header { display: flex; justify-content: space-between; gap: .75rem; align-items: baseline; margin-bottom: .6rem; }
+.ait-card h3 { font-weight: 600; overflow-wrap: anywhere; }
+.ait-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; max-height: 32rem; overflow: auto; }
+.ait-card footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; margin-top: .8rem; padding-top: .7rem; border-top: 1px solid #e9ecf6; font-size: .85rem; }
+.dark .ait-card footer { border-color: #262d57; }
+.ait-card footer button { color: #1f4fd0; font-weight: 500; }
+.dark .ait-card footer button { color: #9db8ff; }
+.ait-bad { color: #b91c1c; }
+.dark .ait-bad { color: #ff9a9a; }
+#ait-go[disabled] { opacity: .6; }

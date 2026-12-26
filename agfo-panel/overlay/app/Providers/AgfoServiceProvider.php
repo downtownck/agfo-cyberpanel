@@ -3,6 +3,8 @@
 namespace App\Providers;
 
 use App\Http\Controllers\AiKeysController;
+use App\Http\Controllers\AiTestController;
+use Filament\Http\Middleware\Authenticate;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Support\Facades\Route;
@@ -21,6 +23,11 @@ class AgfoServiceProvider extends ServiceProvider
     {
         if (! $this->app->routesAreCached()) { // AI Manager kopyalari: tarayici oturumu yok; site anahtari ve sunucu adresi aranir
             Route::post('/wp-json/agfo-ai/v1/hub/keys', AiKeysController::class)->middleware('throttle:120,1');
+            Route::middleware(['web', 'panel:admin', Authenticate::class])->prefix('admin/ai-test')->group(function (): void {
+                Route::get('modeller', [AiTestController::class, 'models']);
+                Route::post('baslat', [AiTestController::class, 'start']);
+                Route::post('calistir', [AiTestController::class, 'run']);
+            });
         }
 
         // Eklenti ve tema ZIP'leri: Livewire'in 12 MB siniri yerine motorun siniri (150 MB).

@@ -1,4 +1,5 @@
 <x-filament-panels::page>
+    @include('filament.pages.ai-tabs', ['on' => 'metin'])
     @if (! $ready)
         <x-filament::section>
             <p style="margin:0 0 1rem">AI Manager bağlantısı yok.</p>

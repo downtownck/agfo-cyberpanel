@@ -23,6 +23,8 @@ class AiConnection extends Page
 
     protected static ?string $slug = 'ai-baglanti';
 
+    protected static bool $shouldRegisterNavigation = false; // AI Test Merkezi icinden acilir
+
     protected static ?int $navigationSort = 2;
 
     protected string $view = 'filament.pages.ai-connection';

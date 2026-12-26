@@ -4,6 +4,7 @@ namespace App\Filament\Pages;
 
 use App\Support\AiManager;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -22,9 +23,11 @@ class AiEditor extends Page
 
     protected static ?string $navigationLabel = 'AI Editör';
 
-    protected static ?string $title = 'AI Editör';
+    protected static ?string $title = 'AI Test Merkezi';
 
     protected static ?string $slug = 'ai-editor';
+
+    protected static bool $shouldRegisterNavigation = false; // AI Test Merkezi icinden acilir
 
     protected static ?int $navigationSort = 1;
 
@@ -206,6 +209,11 @@ class AiEditor extends Page
         } catch (\Throwable $e) {
             Notification::make()->danger()->title('Yanıt alınamadı')->body($e->getMessage())->send();
         }
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [Action::make('link')->label('Bağlantı')->icon('heroicon-o-link')->color('gray')->url(AiConnection::getUrl())];
     }
 
     public function clearChat(): void
