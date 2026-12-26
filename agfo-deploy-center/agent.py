@@ -1449,6 +1449,45 @@ def act_mesh_trust(req):
     return {"ok": True, "hub": hub, "host": host, "result": out}
 
 
+# 2.12.0: Mesh installs new versions by itself when the hub flags a site. The flag lives on the hub (agfo.app) and is copied
+# to each site as a policy; both are written so nothing is installed in between.
+MESH_AUTO_PHP = '''
+$op = "__OP__"; $hub = __HUB__;
+$o = get_option("agfo_um_settings"); $o = is_array($o) ? $o : array(); $p = get_option("agfo_um_policy"); $p = is_array($p) ? $p : array();
+$t = isset($o["trusted_sites"]) && is_array($o["trusted_sites"]) ? $o["trusted_sites"] : array();
+if ($hub && $op !== "get") {
+    $prev = array_keys(array_filter($t, function ($r) { return !empty($r["auto_update"]); }));
+    if ($op === "off" && $prev) { update_option("agfo_um_auto_prev", $prev, false); }
+    $want = $op === "on" ? (array) get_option("agfo_um_auto_prev", array()) : array();
+    foreach ($t as $h => $r) { $t[$h]["auto_update"] = in_array($h, $want, true) ? 1 : 0; }
+    $o["trusted_sites"] = $t;
+}
+if ($op === "off" || ($hub && $op === "on")) { $o["auto_updates"] = $op === "on" ? 1 : 0; update_option("agfo_um_settings", $o, false); }
+if ($op === "off") {
+    if (!empty($p["auto_updates"])) { $p["auto_updates"] = false; update_option("agfo_um_policy", $p, false); }
+    $w = (array) get_site_option("auto_update_plugins", array());
+    $keep = array_values(array_filter($w, function ($f) { return !preg_match("/^(agfo|cmx)/", (string) $f); }));
+    if (count($keep) !== count($w)) { update_site_option("auto_update_plugins", $keep); }
+}
+$n = count(array_filter($t, function ($r) { return !empty($r["auto_update"]); }));
+echo "AGFOAUTO" . ($hub ? ($n || !empty($o["auto_updates"]) ? 1 : 0) : (!empty($p["auto_updates"]) ? 1 : 0));
+'''
+
+
+def act_mesh_auto(req):
+    op = str(req.get("op") or "get")
+    if op not in ("get", "on", "off"):
+        raise ValueError("Bilinmeyen işlem")
+    rows = []
+    for d, s in sorted(discover_sites().items(), key=lambda kv: (kv[0] != "agfo.app", kv[0])):
+        if not s["user"] or not os.path.isdir(os.path.join(s["root"], "wp-content", "plugins", MESH)):
+            continue
+        r = _wpr(s, "eval", MESH_AUTO_PHP.replace("__OP__", op).replace("__HUB__", "true" if d == "agfo.app" else "false"))
+        m = re.search(r"AGFOAUTO([01])", r.stdout.decode("utf-8", "replace")) if r is not None else None
+        rows.append({"site": d, "on": m.group(1) == "1" if m else None})
+    return {"ok": True, "sites": rows}
+
+
 # ------------------------------------------------------------------ 2.6.0: yonetici korumasi (AGFO-TSL mu-plugin)
 GUARD_FILE = "agfo-tsl.php"
 GUARD_OFF = ".agfo-tsl-off"
@@ -1743,7 +1782,7 @@ def act_snip(req):
     return {"ok": True, "id": res["id"], "base": res["base"], "engine": True}
 
 
-ACTIONS = {"snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
+ACTIONS = {"mesh_auto": act_mesh_auto, "snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,

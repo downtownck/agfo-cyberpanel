@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.0 — 2026-12-26
+
+- Birden çok eklenti ve tema tek işte güncellenir; her birinin sürümü ve siteleri ayrı verilir.
+- Yalnız deneme sitelerinde bulunan yeni sürümler "denemede" olarak işaretlenir.
+- Mesh'in kendiliğinden güncellemesi bütün sitelerde tek yerden kapatılır, açılır ve günlük taramada denetlenir.
+
 ## 2.11.0 — 2026-12-26
 
 - Snippet kütüphanesi: kodlar sunucuda tutulur, AGFO Panel'den aranır ve siteye gönderilir. Kütüphane ve arşiv rafları ayrıdır.

@@ -566,6 +566,18 @@ class H(BaseHTTPRequestHandler):
                 if not run_bg("bulk", task):
                     raise ValueError("başka bir iş çalışıyor")
                 return self.send_json(200, {"job": job["id"]})
+            if path == "/api/update" and isinstance(self, LocalH):
+                items = dc.check_updates(data.get("items"))
+                job = dc.new_job("update", slug=items[0]["slug"] if len(items) == 1 else "%d öğe" % len(items), actor=actor, item_kind=items[0]["kind"])
+                if not run_bg("update", lambda: dc.update_many(items, job, actor=actor, log=lambda m: None)):
+                    job["state"] = "failed"
+                    dc.job_log(job, "başka bir iş çalışıyor")
+                    raise ValueError("başka bir iş çalışıyor")
+                return self.send_json(200, {"job": job["id"]})
+            if path == "/api/mesh-auto" and isinstance(self, LocalH):
+                if data.get("on") not in (True, False):
+                    raise ValueError("işlem geçersiz")
+                return self.send_json(200, dc.mesh_auto("on" if data["on"] else "off", actor))
             if path == "/api/archive":
                 items = data.get("items") or []
                 done = 0
@@ -614,7 +626,7 @@ class LocalH(H):
     GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job",
               "/api/overview", "/api/plan", "/api/backups", "/api/snip", "/api/lib"}
     POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan",
-               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip", "/api/lib"}
+               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip", "/api/lib", "/api/update", "/api/mesh-auto"}
 
     def ip(self):
         return "agfo-panel"

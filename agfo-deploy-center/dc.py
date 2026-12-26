@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.11.0"
+APP_VERSION = "2.12.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -278,6 +278,10 @@ def scan(import_new=True, log=print):
         initial = not index()["plugins"]
         import_from_inventory(inv, initial=initial, log=log)
     audit("scan", sites=len(inv["sites"]), errors=inv["errors"])
+    try:
+        mesh_auto("get")
+    except Exception as exc:
+        log("Mesh otomatik güncelleme okunamadı: %s" % exc)
     return inv
 
 
@@ -589,6 +593,64 @@ def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=pri
     return job
 
 
+def update_many(items, job, actor="cli", log=print):
+    """2.12.0: several items in one job, each with its own version and sites. Chosen by hand, so an unreviewed version that
+    ends healthy on every site counts as approved."""
+    say = (lambda m: (job_log(job, m), log(m)))
+    for i, it in enumerate(items, 1):
+        slug, ver, kind = it["slug"], it["version"], it["kind"]
+        say("[%d/%d] %s" % (i, len(items), slug))
+        before = job.get("errors", 0)
+        try:
+            deploy(slug, ver, it["sites"], actor=actor, log=lambda m: None, job=job, kind=kind, finish=False)
+            if job.get("errors", 0) == before and index()[bucket(kind)][slug]["versions"][ver]["status"] == "unreviewed":
+                set_status(slug, ver, "approved", kind)
+        except Exception as exc:
+            job["errors"] = job.get("errors", 0) + 1
+            say("  atlandı: %s" % str(exc)[:300])
+    job["state"] = "partial" if job.get("errors") else "done"
+    job["finished"] = now()
+    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
+    audit("update_many", items=[[x["kind"], x["slug"], x["version"], x["sites"]] for x in items], actor=actor)
+    return job
+
+
+def check_updates(items):
+    out = []
+    for it in items if isinstance(items, list) else []:
+        kind, slug, ver = it.get("kind"), str(it.get("slug", "")), str(it.get("version", ""))
+        sites = [x for x in it.get("sites") or [] if isinstance(x, str)]
+        if kind not in ("plugin", "theme") or not SLUG_RE.match(slug) or not ver or not sites:
+            raise ValueError("güncelleme listesi geçersiz")
+        plan(slug, ver, sites, kind)  # raises when the version is unknown or rejected
+        out.append({"kind": kind, "slug": slug, "version": ver, "sites": sites})
+    if not out:
+        raise ValueError("güncellenecek öğe yok")
+    return out
+
+
+MESH_AUTO = os.path.join(STATE, "mesh-auto.json")
+
+
+def mesh_auto(op="get", actor="cli"):
+    """2.12.0: state of Mesh's own automatic updates. The hub's server goes first, sites copy their policy from it."""
+    rows, errors = [], {}
+    for server in sorted(config()["servers"], key=lambda x: x != "hetzner"):
+        push_agent(server)
+        r = agent(server, {"action": "mesh_auto", "op": op}, timeout=300)
+        if not r.get("ok"):
+            errors[server] = r.get("error", "?")
+            continue
+        rows += r["sites"]
+    res = {"at": now(), "on": any(x["on"] for x in rows), "sites": rows, "errors": errors}
+    jsave(MESH_AUTO, res)
+    if op != "get":
+        audit("mesh_auto", op=op, sites=rows, errors=errors, actor=actor)
+        if errors or any(x["on"] is None for x in rows):
+            raise ValueError("Bazı siteler yanıt vermedi: " + ", ".join(list(errors) + [x["site"] for x in rows if x["on"] is None]))
+    return res
+
+
 def set_archived(slugs, kind="plugin", archived=True):
     """Archive (hide from the working lists) or restore items. Files and history stay."""
     with LOCK:
@@ -718,6 +780,7 @@ def overview_rows(kind):
             author = author or pl.get("author", "")
             sites.append(row)
         nk, ne, clash = newest_version(p)
+        holders = {x["site"] for x in sites if ne and vcmp(x["version"], ne["version"]) == 0}
         behind = [x["site"] for x in sites if ne and vcmp(x["version"], ne["version"]) < 0]
         pending = [k for k, e in p["versions"].items() if e["status"] in ("unreviewed", "conflict")]
         rows.append({"kind": kind, "slug": slug, "name": p.get("name", slug), "author": author, "own": is_own(slug, author),
@@ -725,6 +788,7 @@ def overview_rows(kind):
                      "versions": sorted(p["versions"], key=lambda k: vkey(p["versions"][k]["version"]), reverse=True),
                      "pending": pending, "sites": sites, "newest": nk, "newest_version": ne["version"] if ne else None,
                      "clash": clash, "behind": behind,
+                     "trial": bool(holders) and holders <= {config()["canary"], template_site()},
                      "main": main_site(slug, sites, saved, guess) if kind == "plugin" else None})
     return rows
 
@@ -732,7 +796,8 @@ def overview_rows(kind):
 def overview():
     inv = jload(INVENTORY, {"sites": {}, "scanned_at": None, "errors": {}})
     return {"scanned_at": inv.get("scanned_at"), "errors": inv.get("errors", {}), "plugins": overview_rows("plugin"),
-            "themes": overview_rows("theme"), "sites": sorted(inv["sites"]), "canary": config()["canary"]}
+            "themes": overview_rows("theme"), "sites": sorted(inv["sites"]), "canary": config()["canary"],
+            "mesh_auto": jload(MESH_AUTO, {}).get("on")}
 
 # ------------------------------------------------------------------ 2.0.0: Site Center
 HEALTH = os.path.join(STATE, "health.json")

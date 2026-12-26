@@ -114,6 +114,14 @@ class WpEngine
         return self::call('GET', '/api/backups', ['site' => $site, 'slug' => $slug]);
     }
 
+    /** @return array<string, mixed> */
+    public static function meshAuto(bool $on): array
+    {
+        self::forget('overview');
+
+        return self::call('POST', '/api/mesh-auto', ['on' => $on]);
+    }
+
     /** Is kuyruga alinir; donen deger is numarasidir. */
     public static function start(string $path, array $data = []): string
     {

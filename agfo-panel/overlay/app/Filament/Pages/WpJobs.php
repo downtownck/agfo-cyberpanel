@@ -38,7 +38,7 @@ class WpJobs extends Page
     ];
 
     public const KINDS = [
-        'deploy' => 'Güncelleme', 'bulk-deploy' => 'Toplu güncelleme', 'remove' => 'Kaldırma', 'bulk-remove' => 'Toplu kaldırma',
+        'deploy' => 'Güncelleme', 'update' => 'Güncelleme', 'bulk-deploy' => 'Toplu güncelleme', 'remove' => 'Kaldırma', 'bulk-remove' => 'Toplu kaldırma',
         'scan' => 'Tarama', 'template' => 'Şablon', 'mesh' => 'Mesh',
     ];
 
