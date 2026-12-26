@@ -15,6 +15,8 @@
 
 
 
+## 2.24.2 — 2026-12-26
+- Panel adresinde canlı bağlantı, Tailscale kuralından geçen giriş sayfasının verdiği imzalı izinle açılır (adres başlığına güvenilmez).
 ## 2.24.1 — 2026-12-26
 - Panel adresinde canlı bağlantı (websocket) da yalnız kişisel Tailscale cihazlarından açılır.
 ## 2.24.0 — 2026-12-26

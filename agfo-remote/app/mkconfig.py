@@ -168,7 +168,6 @@ def main():
         "embed_host": cfg["embed_host"],
         "panel_host": cfg["panel_host"],
         "panel_origin": cfg["panel_origin"],
-        "panel_deny": [str(x) for x in load("/etc/agfo/ts-gate.json").get("deny", [])],  # sunucularin kendi Tailscale adresleri
         "mesh_url_embed": ("https://%s/" % cfg["embed_host"]) if cfg["embed_host"] else "",
         "mesh_port": port,
         "hub_port": int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132),

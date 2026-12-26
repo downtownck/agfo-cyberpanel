@@ -43,6 +43,19 @@ function viaEmbed(req) {
   return [cfg.embed_host, cfg.panel_host].some((x) => x && h === x.toLowerCase()) ? h : '';
 }
 
+// Panel adresi icin izin: <bitis>.<imza>
+function passSign(exp) { return crypto.createHmac('sha256', cfg.cookie_key).update('agfo-panel-izin:' + exp).digest('hex'); }
+function passOk(v) {
+  const [exp, sig] = String(v).split('.');
+  if (!/^\d{10}$/.test(exp || '') || !/^[0-9a-f]{64}$/.test(sig || '') || +exp < Date.now() / 1000) return false;
+  return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(passSign(exp)));
+}
+function passHeader(req) {
+  if (!cfg.panel_host || viaEmbed(req) !== cfg.panel_host.toLowerCase()) return {};
+  const exp = Math.floor(Date.now() / 1000) + 43200;
+  return { 'Set-Cookie': 'agfo_izin=' + exp + '.' + passSign(exp) + '; Path=/; Max-Age=43200; Secure; HttpOnly; SameSite=Lax' };
+}
+
 function send(res, code, body, headers) {
   res.writeHead(code, Object.assign({
     'Content-Type': 'text/plain; charset=utf-8',
@@ -473,11 +486,11 @@ const server = https.createServer({
     const r = checkToken(ip, url.searchParams.get('t'));
     if (r === 'locked') return send(res, 429, 'Cok fazla hatali deneme');
     if (r !== true) return send(res, 404);
-    if (url.searchParams.get('mesh') !== '1') return send(res, 200, settingsPage(), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME });
+    if (url.searchParams.get('mesh') !== '1') return send(res, 200, settingsPage(), Object.assign({ 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME }, passHeader(req)));
     const target = meshBase(req) + '?key=' + encodeURIComponent(cfg.login_key) +
       '&login=' + encodeURIComponent(meshCookie(cfg.user));
     log('giris ' + ip + ' -> ' + cfg.user);
-    return send(res, 302, '', { Location: target });
+    return send(res, 302, '', Object.assign({ Location: target }, passHeader(req)));
   }
 
   // ayarlar ekrani
@@ -637,15 +650,14 @@ const server = https.createServer({
 
 // OpenLiteSpeed 'websocket' yonergesi arka uca yalnizca sifresiz baglanir: 127.0.0.1 uzerinde
 // sifresiz dinleyip baglantiyi TLS ile MeshCentral'a aktaran yerel aktarici (yalniz sunucu ici).
-// Panel adresinin websocket istekleri web sunucusunun Tailscale kuralindan gecmez; ayni kural burada uygulanir.
+// Panel adresinin websocket istekleri web sunucusunun Tailscale kuralindan gecmez. Kuraldan gecen giris
+// sayfasi 12 saatlik imzali izin cerezi verir; bu adreste canli baglanti yalniz bu cerezle acilir.
 function relayAllowed(head) {
   const get = (n) => head.split('\r\n').slice(1).filter((l) => l.toLowerCase().startsWith(n + ':')).map((l) => l.slice(n.length + 1).trim());
   const hosts = get('host').map((h) => h.split(':')[0].toLowerCase().replace(/\.$/, ''));
   if (hosts.length !== 1) return false;
   if (!cfg.panel_host || hosts[0] !== cfg.panel_host.toLowerCase()) return true;
-  const ip = (get('x-forwarded-for').join(',').split(',').pop() || '').trim();
-  const m = /^100\.(\d+)\.\d+\.\d+$/.exec(ip);
-  return !!m && +m[1] >= 64 && +m[1] <= 127 && (cfg.panel_deny || []).indexOf(ip) < 0;
+  return get('cookie').join(';').split(';').some((c) => c.trim().startsWith('agfo_izin=') && passOk(c.trim().slice(10)));
 }
 function relay(c, first) {
   const m = tls.connect({ host: '127.0.0.1', port: cfg.mesh_port, servername: cfg.mesh_servername || undefined, rejectUnauthorized: false });

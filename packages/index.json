@@ -660,7 +660,7 @@
       }
     },
     "agfo-remote": {
-      "latest": "2.24.1",
+      "latest": "2.24.2",
       "versions": {
         "1.0.0": {
           "file": "agfo-remote/agfo-remote-1.0.0.zip",
@@ -1088,6 +1088,13 @@
           "size": 335198,
           "date": "2026-12-26",
           "version": "2.24.1"
+        },
+        "2.24.2": {
+          "file": "agfo-remote/agfo-remote-2.24.2.zip",
+          "sha256": "a67e37830775aded1ce6fad3771b944e2381d0cbf59025b26a662c17524cd871",
+          "size": 335452,
+          "date": "2026-12-26",
+          "version": "2.24.2"
         }
       }
     },
