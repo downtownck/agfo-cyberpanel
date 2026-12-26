@@ -20,7 +20,7 @@ class AiClient
     ];
 
     /** Metin yazmayan modeller listede gosterilmez. */
-    private const NOT_TEXT = '~embed|bge-|rerank|whisper|tts|transcri|realtime|audio|speech|orpheus|image|dall-e|flux|diffusion|video|veo-|imagen|lyria|sora|moderation|guard|safety|detector|pii|translate|robotics|computer-use|(^|[-/])live([-.]|$)|:batch$~i';
+    private const NOT_TEXT = '~embed|^bria/|deep-research|antigravity|bge-|rerank|whisper|tts|transcri|realtime|audio|speech|orpheus|image|dall-e|flux|diffusion|video|veo-|imagen|lyria|sora|moderation|guard|safety|detector|pii|translate|robotics|computer-use|(^|[-/])live([-.]|$)|:batch$~i';
 
     /** @return array{0: string, 1: array<string, string>} taban adres ve kimlik basligi */
     private static function link(string $code): array
