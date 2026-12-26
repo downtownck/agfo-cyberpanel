@@ -1,11 +1,13 @@
 <x-filament-panels::page>
+    {{-- Tablo once hazirlanir: hata ve 'suruyor' bilgisi tablo okunurken belli olur. --}}
+    @php($list = $this->table->toHtml())
     @if (method_exists($this, 'jobDone'))
         @livewire(\App\Livewire\WpJobBar::class, key('wp-job-bar'))
     @endif
-    @if ($error)
-        <p style="margin:0;color:rgb(185 28 28)">{{ $error }}</p>
+    @if ($this->error)
+        <p style="margin:0;color:rgb(185 28 28)">{{ $this->error }}</p>
     @endif
-    {{ $this->table }}
+    {!! $list !!}
     @if ($this->busy ?? false)
         <p wire:poll.2s="tick" style="margin:0;font-size:.85rem;font-weight:600">Siteler kontrol ediliyor…</p>
     @endif
