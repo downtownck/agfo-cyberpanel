@@ -79,7 +79,6 @@ class WpLibrary extends Page implements HasTable
 
                 return new LengthAwarePaginator($rows->forPage($page, $per), $rows->count(), $per, $page);
             })
-            ->deferLoading()
             ->paginated([25, 50, 100])
             ->defaultPaginationPageOption(50)
             ->searchable()

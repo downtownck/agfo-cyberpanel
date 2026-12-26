@@ -79,7 +79,6 @@ class WpPlugins extends Page implements HasTable
     {
         return $table
             ->records(fn (?string $search, ?array $filters): array => $this->rows($search, $filters))
-            ->deferLoading()
             ->paginated(false)
             ->searchable()
             ->emptyStateHeading('Eklenti yok')

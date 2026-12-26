@@ -99,7 +99,6 @@ class WpSitePlugins extends Page implements HasTable
     {
         return $table
             ->records(fn (?string $search): array => $this->rows($search))
-            ->deferLoading()
             ->paginated(false)
             ->searchable()
             ->deferFilters(false)

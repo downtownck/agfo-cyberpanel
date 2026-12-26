@@ -36,3 +36,5 @@ php artisan migrate --force && php artisan optimize:clear && php artisan optimiz
 
 `.env`, `config/` veya `routes/` değişince `php artisan optimize` yeniden çalıştırılır; yoksa eski ayar kullanılır.
 `AdminPanelProvider` içinde `->spa(hasPrefetching: true)` açıktır: sayfalar arasında yalnız içerik değişir.
+
+Panel boşta kalınca PHP kapanır ve ilk açılış 1,5 saniye sürer. `/etc/cron.d/agfo-panel-warm` iki dakikada bir giriş sayfasını yerelden açar.
