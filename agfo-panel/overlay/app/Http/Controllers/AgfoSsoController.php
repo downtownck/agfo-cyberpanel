@@ -15,6 +15,9 @@ class AgfoSsoController extends Controller
 {
     public function __invoke(Request $request)
     {
+        if ($request->query('id')) { // menuden arac acma; giris ve cihaz denetimi orada
+            return redirect('/agfo/open?id='.rawurlencode((string) $request->query('id')));
+        }
         $key = 'agfo-sso:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 10)) {
             abort(429);

@@ -104,8 +104,8 @@ class WpInstall extends Page implements HasTable
             ->recordActions([
                 Action::make('install')->label('WordPress kur')->button()->icon('heroicon-o-plus')
                     ->visible(fn (): bool => $this->tab === 'new')
-                    ->url(fn (array $record): string => rtrim((string) config('agfo.dc_url'), '/').'/agfo/wordpress?'
-                        .http_build_query(['d' => $record['domain'], 'host' => $record['server']]), true),
+                    ->url(fn (array $record): string => (is_file(base_path('routes/dc.php')) ? '' : rtrim((string) config('agfo.dc_url'), '/')).'/agfo/wordpress?'
+                        .http_build_query(['d' => $record['domain'], 'host' => $record['server']])),
                 Action::make('template')->label('Şablonu uygula')->button()->icon('heroicon-o-document-duplicate')->color('gray')
                     ->visible(fn (): bool => $this->tab === 'template')
                     ->modalHeading(fn (array $record): string => $record['domain'].' · Şablon')

@@ -8,6 +8,13 @@ use Illuminate\Support\ServiceProvider;
 
 class AgfoServiceProvider extends ServiceProvider
 {
+    public function register(): void
+    {
+        if (is_file(app_path('Providers/DcServiceProvider.php'))) { // ek ekranlar (ayri paket)
+            $this->app->register(DcServiceProvider::class);
+        }
+    }
+
     public function boot(): void
     {
         // Eklenti ve tema ZIP'leri: Livewire'in 12 MB siniri yerine motorun siniri (150 MB).
