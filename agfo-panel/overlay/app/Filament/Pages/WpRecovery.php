@@ -156,7 +156,7 @@ class WpRecovery extends Page implements HasTable
                         ->modalHeading(fn (array $record): string => $record['domain'].' · Eklenti kapat')
                         ->modalSubmitActionLabel('Kapat')->modalCancelActionLabel('Vazgeç')
                         ->schema(fn (array $record): array => [
-                            Select::make('plugin')->label('Eklenti')->required()->searchable()
+                            Select::make('plugin')->label('Eklenti')->required()->searchable()->optionsLimit(1000)
                                 ->options($this->plugins($record, 'active')),
                         ])
                         ->action(fn (array $record, array $data) => $this->run($record, 'deactivate', (string) $data['plugin'])),
@@ -164,7 +164,7 @@ class WpRecovery extends Page implements HasTable
                         ->modalHeading(fn (array $record): string => $record['domain'].' · Eklenti aç')
                         ->modalSubmitActionLabel('Aç')->modalCancelActionLabel('Vazgeç')
                         ->schema(fn (array $record): array => [
-                            Select::make('plugin')->label('Eklenti')->required()->searchable()
+                            Select::make('plugin')->label('Eklenti')->required()->searchable()->optionsLimit(1000)
                                 ->options($this->plugins($record, 'inactive')),
                         ])
                         ->action(fn (array $record, array $data) => $this->run($record, 'activate', (string) $data['plugin'])),
