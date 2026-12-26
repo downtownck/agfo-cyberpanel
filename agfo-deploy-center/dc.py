@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.13.0"
+APP_VERSION = "2.13.1"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -779,12 +779,22 @@ def upstream_find(kind, slug, ver, sites):
 def upstream_fetch(x):
     """Download and check the source's package. Returns {path: bytes} without the top folder."""
     if x["source"] == "pro":
-        server = jload(INVENTORY, {})["sites"][x["via"]]["server"]
+        site = jload(INVENTORY, {})["sites"][x["via"]]
+        server = site["server"]
         push_agent(server)
+        if site["plugins"].get(x["folder"], {}).get("version") == x["version"]:  # already there: the vendor hands out no package
+            import tarfile
+            r = agent(server, {"action": "pack", "site": x["via"], "slug": x["folder"], "kind": "plugin"}, timeout=400)
+            if not r.get("ok"):
+                raise ValueError(str(r.get("error") or "alınamadı"))
+            with tarfile.open(fileobj=io.BytesIO(base64.b64decode(r["tar_b64"])), mode="r:gz") as tf:
+                files = {m.name.split("/", 1)[1]: tf.extractfile(m).read() for m in tf.getmembers() if m.isfile() and "/" in m.name}
+            if any(".." in f.split("/") for f in files):
+                raise ValueError("paket yolu güvensiz")
+            return files
         r = agent(server, {"action": "pro", "op": "pack", "site": x["via"], "slug": x["folder"]}, timeout=400)
         if not r.get("ok"):
             raise ValueError(re.sub(r"^\w+Error: ", "", str(r.get("error") or "indirilemedi")))
-        import base64
         raw = base64.b64decode(r["zip"])
     else:
         if not x["url"].startswith(WPORG_FILES):
