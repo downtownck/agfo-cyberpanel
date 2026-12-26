@@ -504,7 +504,7 @@ class H(BaseHTTPRequestHandler):
 
                 def task():
                     try:
-                        inv = dc.scan(log=lambda m: dc.job_log(job, m))
+                        inv = dc.scan(log=lambda m: dc.job_log(job, m), job=job)
                         job["state"] = "done" if not inv["errors"] else "failed"
                     except Exception as exc:
                         dc.job_log(job, "HATA: %s" % exc)

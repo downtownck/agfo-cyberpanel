@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.13.1"
+APP_VERSION = "2.14.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -254,9 +254,14 @@ def zip_to_targz(zpath, slug):
 
 
 # --------------------------------------------------------------------- scan
-def scan(import_new=True, log=print):
+def scan(import_new=True, log=print, job=None):
+    def step(n, what):  # 2.14.0: progress for the panel's bar
+        if job is not None:
+            job.update(total=len(config()["servers"]) + 2, step=n, now=what)
+            jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     inv = {"scanned_at": now(), "sites": {}, "errors": {}}
-    for server in config()["servers"]:
+    for n, server in enumerate(config()["servers"]):
+        step(n, SERVER_LABELS.get(server, server))
         if not push_agent(server):
             inv["errors"][server] = "ajan kopyalanamadı"
             continue
@@ -278,10 +283,12 @@ def scan(import_new=True, log=print):
         initial = not index()["plugins"]
         import_from_inventory(inv, initial=initial, log=log)
     audit("scan", sites=len(inv["sites"]), errors=inv["errors"])
+    step(len(config()["servers"]), "Mesh")
     try:
         mesh_auto("get")
     except Exception as exc:
         log("Mesh otomatik güncelleme okunamadı: %s" % exc)
+    step(len(config()["servers"]) + 1, "Yeni sürümler")
     try:
         r = upstream_check()
         log("kaynak: %d öğede yeni sürüm" % len(upstream_rows()))
@@ -458,11 +465,14 @@ def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None,
         jsave(os.path.join(JOBS, job["id"] + ".json"), job)
         return job
     data = zip_to_targz(os.path.join(ZIPS, e["zip"]), slug)
+    if finish:
+        job["total"] = len(p["targets"])
     pushed = set()
     for t in p["targets"]:
         if t["server"] not in pushed:
             push_agent(t["server"])
             pushed.add(t["server"])
+        job["now"] = t["site"]
         say("%s: %s -> %s başlıyor" % (t["site"], t["from"], e["version"]))
         try:
             r = agent(t["server"], {"action": "deploy", "site": t["site"], "slug": slug, "version": e["version"],
@@ -538,6 +548,8 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=
     targets = [d for d in sites if slug in inv["sites"].get(d, {}).get(b, {})]
     job = job or new_job("remove", slug=slug, actor=actor, item_kind=kind)
     say = (lambda m: (job_log(job, m), log(m)))
+    if finish:
+        job["total"] = len(targets)
     if not targets:
         say("kaldırılacak site yok")
     pushed = set()
@@ -546,6 +558,7 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=
         if server not in pushed:
             push_agent(server)
             pushed.add(server)
+        job["now"] = d
         say("%s: %s kaldırılıyor" % (d, slug))
         try:
             r = agent(server, {"action": "remove", "site": d, "slug": slug, "kind": kind, "backup": bool(backup), "inactive_only": bool(inactive_only)})
@@ -584,6 +597,7 @@ def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=pri
     job = job or new_job("bulk-" + op, slug="%d öğe" % len(slugs), actor=actor, item_kind=kind)
     say = (lambda m: (job_log(job, m), log(m)))
     for i, slug in enumerate(slugs, 1):
+        job.update(total=len(slugs), step=i - 1, now=slug)
         say("[%d/%d] %s" % (i, len(slugs), slug))
         try:
             if op == "deploy":
@@ -608,6 +622,7 @@ def update_many(items, job, actor="cli", log=print):
     """2.12.0: several items in one job, each with its own version and sites. Chosen by hand, so an unreviewed version that
     ends healthy on every site counts as approved."""
     say = (lambda m: (job_log(job, m), log(m)))
+    job["total"] = sum(len(x["sites"]) for x in items)
     for i, it in enumerate(items, 1):
         slug, ver, kind = it["slug"], it["version"], it["kind"]
         say("[%d/%d] %s" % (i, len(items), slug))
@@ -842,6 +857,8 @@ def upstream_pack(x, files, folder):
 
 def upstream_deploy(it, job, say):
     x, targets = upstream_find(it["kind"], it["slug"], it["version"], it["sites"])
+    job["now"] = "%s indiriliyor" % x["name"]
+    jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     files = upstream_fetch(x)
     say("  %s %s kaynağından indirildi" % (x["name"], x["version"]))
     first = [template_site(), config()["canary"]]
@@ -854,6 +871,7 @@ def upstream_deploy(it, job, say):
         digest, data = packs[f]
         server = jload(INVENTORY, {})["sites"][site]["server"]
         push_agent(server)
+        job["now"] = site
         say("%s: %s -> %s başlıyor" % (site, t["version"], x["version"]))
         try:
             r = agent(server, {"action": "deploy", "site": site, "slug": f, "version": x["version"], "expect_hash": digest,

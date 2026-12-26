@@ -1,4 +1,7 @@
 <x-filament-panels::page>
+    @if (method_exists($this, 'jobDone'))
+        @livewire(\App\Livewire\WpJobBar::class, key('wp-job-bar'))
+    @endif
     @if ($error)
         <p style="margin:0;color:rgb(185 28 28)">{{ $error }}</p>
     @endif

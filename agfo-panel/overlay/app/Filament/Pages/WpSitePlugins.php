@@ -130,7 +130,7 @@ class WpSitePlugins extends Page implements HasTable
             ])
             ->toolbarActions([
                 BulkAction::make('remove')->label('Seçilenleri kaldır')->icon('heroicon-o-trash')->color('danger')
-                    ->requiresConfirmation()
+                    ->requiresConfirmation()->deselectRecordsAfterCompletion()
                     ->modalHeading(fn (Collection $records): string => $this->site().' · '.$records->count().' eklenti')
                     ->modalDescription('Yedeklenir, geri yüklenebilir.')
                     ->modalSubmitActionLabel('Kaldır')->modalCancelActionLabel('Vazgeç')

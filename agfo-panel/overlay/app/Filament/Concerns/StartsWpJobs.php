@@ -2,13 +2,13 @@
 
 namespace App\Filament\Concerns;
 
-use App\Filament\Pages\WpJobs;
 use App\Support\WpEngine;
 use Filament\Notifications\Notification;
+use Livewire\Attributes\On;
 
 trait StartsWpJobs
 {
-    /** Uzun isi baslatir ve is ekranina gider. */
+    /** Uzun isi baslatir; ilerlemesi ayni sayfadaki cubukta (WpJobBar) gorunur. */
     protected function startJob(string $path, array $data = []): void
     {
         try {
@@ -18,7 +18,16 @@ trait StartsWpJobs
 
             return;
         }
-        $this->redirect(WpJobs::getUrl(['job' => $id]));
+        $this->dispatch('wp-job-started', id: $id);
+    }
+
+    /** Is bitti: liste ve menudeki sayi yenilenir. */
+    #[On('wp-job-done')]
+    public function jobDone(): void
+    {
+        WpEngine::forget('overview');
+        $this->flushCachedTableRecords();
+        $this->dispatch('refresh-sidebar');
     }
 
     protected function fail(\Throwable $e, string $title = 'Olmadı'): void

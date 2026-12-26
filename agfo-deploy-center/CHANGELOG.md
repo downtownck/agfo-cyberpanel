@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.0 — 2026-12-26
+
+- İşler kaç adımdan kaçında olduklarını ve o an hangi sitede çalıştıklarını yazar; AGFO Panel bunu ilerleme çubuğunda gösterir.
+
 ## 2.13.1 — 2026-12-26
 
 - Lisanslı site en yeni sürümdeyse Code Snippets Pro dosyaları o siteden alınır.
