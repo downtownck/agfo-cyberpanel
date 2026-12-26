@@ -4,12 +4,15 @@
   agfo-ts-gate status
   agfo-ts-gate on  <domain> [...]
   agfo-ts-gate off <domain> [...] | all
+  agfo-ts-gate login-on  <domain> [...] [--xmlrpc]   (only the WordPress sign-in; --xmlrpc: only xmlrpc.php)
+  agfo-ts-gate login-off <domain> [...] | all
   agfo-ts-gate check          (hourly: puts a rule back when CyberPanel rewrote the file)
 
 Everyone else gets a plain 404. Certificate renewal stays open. The servers' own Tailscale
 addresses are refused; they are read from /etc/agfo/ts-gate.json: {"deny": [...], "sites": [...]}.
 HTTP/3 is off on a gated address: such a connection survives switching Tailscale on, so the browser
 would keep arriving from its old address and keep getting the 404.
+Sign-in gates also let the servers in "login_from" through (update checks open the sign-in page).
 Exact addresses can stay open to named servers: "open": {"<domain>": [{"path": "/x", "from": ["ip"]}]}.
 """
 import ipaddress
@@ -26,6 +29,8 @@ START, END = "# agfo-ts-gate:start", "# agfo-ts-gate:end"
 BLOCK = re.compile(re.escape(START) + r".*?" + re.escape(END) + r"\n", re.S)
 RULES = re.compile(r"(^rewrite\s*\{.*?^\s*rules\s+<<<(\w+)\n)", re.M | re.S)
 VHSSL = re.compile(r"^vhssl\s*\{[^\n]*\n", re.M)
+REWRITE = re.compile(r"^rewrite\s*\{[^\n]*\n", re.M)
+LOGIN = ("wp-login", "xmlrpc")
 OPEN_PATH = re.compile(r"^/[A-Za-z0-9/_-]{8,200}$")
 DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
@@ -37,6 +42,8 @@ def load():
     except FileNotFoundError:
         c = {}
     return {"deny": [str(ipaddress.ip_address(x)) for x in c.get("deny", [])], "sites": list(c.get("sites", [])),
+            "logins": {d: [x for x in v if x in LOGIN] for d, v in c.get("logins", {}).items()},
+            "login_from": [str(ipaddress.ip_address(x)) for x in c.get("login_from", [])],
             "open": {d: [{"path": OPEN_PATH.match(o["path"]).group(0), "from": [str(ipaddress.ip_address(x)) for x in o["from"]]}
                          for o in (doors if isinstance(doors, list) else [doors])] for d, doors in c.get("open", {}).items()}}
 
@@ -63,6 +70,28 @@ def block(deny, doors=None):
     return "\n".join(out + [END]) + "\n"
 
 
+def login_block(files, deny, servers):
+    """Refuses only the named WordPress files; the rest of the site stays public."""
+    only = r"RewriteCond %%{REQUEST_URI} ^/+(.*/)?(%s)\.php(/|$) [NC]" % "|".join(files)
+    out = [only, r"RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$",
+           r"RewriteCond %{REMOTE_ADDR} !^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\."]
+    if servers:
+        out.append("RewriteCond %%{REMOTE_ADDR} !^(%s)$" % "|".join(re.escape(x) for x in servers))
+    out.append("RewriteRule .* - [R=404,L]")
+    if deny:
+        out += [only, "RewriteCond %%{REMOTE_ADDR} ^(%s)$" % "|".join(re.escape(d) for d in deny), "RewriteRule .* - [R=404,L]"]
+    return "\n".join(out) + "\n"
+
+
+def with_login(text, body):
+    text = BLOCK.sub("", text)
+    if RULES.search(text):
+        return RULES.sub(lambda m: m.group(1) + START + "\n" + body + END + "\n", text, count=1)
+    if not REWRITE.search(text):
+        raise SystemExit("rewrite blogu bulunamadi")
+    return REWRITE.sub(lambda m: m.group(0) + "%s\n  rules                   <<<END_agfo_ts_gate\n%s  END_agfo_ts_gate\n%s\n" % (START, body, END), text, count=1)
+
+
 def path(domain):
     if not DOMAIN.match(domain):
         raise SystemExit("gecersiz alan adi: %s" % domain)
@@ -83,11 +112,11 @@ def wanted(text, deny, doors=None):
     return VHSSL.sub(lambda m: m.group(0) + "%s\nenableQuic 0\n%s\n" % (START, END), text, count=1)
 
 
-def apply(domain, deny, doors=None):
+def apply(domain, deny, doors=None, login=None):
     p = path(domain)
     with open(p, encoding="utf-8") as fh:
         old = fh.read()
-    new = wanted(old, deny, doors)
+    new = with_login(old, login) if login else wanted(old, deny, doors)
     if new == old:
         return False
     st = os.stat(p)
@@ -105,16 +134,34 @@ def main(argv):
         for d in c["sites"]:
             with open(path(d), encoding="utf-8") as fh:
                 print(d, "kapali" if START in fh.read() else "KURAL EKSIK")
+        for d, files in sorted(c["logins"].items()):
+            with open(path(d), encoding="utf-8") as fh:
+                print(d, "giris kapali (%s)" % ", ".join(files) if START in fh.read() else "KURAL EKSIK")
         return 0
     if cmd == "on" and names:
         changed = [apply(d, c["deny"], c["open"].get(d)) for d in names]
+        c["logins"] = {d: v for d, v in c["logins"].items() if d not in names}
         c["sites"] = sorted(set(c["sites"]) | set(names))
     elif cmd == "off" and names:
         names = list(c["sites"]) if names == ["all"] else names
         changed = [apply(d, None) for d in names]
         c["sites"] = [d for d in c["sites"] if d not in names]
+    elif cmd == "login-on" and names:
+        files = ["xmlrpc"] if "--xmlrpc" in names else list(LOGIN)
+        names = [d for d in names if d != "--xmlrpc"]
+        if set(names) & set(c["sites"]):
+            raise SystemExit("bu adres zaten tamamen kapali")
+        [path(d) for d in names]
+        changed = [apply(d, None, login=login_block(files, c["deny"], c["login_from"])) for d in names]
+        c["logins"].update({d: files for d in names})
+    elif cmd == "login-off" and names:
+        names = list(c["logins"]) if names == ["all"] else [d for d in names if d in c["logins"]]
+        changed = [apply(d, None) for d in names]
+        c["logins"] = {d: v for d, v in c["logins"].items() if d not in names}
     elif cmd == "check":
         changed = [apply(d, c["deny"], c["open"].get(d)) for d in c["sites"] if os.path.isfile(os.path.join(VHOSTS, d, "vhost.conf"))]
+        changed += [apply(d, None, login=login_block(files, c["deny"], c["login_from"])) for d, files in c["logins"].items()
+                    if files and os.path.isfile(os.path.join(VHOSTS, d, "vhost.conf"))]
     else:
         print(__doc__)
         return 2
@@ -123,7 +170,7 @@ def main(argv):
     if any(changed) and "AGFO_TS_GATE_VHOSTS" not in os.environ:
         subprocess.run(["/usr/local/lsws/bin/lswsctrl", "restart"], check=True, stdout=subprocess.DEVNULL)
     if cmd != "check" or any(changed):
-        print("degisti" if any(changed) else "zaten oyle", " ".join(names or c["sites"]))
+        print("degisti" if any(changed) else "zaten oyle", " ".join(names or c["sites"] + list(c["logins"])))
     return 0
 
 
