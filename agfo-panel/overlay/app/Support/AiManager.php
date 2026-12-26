@@ -33,8 +33,13 @@ class AiManager
     }
 
     /** @return array<string, mixed> */
-    public static function info(): array
+    public static function info(bool $fresh = false): array
     {
+        if ($fresh) {
+            Cache::forget(self::key('info'));
+            Cache::forget(self::key('models'));
+        }
+
         return self::remember('info');
     }
 
@@ -44,10 +49,15 @@ class AiManager
         return self::remember('models');
     }
 
+    private static function key(string $what): string
+    {
+        return 'ai:'.$what.':'.md5(self::url());
+    }
+
     /** Sablon ve model listeleri seyrek degisir; sayfa her acilista uzak siteyi beklemesin. @return array<string, mixed> */
     private static function remember(string $what): array
     {
-        return Cache::remember('ai:'.$what.':'.md5(self::url()), 600, fn (): array => self::request('get', '/editor/'.$what));
+        return Cache::remember(self::key($what), 600, fn (): array => self::request('get', '/editor/'.$what));
     }
 
     /** @return array<string, mixed> */

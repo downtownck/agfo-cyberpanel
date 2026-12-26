@@ -86,7 +86,7 @@ class AiConnection extends Page
         $this->error = null;
         $this->status = null;
         try {
-            $info = AiManager::info();
+            $info = AiManager::info(true);
             $this->status = [
                 'Eklenti' => 'AI Manager '.($info['plugin_version'] ?? '?'),
                 'Kullanıcı' => (string) ($info['user'] ?? ''),
