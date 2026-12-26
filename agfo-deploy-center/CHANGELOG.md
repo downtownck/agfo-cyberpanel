@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.13.0 — 2026-12-26
+
+- Diğer firmaların eklenti ve temaları için yeni sürümler her gün kaynağından (WordPress.org) okunur; güncelleme yalnız istenince yapılır.
+- Code Snippets Pro'nun yeni sürümü lisanslı site üzerinden okunur ve indirilir.
+- Aynı klasör adını taşıyan ücretli ve ücretsiz sürümler birbirinin üzerine yazılmaz.
+- PHP ya da WordPress sürümü yetmeyen siteler güncellenmez.
+
 ## 2.12.0 — 2026-12-26
 
 - Birden çok eklenti ve tema tek işte güncellenir; her birinin sürümü ve siteleri ayrı verilir.

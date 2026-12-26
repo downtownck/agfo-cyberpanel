@@ -1488,6 +1488,47 @@ def act_mesh_auto(req):
     return {"ok": True, "sites": rows}
 
 
+# 2.13.0: a licensed plugin gets its new versions from its own vendor, so the licensed site itself is asked. The package
+# address carries the licence and never leaves this function.
+PRO_PHP = '''
+$slug = __SLUG__; $want = "__OP__" === "pack";
+if (!function_exists("wp_clean_plugins_cache")) { require_once ABSPATH . "wp-admin/includes/plugin.php"; }
+wp_clean_plugins_cache(true); wp_update_plugins();
+$t = get_site_transient("update_plugins"); $o = array("version" => "", "pkg" => false);
+foreach (array("no_update", "response") as $k) {
+    foreach ((array) ($t->$k ?? array()) as $f => $r) {
+        if (strpos($f, $slug . "/") !== 0) { continue; }
+        $r = (object) $r; $o["version"] = (string) ($r->new_version ?? ""); $url = (string) ($r->package ?? "");
+        $o["pkg"] = $k === "response" && strpos($url, "https://") === 0;
+    }
+}
+if ($want) {
+    if (!$o["pkg"]) { $o["error"] = "Lisanslı site yeni sürümü vermiyor"; }
+    else {
+        require_once ABSPATH . "wp-admin/includes/file.php";
+        $z = download_url($url, 120);
+        if (is_wp_error($z)) { $o["error"] = "İndirilemedi: " . $z->get_error_code(); } else { $o["zip"] = base64_encode(file_get_contents($z)); @unlink($z); }
+    }
+}
+echo "\nAGFOPRO" . base64_encode(json_encode($o)) . "\n";
+'''
+
+
+def act_pro(req):
+    domain, s = site_of(req.get("site"))
+    slug, op = str(req.get("slug") or ""), str(req.get("op") or "check")
+    if not SLUG_RE.match(slug) or op not in ("check", "pack") or not s["user"]:
+        raise ValueError("geçersiz istek")
+    r = wp_cli(s, "--context=admin", "--skip-themes", "eval", PRO_PHP.replace("__SLUG__", json.dumps(slug)).replace("__OP__", op), timeout=240)
+    m = re.findall(r"^AGFOPRO([A-Za-z0-9+/=]+)$", r.stdout.decode("utf-8", "replace"), re.M) if r is not None else []
+    if not m:
+        raise RuntimeError("Site yanıt vermedi")
+    res = json.loads(base64.b64decode(m[-1]))
+    if res.get("error"):
+        raise ValueError(res["error"])
+    return dict(res, ok=True, site=domain)
+
+
 # ------------------------------------------------------------------ 2.6.0: yonetici korumasi (AGFO-TSL mu-plugin)
 GUARD_FILE = "agfo-tsl.php"
 GUARD_OFF = ".agfo-tsl-off"
@@ -1782,7 +1823,7 @@ def act_snip(req):
     return {"ok": True, "id": res["id"], "base": res["base"], "engine": True}
 
 
-ACTIONS = {"mesh_auto": act_mesh_auto, "snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
+ACTIONS = {"pro": act_pro, "mesh_auto": act_mesh_auto, "snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,

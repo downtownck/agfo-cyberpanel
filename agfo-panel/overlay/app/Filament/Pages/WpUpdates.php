@@ -46,17 +46,28 @@ class WpUpdates extends Page implements HasTable
     public static function pending(bool $inactive = false): array
     {
         $data = WpEngine::overview();
-        $rows = [];
+        $rows = $covered = [];
+        $wanted = fn (array $s): bool => $inactive || ! empty($s['active']);
+        foreach ($data['upstream'] ?? [] as $u) {
+            foreach (array_merge($u['targets'], $u['blocked']) as $t) {
+                $covered[$u['kind'].':'.$t['folder'].':'.$t['site']] = true;
+            }
+            $u['targets'] = array_values(array_filter($u['targets'], $wanted));
+            $u['blocked'] = array_values(array_filter($u['blocked'], $wanted));
+            if ($u['targets'] || $u['blocked']) {
+                $rows[$u['kind'].':'.$u['slug'].':up'] = $u + ['state' => $u['targets'] ? 'ready' : 'blocked'];
+            }
+        }
         foreach (array_merge($data['plugins'] ?? [], $data['themes'] ?? []) as $p) {
-            $sites = collect($p['sites'])->whereIn('site', $p['behind'])
-                ->filter(fn (array $s): bool => $inactive || ! empty($s['active']))->values()->all();
+            $sites = collect($p['sites'])->whereIn('site', $p['behind'])->filter($wanted)
+                ->reject(fn (array $s): bool => isset($covered[$p['kind'].':'.$p['slug'].':'.$s['site']]))->values()->all();
             if (! $sites) {
                 continue;
             }
             $state = $p['clash'] || ! $p['newest'] ? 'clash' : (! empty($p['trial']) ? 'trial' : 'ready');
             $rows[$p['kind'].':'.$p['slug']] = [
                 'kind' => $p['kind'], 'slug' => $p['slug'], 'name' => $p['name'], 'newest' => $p['newest'],
-                'newest_version' => $p['newest_version'], 'targets' => $sites, 'state' => $state,
+                'newest_version' => $p['newest_version'], 'targets' => $sites, 'blocked' => [], 'state' => $state,
             ];
         }
         uasort($rows, fn (array $a, array $b): int => [$a['state'] !== 'ready', $a['name']] <=> [$b['state'] !== 'ready', $b['name']]);
@@ -123,15 +134,17 @@ class WpUpdates extends Page implements HasTable
                 TextColumn::make('name')->label('Ad')->weight('semibold')->wrap()
                     ->description(fn (array $record): string => $record['kind'] === 'theme' ? 'Tema' : 'Eklenti'),
                 TextColumn::make('targets')->label('Site')->html()
-                    ->state(fn (array $record): string => collect(self::siteOptions($record))->map(fn (string $t): string => e($t))->implode('<br>')),
+                    ->state(fn (array $record): string => collect(self::siteOptions($record))
+                        ->merge(collect($record['blocked'])->mapWithKeys(fn (array $s): array => [$s['site'] => $s['site'].' · '.$s['version'].' · '.$s['why']]))
+                        ->map(fn (string $t): string => e($t))->implode('<br>')),
                 TextColumn::make('newest_version')->label('Yeni sürüm')->weight('semibold'),
                 TextColumn::make('state')->label('Durum')->badge()
-                    ->formatStateUsing(fn (string $state): string => ['ready' => 'Hazır', 'trial' => 'Denemede', 'clash' => 'İçerik farklı'][$state])
-                    ->color(fn (string $state): string => ['ready' => 'success', 'trial' => 'info', 'clash' => 'danger'][$state]),
+                    ->formatStateUsing(fn (string $state): string => ['ready' => 'Hazır', 'trial' => 'Denemede', 'clash' => 'İçerik farklı', 'blocked' => 'Site eski'][$state])
+                    ->color(fn (string $state): string => ['ready' => 'success', 'trial' => 'info', 'clash' => 'danger', 'blocked' => 'gray'][$state]),
             ])
             ->recordActions([
                 Action::make('update')->label('Güncelle')->button()->icon('heroicon-o-arrow-down-tray')
-                    ->visible(fn (array $record): bool => $record['state'] !== 'clash')
+                    ->visible(fn (array $record): bool => in_array($record['state'], ['ready', 'trial'], true))
                     ->color(fn (array $record): string => $record['state'] === 'trial' ? 'gray' : 'primary')
                     ->modalHeading(fn (array $record): string => $record['name'].' · '.$record['newest_version'])
                     ->modalSubmitActionLabel('Güncelle')->modalCancelActionLabel('Vazgeç')

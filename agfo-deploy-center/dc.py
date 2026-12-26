@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.12.0"
+APP_VERSION = "2.13.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -282,6 +282,13 @@ def scan(import_new=True, log=print):
         mesh_auto("get")
     except Exception as exc:
         log("Mesh otomatik güncelleme okunamadı: %s" % exc)
+    try:
+        r = upstream_check()
+        log("kaynak: %d öğede yeni sürüm" % len(upstream_rows()))
+        for x in r["errors"]:
+            log("kaynak okunamadı: %s" % x)
+    except Exception as exc:
+        log("kaynak okunamadı: %s" % exc)
     return inv
 
 
@@ -398,6 +405,7 @@ def plan(slug, version_key=None, sites=None, kind="plugin"):
             raise ValueError("onaylı sürüm yok")
     inv = jload(INVENTORY, {"sites": {}})
     targets, skipped = [], []
+    names = pro_by_hash(inv, b, slug)
     for d, s in sorted(inv["sites"].items()):
         pl = s.get(b, {}).get(slug)
         if sites and d not in sites:
@@ -406,6 +414,9 @@ def plan(slug, version_key=None, sites=None, kind="plugin"):
             continue  # only where installed (scope rules come in stage 2)
         if pl["hash"] == e["hash"]:
             skipped.append({"site": d, "reason": "aynı sürüm"})
+            continue
+        if not is_own(slug, pl.get("author", "")) and is_pro(pl.get("name")) != names.get(e["hash"], is_pro(pl.get("name"))):
+            skipped.append({"site": d, "reason": "ücretli / ücretsiz sürüm farklı"})
             continue
         c = vcmp(pl["version"], e["version"])
         if c > 0:
@@ -602,6 +613,9 @@ def update_many(items, job, actor="cli", log=print):
         say("[%d/%d] %s" % (i, len(items), slug))
         before = job.get("errors", 0)
         try:
+            if ver.startswith(UP):
+                upstream_deploy(it, job, say)
+                continue
             deploy(slug, ver, it["sites"], actor=actor, log=lambda m: None, job=job, kind=kind, finish=False)
             if job.get("errors", 0) == before and index()[bucket(kind)][slug]["versions"][ver]["status"] == "unreviewed":
                 set_status(slug, ver, "approved", kind)
@@ -622,11 +636,234 @@ def check_updates(items):
         sites = [x for x in it.get("sites") or [] if isinstance(x, str)]
         if kind not in ("plugin", "theme") or not SLUG_RE.match(slug) or not ver or not sites:
             raise ValueError("güncelleme listesi geçersiz")
-        plan(slug, ver, sites, kind)  # raises when the version is unknown or rejected
+        if ver.startswith(UP):
+            upstream_find(kind, slug, ver, sites)
+        else:
+            plan(slug, ver, sites, kind)  # raises when the version is unknown or rejected
         out.append({"kind": kind, "slug": slug, "version": ver, "sites": sites})
     if not out:
         raise ValueError("güncellenecek öğe yok")
     return out
+
+
+# ---------------------------------------------------------------------- 2.13.0: new versions at the source
+UPSTREAM = os.path.join(STATE, "upstream.json")
+UP = "up:"
+WPORG = "https://api.wordpress.org/%ss/info/1.2/?action=%s_information&request%%5Bslug%%5D=%s"
+WPORG_FILES = "https://downloads.wordpress.org/"
+PRO_PLUGINS = {"Code Snippets Pro (Premium)": "code-snippets-pro"}  # paid ones in use; the vendor is asked through a licensed site
+
+
+def is_pro(name):
+    return bool(re.search(r"\b(pro|premium)\b", str(name or ""), re.I))
+
+
+def pro_by_hash(inv, b, slug):
+    return {s[b][slug]["hash"]: is_pro(s[b][slug].get("name")) for s in inv["sites"].values() if slug in s.get(b, {}) and s[b][slug].get("name")}
+
+
+def same_name(a, b):
+    """A private plugin may carry the folder name of an unrelated one on WordPress.org: the names must agree too."""
+    import html
+    k = [re.sub(r"[^a-z0-9]", "", re.split(r"\s[–—|-]\s|:|–|—", html.unescape(str(x or "")))[0].lower()) for x in (a, b)]
+    return is_pro(a) == is_pro(b) and all(k) and (k[0] == k[1] or (min(len(k[0]), len(k[1])) >= 5 and (k[0].startswith(k[1]) or k[1].startswith(k[0]))))
+
+
+def _http(url, limit, timeout=60):
+    import urllib.request
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "AGFO-WPCC/" + APP_VERSION}), timeout=timeout) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("dosya çok büyük")
+    return data
+
+
+def _wporg(kind, slug):
+    import urllib.error
+    try:
+        d = json.loads(_http(WPORG % (kind, kind, slug), 8 * 1024 * 1024, 30))
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise
+        d = json.loads(exc.read(1024 * 1024) or b"{}")
+    if not isinstance(d, dict) or d.get("error"):
+        return {"closed": isinstance(d, dict) and d.get("error") == "closed", "name": (d or {}).get("name", "") if isinstance(d, dict) else ""}
+    return d
+
+
+def upstream_check():
+    from concurrent.futures import ThreadPoolExecutor
+    inv = jload(INVENTORY, {"sites": {}})
+    want, items, closed, errors = {}, [], [], []
+    for s in inv["sites"].values():
+        for kind in ("plugin", "theme"):
+            for slug, pl in s.get(bucket(kind), {}).items():
+                if not is_own(slug, pl.get("author", "")) and re.match(r"^[a-z0-9-]+$", slug) and pl.get("name") not in PRO_PLUGINS:
+                    want.setdefault((kind, slug), set()).add(pl.get("name", ""))
+
+    def one(key):
+        try:
+            return key, _wporg(*key), None
+        except Exception as exc:
+            return key, None, str(exc)[:120]
+    with ThreadPoolExecutor(4) as ex:
+        for (kind, slug), d, err in ex.map(one, sorted(want)):
+            if err:
+                errors.append("%s: %s" % (slug, err))
+                continue
+            name = next((n for n in sorted(want[(kind, slug)]) if same_name(n, d.get("name"))), None)
+            if not name:
+                continue
+            if d.get("closed"):
+                closed.append({"kind": kind, "slug": slug, "name": name})
+            elif d.get("version") and str(d.get("download_link", "")).startswith(WPORG_FILES):
+                items.append({"kind": kind, "slug": slug, "name": name, "source": "wporg", "version": str(d["version"]), "url": d["download_link"],
+                              "wp": str(d.get("requires") or ""), "php": str(d.get("requires_php") or "")})
+    for name, slug in PRO_PLUGINS.items():
+        got = {}
+        for d, s in sorted(inv["sites"].items()):
+            f = next((k for k, pl in s["plugins"].items() if pl.get("name") == name and k in s.get("active_plugins", [])), None)
+            if f:
+                try:
+                    r = agent(s["server"], {"action": "pro", "op": "check", "site": d, "slug": f}, timeout=300)
+                    if r.get("ok") and r.get("version") and (not got or vcmp(r["version"], got["version"]) > 0 or (r["pkg"] and not got["pkg"])):
+                        got = {"version": r["version"], "pkg": r["pkg"], "site": d, "folder": f}
+                except Exception as exc:
+                    errors.append("%s: %s" % (slug, str(exc)[:120]))
+        if got:
+            items.append({"kind": "plugin", "slug": slug, "name": name, "source": "pro", "version": got["version"], "via": got["site"], "folder": got["folder"]})
+        elif any(pl.get("name") == name for s in inv["sites"].values() for pl in s["plugins"].values()):
+            errors.append("%s: sürüm okunamadı" % slug)
+    if errors:  # a source that did not answer keeps yesterday's record
+        bad = {x.split(":")[0] for x in errors}
+        have = {(x["kind"], x["slug"]) for x in items}
+        items += [x for x in jload(UPSTREAM, {}).get("items", []) if x["slug"] in bad and (x["kind"], x["slug"]) not in have]
+    res = {"at": now(), "items": items, "closed": closed, "errors": errors}
+    jsave(UPSTREAM, res)
+    return res
+
+
+def upstream_rows(inv=None):
+    """Records with at least one site below the source's version. Sites whose PHP or WordPress is too old are listed as blocked."""
+    inv = inv or jload(INVENTORY, {"sites": {}})
+    env = {r["site"]: r for s in jload(HEALTH, {}).get("servers", {}).values() for r in s.get("sites", [])}
+    out = []
+    for x in jload(UPSTREAM, {}).get("items", []):
+        targets, blocked = [], []
+        for d, s in sorted(inv["sites"].items()):
+            for slug, pl in s.get(bucket(x["kind"]), {}).items():
+                hit = pl.get("name") == x["name"] if x["source"] == "pro" else slug == x["slug"] and same_name(pl.get("name"), x["name"])
+                if not hit or vcmp(pl["version"], x["version"]) >= 0:
+                    continue
+                row = {"site": d, "folder": slug, "version": pl["version"],
+                       "active": slug in s.get("active_plugins", []) if x["kind"] == "plugin" else s.get("active_theme") == slug}
+                e = env.get(d, {})
+                why = next(("%s %s gerekir" % (lab, x[k]) for lab, k in (("PHP", "php"), ("WordPress", "wp")) if x.get(k) and e.get(k) and vcmp(e[k], x[k]) < 0), "")
+                (blocked if why else targets).append(dict(row, why=why) if why else row)
+        if targets or blocked:
+            out.append({"kind": x["kind"], "slug": x["slug"], "name": x["name"], "source": x["source"], "newest": UP + x["version"],
+                        "newest_version": x["version"], "targets": targets, "blocked": blocked})
+    return out
+
+
+def upstream_find(kind, slug, ver, sites):
+    row = next((r for r in upstream_rows() if r["kind"] == kind and r["slug"] == slug and r["newest"] == ver), None)
+    if not row:
+        raise ValueError("%s: bu sürüm artık listede yok" % slug)
+    targets = [t for t in row["targets"] if t["site"] in sites]
+    if len({t["site"] for t in targets}) != len(set(sites)):
+        raise ValueError("%s: site listesi değişti, sayfayı yenileyin" % slug)
+    return next(x for x in jload(UPSTREAM, {})["items"] if (x["kind"], x["slug"]) == (kind, slug)), targets
+
+
+def upstream_fetch(x):
+    """Download and check the source's package. Returns {path: bytes} without the top folder."""
+    if x["source"] == "pro":
+        server = jload(INVENTORY, {})["sites"][x["via"]]["server"]
+        push_agent(server)
+        r = agent(server, {"action": "pro", "op": "pack", "site": x["via"], "slug": x["folder"]}, timeout=400)
+        if not r.get("ok"):
+            raise ValueError(re.sub(r"^\w+Error: ", "", str(r.get("error") or "indirilemedi")))
+        import base64
+        raw = base64.b64decode(r["zip"])
+    else:
+        if not x["url"].startswith(WPORG_FILES):
+            raise ValueError("kaynak adresi geçersiz")
+        raw = _http(x["url"], 150 * 1024 * 1024, 180)
+    files = {}
+    with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+        if sum(i.file_size for i in zf.infolist()) > 600 * 1024 * 1024:
+            raise ValueError("paket çok büyük")
+        names = [i for i in zf.infolist() if not i.is_dir() and not i.filename.startswith("__MACOSX/")]
+        tops = {i.filename.split("/")[0] for i in names}
+        if len(tops) != 1:
+            raise ValueError("paket tek klasör içermiyor")
+        for i in names:
+            rel = i.filename.split("/", 1)[1] if "/" in i.filename else ""
+            if not rel or rel.startswith("/") or ".." in rel.split("/") or "\\" in rel:
+                raise ValueError("paket yolu güvensiz")
+            files[rel] = zf.read(i)
+    return files
+
+
+def upstream_pack(x, files, folder):
+    import tarfile
+    tmp = tempfile.mkdtemp(prefix="dc-src-")
+    try:
+        root = os.path.join(tmp, folder)
+        for rel, data in files.items():
+            fp = os.path.join(root, rel)
+            os.makedirs(os.path.dirname(fp), exist_ok=True)
+            with open(fp, "wb") as fh:
+                fh.write(data)
+        main, h = item_main(x["kind"], root)
+        if not main or h.get("version") != x["version"]:
+            raise ValueError("paketteki sürüm %s, beklenen %s" % (h.get("version"), x["version"]))
+        if h.get("name") != x["name"] if x["source"] == "pro" else not same_name(h.get("name"), x["name"]):
+            raise ValueError("paket başka bir eklentiye ait: %s" % h.get("name"))
+        digest, _ = tree_hash_dir(root)
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            tf.add(root, arcname=folder)
+        return digest, buf.getvalue()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def upstream_deploy(it, job, say):
+    x, targets = upstream_find(it["kind"], it["slug"], it["version"], it["sites"])
+    files = upstream_fetch(x)
+    say("  %s %s kaynağından indirildi" % (x["name"], x["version"]))
+    first = [template_site(), config()["canary"]]
+    targets.sort(key=lambda t: (first.index(t["site"]) if t["site"] in first else 9, t["site"]))
+    packs, b = {}, bucket(x["kind"])
+    for n, t in enumerate(targets, 1):
+        f, site = t["folder"], t["site"]
+        if f not in packs:
+            packs[f] = upstream_pack(x, files, f)
+        digest, data = packs[f]
+        server = jload(INVENTORY, {})["sites"][site]["server"]
+        push_agent(server)
+        say("%s: %s -> %s başlıyor" % (site, t["version"], x["version"]))
+        try:
+            r = agent(server, {"action": "deploy", "site": site, "slug": f, "version": x["version"], "expect_hash": digest,
+                               "kind": x["kind"], "backup": True}, data=data)
+        except Exception as exc:
+            r = {"ok": False, "error": str(exc)[:300]}
+        for line in r.get("log", []):
+            say("  " + line)
+        job["results"].append({"site": site, "ok": bool(r.get("ok")), "rolled_back": r.get("rolled_back", False), "error": r.get("error", ""), "health": r.get("health")})
+        if not r.get("ok"):
+            job["errors"] = job.get("errors", 0) + 1
+            left = len(targets) - n
+            say("%s: BAŞARISIZ — %s.%s" % (site, r.get("error") or "; ".join((r.get("health") or {}).get("problems", [])),
+                                          " Kalan %d siteye geçilmedi." % left if left else ""))
+            return
+        with LOCK:
+            inv = jload(INVENTORY, {"sites": {}})
+            inv["sites"][site][b][f].update(version=x["version"], hash=digest)
+            jsave(INVENTORY, inv)
+        say("%s: TAMAM" % site)
 
 
 MESH_AUTO = os.path.join(STATE, "mesh-auto.json")
@@ -782,6 +1019,9 @@ def overview_rows(kind):
         nk, ne, clash = newest_version(p)
         holders = {x["site"] for x in sites if ne and vcmp(x["version"], ne["version"]) == 0}
         behind = [x["site"] for x in sites if ne and vcmp(x["version"], ne["version"]) < 0]
+        if not is_own(slug, author):  # the free and the paid edition may share a folder name
+            pro = pro_by_hash(inv, b, slug)
+            behind = [d for d in behind if ne["hash"] not in pro or is_pro(inv["sites"][d][b][slug].get("name")) == pro[ne["hash"]]]
         pending = [k for k, e in p["versions"].items() if e["status"] in ("unreviewed", "conflict")]
         rows.append({"kind": kind, "slug": slug, "name": p.get("name", slug), "author": author, "own": is_own(slug, author),
                      "archived": bool(p.get("archived")) or not sites, "archived_manual": bool(p.get("archived")), "latest": lk, "latest_version": le["version"] if le else None,
@@ -797,7 +1037,7 @@ def overview():
     inv = jload(INVENTORY, {"sites": {}, "scanned_at": None, "errors": {}})
     return {"scanned_at": inv.get("scanned_at"), "errors": inv.get("errors", {}), "plugins": overview_rows("plugin"),
             "themes": overview_rows("theme"), "sites": sorted(inv["sites"]), "canary": config()["canary"],
-            "mesh_auto": jload(MESH_AUTO, {}).get("on")}
+            "mesh_auto": jload(MESH_AUTO, {}).get("on"), "upstream": upstream_rows(inv), "upstream_at": jload(UPSTREAM, {}).get("at")}
 
 # ------------------------------------------------------------------ 2.0.0: Site Center
 HEALTH = os.path.join(STATE, "health.json")
