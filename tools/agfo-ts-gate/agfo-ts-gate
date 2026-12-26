@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""agfo-ts-gate: a web address on this server answers only personal Tailscale devices.
+
+  agfo-ts-gate status
+  agfo-ts-gate on  <domain> [...]
+  agfo-ts-gate off <domain> [...] | all
+  agfo-ts-gate check          (hourly: puts a rule back when CyberPanel rewrote the file)
+
+Everyone else gets a plain 404. Certificate renewal stays open. The servers' own Tailscale
+addresses are refused; they are read from /etc/agfo/ts-gate.json: {"deny": [...], "sites": [...]}.
+"""
+import ipaddress
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+CONF = os.environ.get("AGFO_TS_GATE_CONF", "/etc/agfo/ts-gate.json")
+VHOSTS = os.environ.get("AGFO_TS_GATE_VHOSTS", "/usr/local/lsws/conf/vhosts")
+START, END = "# agfo-ts-gate:start", "# agfo-ts-gate:end"
+BLOCK = re.compile(re.escape(START) + r".*?" + re.escape(END) + r"\n", re.S)
+RULES = re.compile(r"(^rewrite\s*\{.*?^\s*rules\s+<<<(\w+)\n)", re.M | re.S)
+DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
+
+
+def load():
+    try:
+        with open(CONF, encoding="utf-8") as fh:
+            c = json.load(fh)
+    except FileNotFoundError:
+        c = {}
+    return {"deny": [str(ipaddress.ip_address(x)) for x in c.get("deny", [])], "sites": list(c.get("sites", []))}
+
+
+def save(c):
+    tmp = CONF + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(c, fh, indent=1)
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, CONF)
+
+
+def block(deny):
+    acme = r"RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/"
+    out = [START, acme, r"RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$",
+           r"RewriteCond %{REMOTE_ADDR} !^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.",
+           "RewriteRule .* - [R=404,L]"]
+    if deny:
+        out += [acme, "RewriteCond %%{REMOTE_ADDR} ^(%s)$" % "|".join(re.escape(d) for d in deny),
+                "RewriteRule .* - [R=404,L]"]
+    return "\n".join(out + [END]) + "\n"
+
+
+def path(domain):
+    if not DOMAIN.match(domain):
+        raise SystemExit("gecersiz alan adi: %s" % domain)
+    p = os.path.join(VHOSTS, domain, "vhost.conf")
+    if not os.path.isfile(p):
+        raise SystemExit("vhost yok: %s" % domain)
+    return p
+
+
+def wanted(text, deny):
+    """The file with the block (deny is a list) or without it (deny is None)."""
+    text = BLOCK.sub("", text)
+    if deny is None:
+        return text
+    if not RULES.search(text):
+        raise SystemExit("rewrite blogu bulunamadi")
+    return RULES.sub(lambda m: m.group(1) + block(deny), text, count=1)
+
+
+def apply(domain, deny):
+    p = path(domain)
+    with open(p, encoding="utf-8") as fh:
+        old = fh.read()
+    new = wanted(old, deny)
+    if new == old:
+        return False
+    st = os.stat(p)
+    shutil.copy2(p, p + ".agfo-ts-gate.bak")
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write(new)
+    os.chown(p, st.st_uid, st.st_gid)
+    return True
+
+
+def main(argv):
+    cmd, names = (argv + ["status"])[0], argv[1:]
+    c = load()
+    if cmd == "status":
+        for d in c["sites"]:
+            with open(path(d), encoding="utf-8") as fh:
+                print(d, "kapali" if START in fh.read() else "KURAL EKSIK")
+        return 0
+    if cmd == "on" and names:
+        changed = [apply(d, c["deny"]) for d in names]
+        c["sites"] = sorted(set(c["sites"]) | set(names))
+    elif cmd == "off" and names:
+        names = list(c["sites"]) if names == ["all"] else names
+        changed = [apply(d, None) for d in names]
+        c["sites"] = [d for d in c["sites"] if d not in names]
+    elif cmd == "check":
+        changed = [apply(d, c["deny"]) for d in c["sites"] if os.path.isfile(os.path.join(VHOSTS, d, "vhost.conf"))]
+    else:
+        print(__doc__)
+        return 2
+    if cmd != "check":
+        save(c)
+    if any(changed) and "AGFO_TS_GATE_VHOSTS" not in os.environ:
+        subprocess.run(["/usr/local/lsws/bin/lswsctrl", "restart"], check=True, stdout=subprocess.DEVNULL)
+    if cmd != "check" or any(changed):
+        print("degisti" if any(changed) else "zaten oyle", " ".join(names or c["sites"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
