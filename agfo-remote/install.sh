@@ -26,7 +26,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.24.0"
+APP_VERSION="2.24.1"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -303,9 +303,9 @@ if [ -n "$EH" ] && [ -f "$VH" ]; then
   EH_MX="$MX_OK"; [ "$EH" = "$EMBED_HOST" ] || EH_MX=0
   RELAY_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['relay_port'])")"
   VH_BEFORE="$(sha256sum "$VH" | cut -c1-64)"
-  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" "$MX_PORT" "$EH_MX" <<'PY'
+  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" "$MX_PORT" "$EH_MX" "$([ "$EH" = "$EMBED_HOST" ] && echo 0 || echo 1)" <<'PY'
 import os, re, sys
-p, port, gport, rport, hport, mxport, mxok = sys.argv[1:8]
+p, port, gport, rport, hport, mxport, mxok, ephost = sys.argv[1:9]
 t = open(p).read()
 t = re.sub(r"\n?# agfo-remote-embed:start.*?# agfo-remote-embed:end\n?", "\n", t, flags=re.S)
 block = """
@@ -393,6 +393,8 @@ context /.well-known/matrix {
 }
 """ % mxport) if mxok == "1" else ""
 block = block % (port, gport, mxblock, hport, rport)
+if ephost == "1":  # panel adresi: programlarin hub baglantisi burada yok, hepsi denetimli aktaricidan gecer
+    block = re.sub(r"websocket /hub \{.*?\n\}\n\n", "", block, flags=re.S)
 st = os.stat(p)
 open(p + ".tmp", "w").write(t.rstrip("\n") + "\n" + block)
 os.chmod(p + ".tmp", st.st_mode & 0o7777); os.chown(p + ".tmp", st.st_uid, st.st_gid)

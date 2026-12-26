@@ -637,14 +637,41 @@ const server = https.createServer({
 
 // OpenLiteSpeed 'websocket' yonergesi arka uca yalnizca sifresiz baglanir: 127.0.0.1 uzerinde
 // sifresiz dinleyip baglantiyi TLS ile MeshCentral'a aktaran yerel aktarici (yalniz sunucu ici).
+// Panel adresinin websocket istekleri web sunucusunun Tailscale kuralindan gecmez; ayni kural burada uygulanir.
+function relayAllowed(head) {
+  const get = (n) => head.split('\r\n').slice(1).filter((l) => l.toLowerCase().startsWith(n + ':')).map((l) => l.slice(n.length + 1).trim());
+  const hosts = get('host').map((h) => h.split(':')[0].toLowerCase().replace(/\.$/, ''));
+  if (hosts.length !== 1) return false;
+  if (!cfg.panel_host || hosts[0] !== cfg.panel_host.toLowerCase()) return true;
+  const ip = (get('x-forwarded-for').join(',').split(',').pop() || '').trim();
+  const m = /^100\.(\d+)\.\d+\.\d+$/.exec(ip);
+  return !!m && +m[1] >= 64 && +m[1] <= 127 && (cfg.panel_deny || []).indexOf(ip) < 0;
+}
+function relay(c, first) {
+  const m = tls.connect({ host: '127.0.0.1', port: cfg.mesh_port, servername: cfg.mesh_servername || undefined, rejectUnauthorized: false });
+  m.setNoDelay(true);
+  m.write(first);
+  c.pipe(m); m.pipe(c);
+  const end = () => { c.destroy(); m.destroy(); };
+  c.on('error', end); m.on('error', end); c.on('close', end); m.on('close', end);
+}
 if (cfg.relay_port && cfg.mesh_port) {
   net.createServer((c) => {
     c.setNoDelay(true);
-    const m = tls.connect({ host: '127.0.0.1', port: cfg.mesh_port, servername: cfg.mesh_servername || undefined, rejectUnauthorized: false });
-    m.setNoDelay(true);
-    c.pipe(m); m.pipe(c);
-    const end = () => { c.destroy(); m.destroy(); };
-    c.on('error', end); m.on('error', end); c.on('close', end); m.on('close', end);
+    let buf = Buffer.alloc(0);
+    const drop = () => c.destroy();
+    const t = setTimeout(drop, 10000);
+    c.on('error', drop);
+    c.on('close', () => clearTimeout(t));
+    const onData = (d) => {
+      buf = Buffer.concat([buf, d]);
+      const i = buf.indexOf('\r\n\r\n');
+      if (i < 0) { if (buf.length > 65536) drop(); return; }
+      clearTimeout(t); c.removeListener('data', onData); c.pause();
+      if (!relayAllowed(buf.subarray(0, i).toString('latin1'))) return c.end('HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n');
+      relay(c, buf);
+    };
+    c.on('data', onData);
   }).listen(cfg.relay_port, '127.0.0.1', () => log('websocket aktarici 127.0.0.1:' + cfg.relay_port));
 }
 
