@@ -14,6 +14,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Pagination\LengthAwarePaginator;
 use UnitEnum;
 
 /** Eklentiye gore: hangi surum hangi sitede, guncelle. */
@@ -78,8 +79,13 @@ class WpPlugins extends Page implements HasTable
     public function table(Table $table): Table
     {
         return $table
-            ->records(fn (?string $search, ?array $filters): array => $this->rows($search, $filters))
-            ->paginated(false)
+            ->records(function (?string $search, ?array $filters, int | string $page, int | string $recordsPerPage): LengthAwarePaginator {
+                $rows = $this->rows($search, $filters);
+                $per = $recordsPerPage === 'all' ? max(1, count($rows)) : (int) $recordsPerPage;
+
+                return new LengthAwarePaginator(array_slice($rows, ((int) $page - 1) * $per, $per, true), count($rows), $per, (int) $page);
+            })
+            ->paginated([50, 100, 'all'])->defaultPaginationPageOption(50)
             ->searchable()
             ->emptyStateHeading('Eklenti yok')
             ->filters([
