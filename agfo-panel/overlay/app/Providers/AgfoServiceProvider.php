@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Http\Controllers\AiApiController;
 use App\Http\Controllers\AiKeysController;
 use App\Http\Controllers\AiTestController;
 use Filament\Http\Middleware\Authenticate;
@@ -23,6 +24,10 @@ class AgfoServiceProvider extends ServiceProvider
     {
         if (! $this->app->routesAreCached()) { // AI Manager kopyalari: tarayici oturumu yok; site anahtari ve sunucu adresi aranir
             Route::post('/wp-json/agfo-ai/v1/hub/keys', AiKeysController::class)->middleware('throttle:120,1');
+            Route::middleware('throttle:120,1')->prefix('ai/v1')->group(function (): void { // AGFO uygulamalari
+                Route::get('models', [AiApiController::class, 'models']);
+                Route::post('chat/completions', [AiApiController::class, 'chat']);
+            });
             Route::middleware(['web', 'panel:admin', Authenticate::class])->prefix('admin/ai-test')->group(function (): void {
                 Route::get('modeller', [AiTestController::class, 'models']);
                 Route::post('baslat', [AiTestController::class, 'start']);

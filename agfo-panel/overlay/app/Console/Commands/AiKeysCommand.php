@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Support\AiApps;
 use App\Support\AiKeys;
 use App\Support\Settings;
 use Illuminate\Console\Command;
@@ -22,6 +23,9 @@ class AiKeysCommand extends Command
                 break;
             case 'issue': // yalniz baglanti betigi icin
                 $this->line(AiKeys::issue($v));
+                break;
+            case 'app': // uygulama anahtari; yalniz baglanti betigi icin
+                $this->line(AiApps::issue($v));
                 break;
             case 'notify':
                 foreach (AiKeys::notify($v !== '' ? [$v] : null) as $host => $r) {

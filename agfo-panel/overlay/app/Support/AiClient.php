@@ -86,9 +86,10 @@ class AiClient
     /**
      * Tek soru, tek yanit. Otomatik yineleme yoktur; yalniz saglayicinin islemeden geri cevirdigi (400) parametre dusurulur.
      *
+     * @param  array<int, array{role: string, content: string}>  $messages
      * @return array{text: string, in: ?int, out: ?int, cost: ?float, cut: bool, effort: string}
      */
-    public static function ask(string $code, string $model, string $prompt, string $system, int $max, string $effort, ?\Closure $tick = null): array
+    public static function ask(string $code, string $model, array $messages, int $max, string $effort, ?\Closure $tick = null, bool $json = false): array
     {
         [$base, $auth] = self::link($code);
         $thinks = match ($code) {
@@ -98,14 +99,17 @@ class AiClient
             default => false,
         };
         $effort = $thinks && in_array($effort, ['low', 'medium', 'high'], true) ? $effort : '';
-        $chat = array_values(array_filter([$system !== '' ? ['role' => 'system', 'content' => $system] : null, ['role' => 'user', 'content' => $prompt]]));
+        $system = trim(implode("\n\n", array_column(array_filter($messages, fn (array $m): bool => $m['role'] === 'system'), 'content')));
+        $turns = array_values(array_filter($messages, fn (array $m): bool => $m['role'] !== 'system'));
+        $chat = [...($system !== '' ? [['role' => 'system', 'content' => $system]] : []), ...$turns];
+        $json = $json && in_array($code, ['openai', 'openrouter', 'groq', 'deepseek'], true);
         [$url, $body] = match ($code) {
-            'openai' => [$base.'/responses', array_filter(['model' => $model, 'instructions' => $system, 'input' => $prompt, 'max_output_tokens' => $max, 'reasoning' => $effort ? ['effort' => $effort] : null]) + ['store' => false]],
-            'claude' => [$base.'/messages', array_filter(['model' => $model, 'max_tokens' => $max, 'system' => $system]) + ['messages' => [['role' => 'user', 'content' => $prompt]]]],
+            'openai' => [$base.'/responses', array_filter(['model' => $model, 'instructions' => $system, 'input' => $turns, 'text' => $json ? ['format' => ['type' => 'json_object']] : null, 'max_output_tokens' => $max, 'reasoning' => $effort ? ['effort' => $effort] : null]) + ['store' => false]],
+            'claude' => [$base.'/messages', array_filter(['model' => $model, 'max_tokens' => $max, 'system' => $system]) + ['messages' => $turns]],
             'gemini' => [$base.'/models/'.rawurlencode($model).':generateContent', array_filter(['systemInstruction' => $system !== '' ? ['parts' => [['text' => $system]]] : null])
-                + ['contents' => [['role' => 'user', 'parts' => [['text' => $prompt]]]], 'generationConfig' => ['maxOutputTokens' => $max]]],
+                + ['contents' => array_map(fn (array $m): array => ['role' => $m['role'] === 'user' ? 'user' : 'model', 'parts' => [['text' => $m['content']]]], $turns), 'generationConfig' => ['maxOutputTokens' => $max]]],
             default => [$base.'/chat/completions', array_filter(['model' => $model, 'messages' => $chat, 'max_tokens' => $max,
-                'reasoning' => $effort && $code === 'openrouter' ? ['effort' => $effort] : null, 'reasoning_effort' => $code === 'groq' ? $effort : null])],
+                'reasoning' => $effort && $code === 'openrouter' ? ['effort' => $effort] : null, 'reasoning_effort' => $code === 'groq' ? $effort : null, 'response_format' => $json ? ['type' => 'json_object'] : null])],
         };
         $send = fn (array $b): Response => Http::withOptions(['allow_redirects' => false] + ($tick ? ['progress' => fn () => $tick()] : []))
             ->connectTimeout(10)->timeout(300)->withHeaders($auth)->acceptJson()->post($url, $b);
@@ -113,6 +117,10 @@ class AiClient
         if ($r->status() === 400 && $effort && preg_match('~reasoning|effort~i', $r->body())) {
             unset($body['reasoning'], $body['reasoning_effort']);
             $effort = '';
+            $r = $send($body);
+        }
+        if ($r->status() === 400 && $json && preg_match('~response_format|json_object|json mode|text\.format~i', $r->body())) {
+            unset($body['response_format'], $body['text']);
             $r = $send($body);
         }
         if ($r->status() === 400 && isset($body['max_tokens']) && str_contains($r->body(), 'max_completion_tokens')) {

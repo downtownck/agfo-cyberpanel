@@ -15,6 +15,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Throwable;
 use UnitEnum;
@@ -43,12 +44,16 @@ class AiKeysPage extends Page implements HasTable
 
     public function mount(): void
     {
-        $this->tab = request()->query('tab') === 'site' ? 'site' : 'anahtar';
+        $this->tab = in_array($t = request()->query('tab'), ['site', 'uygulama'], true) ? $t : 'anahtar';
     }
 
     public function table(Table $table): Table
     {
-        return $this->tab === 'site' ? $this->siteTable($table) : $this->keyTable($table);
+        return match ($this->tab) {
+            'site' => $this->siteTable($table),
+            'uygulama' => $this->appTable($table),
+            default => $this->keyTable($table),
+        };
     }
 
     private function keyTable(Table $table): Table
@@ -82,6 +87,33 @@ class AiKeysPage extends Page implements HasTable
                     ->action(fn (array $record) => $this->attempt(function () use ($record): void {
                         AiKeys::forget($record['code']);
                         $this->spread('Silindi');
+                    })),
+            ]);
+    }
+
+    private function appTable(Table $table): Table
+    {
+        return $table
+            ->records(fn (): array => DB::table('ai_apps')->orderBy('name')->get()->mapWithKeys(fn ($r): array => [$r->id => (array) $r])->all())
+            ->paginated(false)
+            ->emptyStateHeading('Uygulama yok')
+            ->columns([
+                TextColumn::make('name')->label('Uygulama')->weight('semibold'),
+                TextColumn::make('state')->label('Durum')->badge()
+                    ->state(fn (array $record): string => $record['status'] !== 'active' ? 'Kapalı' : ($record['last_error'] !== '' ? 'Son istek hatalı' : 'Açık'))
+                    ->color(fn (string $state): string => ['Açık' => 'success', 'Son istek hatalı' => 'warning'][$state] ?? 'gray')
+                    ->tooltip(fn (array $record): ?string => $record['last_error'] ?: null),
+                TextColumn::make('last_model')->label('Son model')->placeholder('—'),
+                TextColumn::make('calls')->label('İstek')->numeric(),
+                TextColumn::make('seen_at')->label('Son kullanım')->dateTime('d.m.Y H:i', 'Europe/Istanbul')->placeholder('—'),
+            ])
+            ->recordActions([
+                Action::make('toggle')->label(fn (array $record): string => $record['status'] === 'active' ? 'Kapat' : 'Aç')->icon('heroicon-o-power')
+                    ->color(fn (array $record): string => $record['status'] === 'active' ? 'warning' : 'success')
+                    ->requiresConfirmation(fn (array $record): bool => $record['status'] === 'active')
+                    ->modalHeading(fn (array $record): string => $record['name'].' kapatılsın mı?')->modalDescription('Bu uygulamada AI çalışmaz.')
+                    ->action(fn (array $record) => $this->attempt(function () use ($record): void {
+                        DB::table('ai_apps')->where('id', $record['id'])->update(['status' => $record['status'] === 'active' ? 'off' : 'active']);
                     })),
             ]);
     }
@@ -126,7 +158,7 @@ class AiKeysPage extends Page implements HasTable
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('add')->label('Anahtar ekle')->icon('heroicon-o-plus')->visible(fn (): bool => $this->tab !== 'site')
+            Action::make('add')->label('Anahtar ekle')->icon('heroicon-o-plus')->visible(fn (): bool => $this->tab === 'anahtar')
                 ->modalWidth('lg')->modalSubmitActionLabel('Kaydet')
                 ->schema(fn (): array => [
                     Select::make('code')->label('Sağlayıcı')->options(array_diff_key(AiKeys::PROVIDERS, AiKeys::keys()))->required()->native(false)->live(),

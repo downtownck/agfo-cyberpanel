@@ -40,21 +40,10 @@ class AiTestController extends Controller
         ignore_user_abort(true); // ucreti odenmis yanit gecmise yazilsin
 
         return response()->stream(function () use ($d, $test): void {
-            $last = microtime(true);
-            $tick = function () use (&$last): void { // web sunucusu 60 sn sessizlikte keser; JSON oncesi bosluk gecerlidir
-                if (microtime(true) - $last > 5) {
-                    $last = microtime(true);
-                    echo ' ';
-                    if (ob_get_level()) {
-                        @ob_flush();
-                    }
-                    flush();
-                }
-            };
             $row = ['test_id' => $test->id, 'provider' => $d['p'], 'model' => $d['m'], 'created_at' => now(), 'updated_at' => now()];
             $t = microtime(true);
             try {
-                $a = AiClient::ask($d['p'], $d['m'], $test->prompt, (string) $test->system, (int) $d['max'], (string) ($d['effort'] ?? ''), $tick);
+                $a = AiClient::ask($d['p'], $d['m'], [['role' => 'system', 'content' => (string) $test->system], ['role' => 'user', 'content' => $test->prompt]], (int) $d['max'], (string) ($d['effort'] ?? ''), AiApiController::beat());
                 $row += ['body' => $a['text'], 'tokens_in' => $a['in'], 'tokens_out' => $a['out'], 'cost' => $a['cost'], 'cut' => $a['cut'], 'effort' => $a['effort']];
             } catch (Throwable $e) {
                 if (! $e instanceof RuntimeException || str_starts_with($e::class, 'Illuminate')) {
