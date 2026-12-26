@@ -1,0 +1,9 @@
+<x-filament-panels::page>
+    @if ($error)
+        <p style="margin:0;color:rgb(185 28 28)">{{ $error }}</p>
+    @endif
+    {{ $this->table }}
+    @if ($at)
+        <p style="margin:0;font-size:.85rem;opacity:.65">Son kontrol {{ $at }}</p>
+    @endif
+</x-filament-panels::page>

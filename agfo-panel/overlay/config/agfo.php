@@ -4,4 +4,8 @@ return [
     // Domain Center'dan sifresiz giris: anahtarin yalnizca SHA-256 ozeti burada tutulur.
     'sso_hash' => env('AGFO_SSO_HASH', ''),
     'sso_email' => env('AGFO_SSO_EMAIL', ''),
+    // WP Control Center motoru (ayni sunucuda, yalniz yerel).
+    'wpcc_url' => env('AGFO_WPCC_URL', 'http://127.0.0.1:18829'),
+    // Tailscale'de olsa da kabul edilmeyen adresler (sunucularin kendileri), virgulle.
+    'ts_deny' => env('AGFO_TS_DENY', ''),
 ];

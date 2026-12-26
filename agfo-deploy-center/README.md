@@ -24,3 +24,8 @@ Ortam değişkenleri: `AGFO_DC_PORT` (8829), `AGFO_DC_BIND`, `AGFO_DC_HOST`, `AG
 bash uninstall.sh                       # arşiv korunur
 AGFO_PURGE_ARCHIVE=1 bash uninstall.sh  # arşiv dahil
 ```
+
+## Güvenlik ve AGFO Panel bağlantısı (2.6.0)
+- `agfo-deploy guard` durum; `agfo-deploy guard install|enable|disable|remove --server <sunucu> --site <alan>`.
+- Koruma dosyası: kurulumda `AGFO_GUARD_FILE=<dosya>` ile verilir, depoya konmaz.
+- Yerel API: `127.0.0.1:18829`, `Authorization: Bearer <anahtar>`. Anahtar ilk kurulumda `local-api-key` dosyasına yazılır; panele kaydedildikten sonra silinir.

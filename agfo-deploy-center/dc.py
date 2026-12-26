@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.6.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -794,7 +794,15 @@ def apply_template(target, server, parts, job, actor="panel"):
         except Exception as exc:
             mesh_err = str(exc)[:300]
             say("Mesh: HATA — %s" % mesh_err)
-    failed = (res.get("failed") or []) + (["mesh"] if mesh_err else [])
+    guard_err = ""
+    if guard_master():
+        try:
+            guard_set(t_srv, target, "install", actor)
+            say("yönetici koruması kuruldu")
+        except Exception as exc:
+            guard_err = str(exc)[:300]
+            say("yönetici koruması: HATA — %s" % guard_err)
+    failed = (res.get("failed") or []) + (["mesh"] if mesh_err else []) + (["koruma"] if guard_err else [])
     job["state"] = "partial" if failed else "done"
     job["results"] = [{"site": target, "failed": failed, "http": res.get("http")}]
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
@@ -870,6 +878,71 @@ def mesh_install(target, server, job, actor="panel"):
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
 
+# ------------------------------------------------------------------ 2.6.0: guvenlik (yonetici korumasi)
+# The guard file itself is not part of this public repository; it lives only on the server.
+GUARD_FILE = os.path.join(STATE, "guard", "agfo-tsl.php")
+GUARD_OPS = ("install", "enable", "disable", "remove")
+
+
+def guard_master():
+    try:
+        with open(GUARD_FILE, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        return None
+    m = re.search(rb"^\s*\*?\s*Version:\s*([0-9.]+)", data[:2000], re.M)
+    return {"data": data, "hash": hashlib.sha256(data).hexdigest(), "version": m.group(1).decode() if m else ""}
+
+
+def guard_level(row, master):
+    if not row.get("installed"):
+        return "none"
+    if row.get("off"):
+        return "off"
+    if master and row.get("hash") != master["hash"]:
+        return "old" if row.get("version") != master["version"] else "changed"
+    return "ok"
+
+
+def guard_sites():
+    master = guard_master()
+    out = _rows({"action": "guard_state"}, "sites", timeout=60)
+    for r in out["rows"]:
+        r["level"] = guard_level(r, master)
+    rank = {"none": 0, "off": 1, "changed": 2, "old": 3, "ok": 4}
+    out["rows"].sort(key=lambda r: (rank[r["level"]], r["domain"]))
+    out["version"] = master["version"] if master else ""
+    return out
+
+
+def guard_set(server, site, op, actor="cli"):
+    if server not in config()["servers"]:
+        raise ValueError("Geçersiz sunucu")
+    if op not in GUARD_OPS:
+        raise ValueError("Geçersiz işlem")
+    master = guard_master()
+    if op == "install" and not master:
+        raise RuntimeError("Koruma dosyası sunucuda yok: %s" % GUARD_FILE)
+    push_agent(server)
+    r = agent(server, {"action": "guard_set", "site": site, "op": op}, data=master["data"] if op == "install" else None, timeout=120)
+    audit("guard", server=server, site=site, op=op, ok=bool(r.get("ok")), error=r.get("error"), actor=actor)
+    if not r.get("ok"):
+        raise RuntimeError(r.get("error") or "ajan hatası")
+    return {"ok": True, "http": r.get("http"), "level": guard_level(r.get("row") or {}, master)}
+
+
+# ------------------------------------------------------------------ 2.6.0: gunluk tarama
+SCAN_EVERY = 24 * 3600
+
+
+def scan_due(t=None):
+    t = time.time() if t is None else t
+    try:
+        return t - time.mktime(time.strptime(jload(INVENTORY, {}).get("scanned_at") or "", "%Y-%m-%d %H:%M:%S")) >= SCAN_EVERY
+    except ValueError:
+        return True
+
+
 # ------------------------------------------------------------------ 2.4.0: kurtarma
 def rec_sites():
     out = {"rows": [], "errors": {}}
@@ -925,6 +998,10 @@ def cli(argv=None):
     a = sub.add_parser("upload", help="eklenti ya da tema ZIP'ini doğrula ve arşive al (onaylı)")
     a.add_argument("zip")
     sub.add_parser("jobs")
+    a = sub.add_parser("guard", help="yönetici koruması: durum ya da işlem")
+    a.add_argument("op", nargs="?", choices=GUARD_OPS)
+    a.add_argument("--server")
+    a.add_argument("--site")
     sub.add_parser("serve")
     sub.add_parser("version")
     args = ap.parse_args(argv)
@@ -976,6 +1053,14 @@ def cli(argv=None):
         for f in sorted(os.listdir(JOBS) if os.path.isdir(JOBS) else [], reverse=True)[:20]:
             j = jload(os.path.join(JOBS, f), {})
             print(j.get("id"), j.get("kind"), j.get("item_kind", "plugin"), j.get("slug"), j.get("version"), j.get("state"))
+    elif args.cmd == "guard":
+        if args.op:
+            print(json.dumps(guard_set(args.server, args.site, args.op), ensure_ascii=False))
+        else:
+            g = guard_sites()
+            print("sürüm:", g["version"] or "yok", "hata:", g["errors"] or "yok")
+            for r in g["rows"]:
+                print("%-8s %-10s %-24s %-8s %s" % (r["level"], r["server"], r["domain"], r["version"], r["loader"] or "-"))
     elif args.cmd == "serve":
         sys.path.insert(0, APP)
         import panel

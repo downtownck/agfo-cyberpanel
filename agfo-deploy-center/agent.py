@@ -12,9 +12,12 @@ Actions:
   rollback {site, slug, backup?}
   backups {site, slug}
   tools                        AGFO tools on this server (name, url with login token)
+  guard_state {site?}          admin guard (mu-plugin) per site: version, hash, on/off, early crash loader
+  guard_set {site, op}         install (file on stdin) | enable | disable | remove
   health  {sites?}             per site: HTTP, response time, SSL days, WP/PHP version, disk, recent fatals
 """
 import base64
+import calendar
 import hashlib
 import io
 import json
@@ -698,6 +701,34 @@ def disk_bytes(root):
         return None
 
 
+LOG_TIME_RE = re.compile(r"^\[(\d{2})-([A-Z][a-z]{2})-(\d{4}) (\d{2}):(\d{2}):(\d{2})(?: ([A-Za-z0-9_+:/-]+))?\]")
+LOG_TIME2_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})")
+MONTHS = {m: i + 1 for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split())}
+
+
+def log_time(line):
+    """Epoch of a log line: PHP "[19-Dec-2026 11:54:53 UTC]" or web server "2026-12-19 11:54:53" (server time)."""
+    m = LOG_TIME_RE.match(line)
+    try:
+        if m:
+            d, mon, y, hh, mm, ss, tz = m.groups()
+            parts = (int(y), MONTHS[mon], int(d), int(hh), int(mm), int(ss))
+            if tz and tz not in ("UTC", "GMT"):
+                try:
+                    from datetime import datetime
+                    from zoneinfo import ZoneInfo  # Python 3.9+; 3.8 falls back to UTC
+                    return datetime(*parts, tzinfo=ZoneInfo(tz)).timestamp()
+                except Exception:
+                    pass
+            return calendar.timegm(parts + (0, 0, 0))
+        m = LOG_TIME2_RE.match(line)
+        if m:
+            return time.mktime(tuple(int(x) for x in m.groups()) + (0, 0, -1))
+    except (KeyError, ValueError, OverflowError):
+        pass
+    return None
+
+
 def recent_fatals(domain, hours=24):
     since = time.time() - hours * 3600
     count, last = 0, ""
@@ -711,8 +742,13 @@ def recent_fatals(domain, hours=24):
                 chunk = fh.read().decode("utf-8", "replace")
         except OSError:
             continue
+        stamp = None
         for line in chunk.splitlines():
-            if "PHP Fatal" in line or "Fatal error" in line:
+            ts = log_time(line)
+            if ts is not None:
+                stamp = ts
+            # 2.6.0: count by the line's own time; a recently touched file may hold old errors.
+            if ("PHP Fatal" in line or "Fatal error" in line) and stamp is not None and stamp >= since:
                 count += 1
                 last = line[-300:]
     return count, last
@@ -1094,6 +1130,14 @@ def _tail(path, lines=40):
         return []
 
 
+EARLY_LOADERS = ("agfo-mesh-failsafe-loader.php", "agfo-failsafe-recovery.php", "failsafe.php", "safe.php")
+
+
+def early_loader(content):
+    """Crash guard that WordPress loads before the plugins (mu-plugin), or ""."""
+    return next((f for f in EARLY_LOADERS if os.path.isfile(os.path.join(content, "mu-plugins", f))), "")
+
+
 def _rec_light(domain, s):
     st, ms, fatal = http_probe(domain)
     mode = _opt(s, FS_MODE, None)
@@ -1102,6 +1146,7 @@ def _rec_light(domain, s):
     return {"domain": domain, "http": st, "ms": ms, "fatal_page": fatal, "fatals24": n, "last_fatal": last,
             "mode": mode if isinstance(mode, dict) else None,
             "failsafe": os.path.isdir(os.path.join(content, "plugins", "agfo-update-mesh")) or os.path.isdir(os.path.join(content, "plugins", "agfo-failsafe-recovery")),
+            "loader": early_loader(content),
             "backup": bool(_opt(s, FS_BACKUP, None))}
 
 
@@ -1329,11 +1374,93 @@ def act_mesh_trust(req):
     return {"ok": True, "hub": hub, "host": host, "result": out}
 
 
+# ------------------------------------------------------------------ 2.6.0: yonetici korumasi (AGFO-TSL mu-plugin)
+GUARD_FILE = "agfo-tsl.php"
+GUARD_OFF = ".agfo-tsl-off"
+GUARD_LOG = "agfo-tsl.log"
+
+
+def _guard_row(domain, s):
+    content = os.path.join(s["root"], "wp-content")
+    path = os.path.join(content, "mu-plugins", GUARD_FILE)
+    row = {"domain": domain, "installed": os.path.isfile(path), "version": "", "hash": "",
+           "off": os.path.exists(os.path.join(content, GUARD_OFF)), "loader": early_loader(content), "log": []}
+    if row["installed"]:
+        with open(path, "rb") as fh:
+            row["hash"] = hashlib.sha256(fh.read(1024 * 1024)).hexdigest()
+        row["version"] = read_header(path, {"Version": "version"}).get("version", "")
+        row["log"] = _tail(os.path.join(content, GUARD_LOG), 8)
+    return row
+
+
+def act_guard_state(req):
+    want = str(req.get("site") or "")
+    items = [site_of(want)] if want else sorted(discover_sites().items())
+    return {"ok": True, "sites": [_guard_row(d, s) for d, s in items]}
+
+
+def _as_user(s, script, args=(), data=None):
+    """File work inside a site runs as the site's own user: root never follows a path the site controls."""
+    if not s.get("user") or s["user"] == "root":
+        raise RuntimeError("site kullanicisi bulunamadi")
+    r = subprocess.run(["sudo", "-u", s["user"], "sh", "-c", "umask 022; " + script, "sh"] + list(args),
+                       input=data or b"", capture_output=True, timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(r.stderr.decode("utf-8", "replace")[-200:] or "dosya islemi basarisiz")
+
+
+def act_guard_set(req):
+    domain, s = site_of(req.get("site"))
+    op = str(req.get("op") or "")
+    content = os.path.join(s["root"], "wp-content")
+    path = os.path.join(content, "mu-plugins", GUARD_FILE)
+    flag = os.path.join(content, GUARD_OFF)
+    before = http_probe(domain)
+    old = None
+    if os.path.isfile(path):
+        with open(path, "rb") as fh:
+            old = fh.read(1024 * 1024)
+    write = lambda data: _as_user(s, 'mkdir -p "$(dirname "$1")" && cat > "$1.new" && chmod 644 "$1.new" && mv -f "$1.new" "$1"', [path], data)
+    if op == "install":
+        data = sys.stdin.buffer.read(1024 * 1024)
+        if not data.startswith(b"<?php") or b"AGFO-TSL" not in data[:400]:
+            raise ValueError("Koruma dosyasi gecersiz")
+        php = next((c for c in PHP_CANDIDATES if os.path.isfile(c)), None)
+        if not php:
+            raise RuntimeError("PHP bulunamadi")
+        if subprocess.run([php, "-l"], input=data, capture_output=True, timeout=30).returncode != 0:
+            raise ValueError("Koruma dosyasinda PHP hatasi")
+        write(data)
+        _as_user(s, 'rm -f "$1"', [flag])
+    elif op == "enable":
+        if old is None:
+            raise ValueError("Koruma kurulu degil")
+        _as_user(s, 'rm -f "$1"', [flag])
+    elif op == "disable":
+        if old is None:
+            raise ValueError("Koruma kurulu degil")
+        _as_user(s, ': > "$1"', [flag])
+    elif op == "remove":
+        _as_user(s, 'rm -f "$1" "$2"', [path, flag])
+    else:
+        raise ValueError("Bilinmeyen islem")
+    time.sleep(1)
+    after = http_probe(domain)
+    if op == "install" and (after[2] or after[0] >= 500 or not after[0]) and not (before[2] or before[0] >= 500 or not before[0]):
+        if old is not None:
+            write(old)
+        else:
+            _as_user(s, 'rm -f "$1"', [path])
+        return {"ok": False, "error": "site hata verdi (HTTP %s), geri alindi" % after[0], "rolled_back": True}
+    return {"ok": True, "http": after[0], "row": _guard_row(domain, s)}
+
+
 ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,
            "rec_sites": act_rec_sites, "rec_status": act_rec_status, "rec_action": act_rec_action,
+           "guard_state": act_guard_state, "guard_set": act_guard_set,
            "mesh_state": act_mesh_state, "mesh_join": act_mesh_join, "mesh_trust": act_mesh_trust}
 
 

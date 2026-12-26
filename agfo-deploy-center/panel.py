@@ -377,6 +377,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, dc.rec_sites())
             if u.path == "/api/rec/status":
                 return self.send_json(200, dc.rec(q.get("server", ""), "rec_status", site=q.get("site", "")))
+            if u.path == "/api/guard":
+                return self.send_json(200, dc.guard_sites())
             if u.path == "/api/template":
                 return self.send_json(200, dc.template_info())
             if u.path == "/api/wp/free":
@@ -451,6 +453,8 @@ class H(BaseHTTPRequestHandler):
             if path == "/api/rec/action":
                 return self.send_json(200, dc.rec(str(data.get("server", "")), "rec_action", site=data.get("site"),
                                                   op=data.get("op"), plugin=data.get("plugin") or ""))
+            if path == "/api/guard/set":
+                return self.send_json(200, dc.guard_set(str(data.get("server", "")), str(data.get("site", "")), str(data.get("op", "")), actor=actor))
             if path == "/api/mesh/install":
                 target, tserver = str(data.get("site", "")), str(data.get("server", ""))
                 job = dc.new_job("mesh", slug=dc.MESH, version=target, actor=actor, item_kind="site")
@@ -589,9 +593,65 @@ class PanelServer(ThreadingHTTPServer):
         super().finish_request(request, client_address)
 
 
+class LocalH(H):
+    """2.6.0: loopback API for AGFO Panel (Filament). Bearer key instead of a browser session; listed paths only."""
+    GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job"}
+    POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan"}
+
+    def ip(self):
+        return "agfo-panel"
+
+    def allowed_ip(self):
+        return self.client_address[0] == "127.0.0.1"
+
+    def session(self):
+        want = str((cfg().get("local_api") or {}).get("key_sha256") or "")
+        kind, _, key = (self.headers.get("Authorization") or "").partition(" ")
+        got = hashlib.sha256(key.strip().encode("utf-8", "replace")).hexdigest()
+        return "local" if want and kind == "Bearer" and hmac.compare_digest(got, want) else None
+
+    def do_GET(self):
+        if urlsplit(self.path).path not in self.GET_OK:
+            return self.send_json(404, {"error": "yok"})
+        return super().do_GET()
+
+    def do_POST(self):
+        # A page in someone's browser must never drive this port.
+        if self.headers.get("Origin") or urlsplit(self.path).path not in self.POST_OK:
+            return self.send_json(404, {"error": "yok"})
+        if not self.session():
+            return self.send_json(401, {"error": "auth"})
+        return super().do_POST()
+
+
+def serve_local(c):
+    la = c.get("local_api") or {}
+    if not la.get("key_sha256"):
+        return
+    srv = ThreadingHTTPServer(("127.0.0.1", int(la.get("port", 18829))), LocalH)
+    srv.daemon_threads = True
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def daily_scan():
+    """2.6.0: refresh the plugin inventory and site health once a day."""
+    def task():
+        dc.scan(log=lambda m: None)
+        dc.health(True)
+    time.sleep(120)
+    while True:
+        wait = 600
+        if dc.scan_due():
+            run_bg("daily_scan", task)
+            wait = 3600  # a failing scan is retried hourly, not in a loop
+        time.sleep(wait)
+
+
 def serve():
     load_sessions()
     c = cfg()
+    serve_local(c)
+    threading.Thread(target=daily_scan, daemon=True).start()
     srv = PanelServer((c.get("bind", "0.0.0.0"), int(c.get("port", 8829))), H)
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2

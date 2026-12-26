@@ -20,6 +20,12 @@ sunucusunda (`/etc/agfo/dc-extra-links.json`, 0600) durur; panel `.env` dosyası
 (`AGFO_SSO_HASH`, `AGFO_SSO_EMAIL`). Hatalı denemeler IP başına sınırlanır. `routes/web.php` sonuna
 `require __DIR__.'/agfo.php';` eklenir.
 
+## WordPress (WP Control Center)
+
+**Siteler**, **Güvenlik** ve **Kurtarma** ekranları WP Control Center motoruna (2.6.0+) yalnız `127.0.0.1:18829` üzerinden bağlanır.
+Panel sunucuda root işi yapmaz. Ekranlar yalnız Tailscale cihazlarından açılır; sunucuların kendi adresleri `AGFO_TS_DENY` ile dışarıda bırakılır.
+Anahtar bir kez kaydedilir: `php artisan agfo:wpcc-key < anahtar` (şifreli saklanır).
+
 ## Uygulama
 
 ```bash

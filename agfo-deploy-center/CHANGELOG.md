@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.6.0 — 2026-12-26
+
+- Güvenlik motoru: iki sunucudaki her WordPress sitesinde yönetici korumasının (mu-plugin) durumu; kur, güncelle, aç, kapat, kaldır. Kurulum site kullanıcısıyla yapılır, site hata verirse geri alınır. Koruma dosyası depoda yoktur, `/var/lib/agfo/deploy-center/guard/` altında durur.
+- WP kur → Şablon: koruma yeni siteye de kurulur.
+- AGFO Panel (Filament) için yalnız 127.0.0.1:18829 üzerinde anahtarlı yerel API; yalnız listelenen yollar açıktır.
+- Kurtarma: erken çökme yükleyicisi bilgisi eklendi.
+- Düzeltildi: "24 sa hata" eski hataları da sayıyordu; artık satırın kendi saatine bakılır.
+- Eklenti taraması ve site sağlığı günde bir kez kendiliğinden yenilenir.
+
 ## 2.5.2 — 2026-12-10
 
 - Panel kilitlenmesi düzeltildi: sessiz kalan tek bir bağlantı TLS el sıkışmasında bütün paneli durdurabiliyordu. El sıkışma artık bağlantının kendi iş parçacığında, 10 sn sınırla yapılır.

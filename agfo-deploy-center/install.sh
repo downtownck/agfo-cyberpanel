@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AGFO Deploy Center installer (Netcup). Idempotent; keeps panel config, archive and jobs.
 set -euo pipefail
-APP_VERSION="2.5.2"
+APP_VERSION="2.6.0"
 SLUG="agfo-deploy-center"
 APP="/opt/$SLUG"
 STATE="/var/lib/agfo/deploy-center"
@@ -23,7 +23,8 @@ command -v git >/dev/null || { echo "git gerekli"; exit 1; }
 if ss -ltn "( sport = :$PORT )" | grep -q LISTEN && ! systemctl is-active -q $SLUG.service; then echo "port $PORT dolu"; exit 1; fi
 
 install -d -m 0755 "$APP"
-install -d -m 0700 "$STATE" "$STATE/jobs" "$STATE/archive"
+install -d -m 0700 "$STATE" "$STATE/jobs" "$STATE/archive" "$STATE/guard"
+[ -n "${AGFO_GUARD_FILE:-}" ] && install -m 0600 "$AGFO_GUARD_FILE" "$STATE/guard/agfo-tsl.php"
 for f in agent.py dc.py panel.py VERSION; do install -m 0700 "$SRC/$f" "$APP/$f"; done
 rm -rf "$APP/__pycache__"
 cat > /usr/local/bin/agfo-deploy <<W
@@ -48,6 +49,12 @@ if not c.get("password_hash"):
 c.setdefault("auth", {"token_login": True, "login_token": secrets.token_urlsafe(32)})
 c.update(port=int(port), bind=bind, cert=cert, key=key, public_url="https://%s:%s/" % (host, port))
 c.setdefault("allow_ips", [])
+# 2.6.0: loopback API for AGFO Panel. Only the hash stays here; the key is written once for the panel.
+if not (c.get("local_api") or {}).get("key_sha256"):
+    k = secrets.token_urlsafe(48)
+    c["local_api"] = {"port": 18829, "key_sha256": hashlib.sha256(k.encode()).hexdigest()}
+    fd = os.open(os.path.join(state, "local-api-key"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, k.encode()); os.close(fd)
 fd = os.open(p + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 os.write(fd, json.dumps(c, indent=2).encode()); os.close(fd); os.replace(p + ".tmp", p)
 cfg = os.path.join(state, "config.json")

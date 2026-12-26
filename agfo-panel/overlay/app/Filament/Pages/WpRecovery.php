@@ -1,0 +1,178 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Filament\Concerns\TailscaleOnly;
+use App\Support\WpEngine;
+use BackedEnum;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Forms\Components\Select;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Concerns\InteractsWithTable;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use UnitEnum;
+
+class WpRecovery extends Page implements HasTable
+{
+    use InteractsWithTable;
+    use TailscaleOnly;
+
+    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-lifebuoy';
+
+    protected static string | UnitEnum | null $navigationGroup = 'WordPress';
+
+    protected static ?string $navigationLabel = 'Kurtarma';
+
+    protected static ?string $title = 'Kurtarma';
+
+    protected static ?string $slug = 'wordpress/kurtarma';
+
+    protected static ?int $navigationSort = 3;
+
+    protected string $view = 'filament.pages.wp-table';
+
+    public ?string $error = null;
+
+    public ?string $at = null;
+
+    private const OPS = [
+        'disable_last' => ['Son eklentiyi kapat', 'heroicon-o-backward'],
+        'disable_suspects' => ['Şüphelileri kapat', 'heroicon-o-exclamation-triangle'],
+        'disable_all' => ['Tüm eklentileri kapat', 'heroicon-o-no-symbol'],
+        'theme_default' => ['Varsayılan temaya geç', 'heroicon-o-swatch'],
+    ];
+
+    /** @return array{string, string} */
+    private static function state(array $r): array
+    {
+        return match (true) {
+            ! ($r['http'] ?? 0) || $r['http'] >= 500 || ($r['fatal_page'] ?? false) => ['Açılmıyor', 'danger'],
+            ! empty($r['mode']) => ['Kurtarma modu', 'warning'],
+            ($r['fatals24'] ?? 0) > 0 => [$r['fatals24'].' hata (24 sa)', 'warning'],
+            default => ['Sağlam', 'success'],
+        };
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function rows(?string $search = null): array
+    {
+        try {
+            $data = WpEngine::recovery();
+            $this->error = implode(' · ', array_map(fn ($k, $v) => $k.': '.$v, array_keys($data['errors'] ?? []), $data['errors'] ?? [])) ?: null;
+        } catch (\Throwable $e) {
+            $this->error = $e->getMessage();
+
+            return [];
+        }
+        $rows = [];
+        foreach ($data['rows'] ?? [] as $r) {
+            if (! $search || str_contains($r['domain'], mb_strtolower($search))) {
+                [$r['state'], $r['color']] = self::state($r);
+                $rows[$r['server'].'|'.$r['domain']] = $r;
+            }
+        }
+
+        return $rows;
+    }
+
+    private function run(array $record, string $op, string $plugin = ''): void
+    {
+        try {
+            $res = WpEngine::recoveryDo($record['server'], $record['domain'], $op, $plugin);
+            Notification::make()->success()->title($record['domain'].' · HTTP '.($res['http'] ?? '?'))
+                ->body(implode(', ', $res['done'] ?? []))->send();
+        } catch (\Throwable $e) {
+            Notification::make()->danger()->title($record['domain'])->body($e->getMessage())->persistent()->send();
+        }
+        WpEngine::forget('recovery', 'rec:'.$record['domain']);
+        $this->flushCachedTableRecords();
+    }
+
+    /** @return array<string, string> */
+    private function activePlugins(array $record): array
+    {
+        try {
+            $list = WpEngine::recoveryStatus($record['server'], $record['domain'])['active'] ?? [];
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        return collect($list)->mapWithKeys(fn (string $p) => [$p => explode('/', $p)[0]])->sort()->all();
+    }
+
+    /** @return array<int, string> */
+    private function errorLines(array $record): array
+    {
+        try {
+            $st = WpEngine::recoveryStatus($record['server'], $record['domain']);
+        } catch (\Throwable $e) {
+            return [$e->getMessage()];
+        }
+
+        return array_merge($st['debug'] ?? [], $st['log'] ?? []);
+    }
+
+    public function table(Table $table): Table
+    {
+        $ops = [];
+        foreach (self::OPS as $op => [$label, $icon]) {
+            $ops[] = Action::make($op)->label($label)->icon($icon)->color('danger')
+                ->requiresConfirmation()->modalDescription(null)
+                ->modalHeading(fn (array $record): string => $record['domain'].' · '.$label)
+                ->action(fn (array $record) => $this->run($record, $op));
+        }
+
+        return $table
+            ->records(fn (?string $search): array => $this->rows($search))
+            ->deferLoading()
+            ->paginated(false)
+            ->searchable()
+            ->emptyStateHeading('Site yok')
+            ->columns([
+                TextColumn::make('domain')->label('Site')->weight('semibold'),
+                TextColumn::make('server_label')->label('Sunucu'),
+                TextColumn::make('state')->label('Durum')->badge()->color(fn (array $record): string => $record['color']),
+                TextColumn::make('last_fatal')->label('Son hata')->limit(110)->wrap()->placeholder('—')
+                    ->tooltip(fn (array $record): ?string => ($record['last_fatal'] ?? '') ?: null),
+            ])
+            ->recordActions([
+                Action::make('restore_all')->label('Eklentileri geri aç')->icon('heroicon-o-arrow-uturn-left')
+                    ->visible(fn (array $record): bool => (bool) ($record['backup'] ?? false))
+                    ->requiresConfirmation()->modalDescription(null)
+                    ->action(fn (array $record) => $this->run($record, 'restore_all')),
+                Action::make('log')->label('Hata kaydı')->icon('heroicon-o-document-text')->color('gray')
+                    ->modalHeading(fn (array $record): string => $record['domain'].' · Hata kaydı')
+                    ->modalContent(fn (array $record) => view('filament.pages.wp-log', ['lines' => $this->errorLines($record)]))
+                    ->modalSubmitAction(false)->modalCancelActionLabel('Kapat'),
+                ActionGroup::make([
+                    Action::make('deactivate')->label('Eklenti kapat')->icon('heroicon-o-puzzle-piece')
+                        ->modalHeading(fn (array $record): string => $record['domain'].' · Eklenti kapat')
+                        ->modalSubmitActionLabel('Kapat')->modalCancelActionLabel('Vazgeç')
+                        ->schema(fn (array $record): array => [
+                            Select::make('plugin')->label('Eklenti')->required()->searchable()
+                                ->options($this->activePlugins($record)),
+                        ])
+                        ->action(fn (array $record, array $data) => $this->run($record, 'deactivate', (string) $data['plugin'])),
+                    ...$ops,
+                    Action::make('clear_mode')->label('Kurtarma modunu temizle')->icon('heroicon-o-check')
+                        ->visible(fn (array $record): bool => ! empty($record['mode']))
+                        ->action(fn (array $record) => $this->run($record, 'clear_mode')),
+                ]),
+            ]);
+    }
+
+    protected function getHeaderActions(): array
+    {
+        return [
+            Action::make('refresh')->label('Yenile')->icon('heroicon-o-arrow-path')->color('gray')
+                ->action(function (): void {
+                    WpEngine::forget('recovery');
+                    $this->flushCachedTableRecords();
+                }),
+        ];
+    }
+}
