@@ -162,19 +162,17 @@ class WpUpdates extends Page implements HasTable
     {
         try {
             $auto = WpEngine::overview()['mesh_auto'] ?? null;
-            $ready = self::ready();
         } catch (\Throwable) {
             $auto = null;
-            $ready = [];
         }
 
         return [
             Action::make('all')->label('Tümünü güncelle')->icon('heroicon-o-arrow-down-tray')
-                ->visible(count($ready) > 0)
+                ->visible(fn (): bool => self::getNavigationBadge() !== null)
                 ->modalHeading('Tümünü güncelle')->modalSubmitActionLabel('Güncelle')->modalCancelActionLabel('Vazgeç')
-                ->schema([
+                ->schema(fn (): array => [
                     CheckboxList::make('items')->hiddenLabel()->required()->bulkToggleable()
-                        ->options($o = array_map(fn (array $r): string => $r['name'].' '.$r['newest_version'].' · '.collect($r['targets'])->pluck('site')->implode(', '), $ready))
+                        ->options($o = array_map(fn (array $r): string => $r['name'].' '.$r['newest_version'].' · '.collect($r['targets'])->pluck('site')->implode(', '), self::ready()))
                         ->default(array_keys($o)),
                 ])
                 ->action(fn (array $data) => $this->startJob('/api/update', [

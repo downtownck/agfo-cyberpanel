@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
@@ -15,6 +16,25 @@ class WpEngine
     public const KEY = 'wpcc_key';
 
     public const SERVERS = ['netcup' => 'Netcup', 'hetzner' => 'Hetzner'];
+
+    /** Motorun saati (sunucu saati) Turkiye saatine cevrilir. */
+    public static function local(?string $time): string
+    {
+        try {
+            return $time ? Carbon::parse($time, 'Europe/Berlin')->setTimezone('Europe/Istanbul')->format('d.m.Y H:i') : '';
+        } catch (\Throwable) {
+            return (string) $time;
+        }
+    }
+
+    /** Is satirlarinin basindaki saat. @param array<int, string> $log @return array<int, string> */
+    public static function localLog(array $log, ?string $day): array
+    {
+        $day = substr((string) $day, 0, 10) ?: date('Y-m-d');
+
+        return array_map(fn (string $l): string => preg_match('/^(\d\d:\d\d:\d\d)(.*)$/su', $l, $m)
+            ? Carbon::parse($day.' '.$m[1], 'Europe/Berlin')->setTimezone('Europe/Istanbul')->format('H:i:s').$m[2] : $l, $log);
+    }
 
     /** @return array<string, mixed> */
     private static function call(string $method, string $path, array $data = []): array

@@ -84,7 +84,7 @@ class WpJobBar extends Component
             'failed' => $results->where('ok', false)->map(fn (array $r): string => $r['site'].': '
                 .(($r['error'] ?? '') ?: implode('; ', $r['health']['problems'] ?? []) ?: 'Olmadı')
                 .(! empty($r['rolled_back']) ? ' · eski sürüm geri kondu' : ''))->values()->all(),
-            'log' => array_slice($d['log'] ?? [], -200),
+            'log' => WpEngine::localLog(array_slice($d['log'] ?? [], -200), $d['started'] ?? null),
         ]);
     }
 }

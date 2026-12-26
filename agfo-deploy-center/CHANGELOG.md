@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.14.1 — 2026-12-26
+
+- Başka bir iş sürerken reddedilen iş kayıtta "çalışıyor" olarak kalmaz.
+
 ## 2.14.0 — 2026-12-26
 
 - İşler kaç adımdan kaçında olduklarını ve o an hangi sitede çalıştıklarını yazar; AGFO Panel bunu ilerleme çubuğunda gösterir.

@@ -46,6 +46,15 @@ def pbkdf(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 200000).hex()
 
 
+def busy(job):
+    """2.14.1: the refused job never ran; without this its record would stay "running"."""
+    try:
+        os.remove(os.path.join(dc.JOBS, job["id"] + ".json"))
+    except OSError:
+        pass
+    return ValueError("başka bir iş çalışıyor")
+
+
 def run_bg(name, fn):
     if not BUSY.acquire(blocking=False):
         return False
@@ -473,7 +482,7 @@ class H(BaseHTTPRequestHandler):
                         job["state"] = "failed"
                         dc.jsave(os.path.join(dc.JOBS, job["id"] + ".json"), job)
                 if not run_bg("mesh", mtask):
-                    raise ValueError("başka bir iş çalışıyor")
+                    raise busy(job)
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/template/apply":
                 target, parts, tserver = str(data.get("site", "")), data.get("parts") or [], str(data.get("server", ""))
@@ -489,7 +498,7 @@ class H(BaseHTTPRequestHandler):
                         job["state"] = "failed"
                         dc.jsave(os.path.join(dc.JOBS, job["id"] + ".json"), job)
                 if not run_bg("template", task):
-                    raise ValueError("başka bir iş çalışıyor")
+                    raise busy(job)
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/wpb/create":
                 return self.send_json(200, dc.wpb(str(data.get("server", "")), "wpb_create", domain=data.get("domain"),
@@ -511,7 +520,7 @@ class H(BaseHTTPRequestHandler):
                         job["state"] = "failed"
                     dc.jsave(os.path.join(dc.JOBS, job["id"] + ".json"), job)
                 if not run_bg("scan", task):
-                    raise ValueError("başka bir iş çalışıyor")
+                    raise busy(job)
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/deploy":
                 slug, ver, sites = data.get("slug"), data.get("version"), data.get("sites") or None
@@ -527,7 +536,7 @@ class H(BaseHTTPRequestHandler):
                         job["state"] = "failed"
                         dc.jsave(os.path.join(dc.JOBS, job["id"] + ".json"), job)
                 if not run_bg("deploy", task):
-                    raise ValueError("başka bir iş çalışıyor")
+                    raise busy(job)
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/remove":
                 slug, sites, kind = data.get("slug"), data.get("sites") or [], data.get("kind", "plugin")
@@ -543,7 +552,7 @@ class H(BaseHTTPRequestHandler):
                         job["state"] = "failed"
                         dc.jsave(os.path.join(dc.JOBS, job["id"] + ".json"), job)
                 if not run_bg("remove", task):
-                    raise ValueError("başka bir iş çalışıyor")
+                    raise busy(job)
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/bulk":
                 op, kind = data.get("op"), data.get("kind", "plugin")
@@ -564,15 +573,13 @@ class H(BaseHTTPRequestHandler):
                         job["state"] = "failed"
                         dc.jsave(os.path.join(dc.JOBS, job["id"] + ".json"), job)
                 if not run_bg("bulk", task):
-                    raise ValueError("başka bir iş çalışıyor")
+                    raise busy(job)
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/update" and isinstance(self, LocalH):
                 items = dc.check_updates(data.get("items"))
                 job = dc.new_job("update", slug=items[0]["slug"] if len(items) == 1 else "%d öğe" % len(items), actor=actor, item_kind=items[0]["kind"])
                 if not run_bg("update", lambda: dc.update_many(items, job, actor=actor, log=lambda m: None)):
-                    job["state"] = "failed"
-                    dc.job_log(job, "başka bir iş çalışıyor")
-                    raise ValueError("başka bir iş çalışıyor")
+                    raise busy(job)
                 return self.send_json(200, {"job": job["id"]})
             if path == "/api/mesh-auto" and isinstance(self, LocalH):
                 if data.get("on") not in (True, False):

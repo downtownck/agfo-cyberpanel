@@ -7,6 +7,6 @@
     @endif
     {{ $this->table }}
     @if ($at)
-        <p style="margin:0;font-size:.85rem;opacity:.65">Son kontrol {{ $at }}</p>
+        <p style="margin:0;font-size:.85rem;opacity:.65">Son kontrol {{ \App\Support\WpEngine::local($at) }}</p>
     @endif
 </x-filament-panels::page>
