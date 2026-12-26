@@ -21,7 +21,7 @@ set -euo pipefail
 
 APP_NAME="AGFO File Manager"
 APP_SLUG="agfo-file-manager"
-APP_VERSION="1.0.2"
+APP_VERSION="1.1.0"
 INSTALL_DIR="/opt/${APP_SLUG}"
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKEND_PORT=18096

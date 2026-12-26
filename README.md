@@ -22,7 +22,7 @@ Ortak tasarım kuralları:
 | [agfo-ssh-menu](agfo-ssh-menu/) | 1.5.1 | CyberPanel kenar menüsünü düzenler: girdi ekler, günceller, siler |
 | agfo-firewall-ai | — | Özel depo downtownck/agfosecurity içinde; `agfo-sec-update` ile güncellenir |
 | [agfo-app-store](agfo-app-store/) | 1.2.3 | Uygulama kurma ve kaldırma (63 uygulama, sunucuda sağlık testi), AI destekli hata analizi ve katalog onarımı, Runner araçlarını yönetme, **CyberPanel menü editörü** |
-| [agfo-file-manager](agfo-file-manager/) | 1.0.1 | Root yetkili web dosya yöneticisi (Tiny File Manager uyarlaması): tüm diskte gezinme, kod düzenleyici, sürükle-bırak yükleme, zip, izinler |
+| [agfo-file-manager](agfo-file-manager/) | 1.1.0 | Root yetkili web dosya yöneticisi: hızlı dosya servisi, AGFO Panel arayüzü, kod düzenleyici, sürükle-bırak yükleme, arşiv, izinler, çöp kutusu; Tiny File Manager ekranı da durur |
 | [agfo-package-runner](agfo-package-runner/) | 3.1.1 | CyberPanel içi paket çalıştırıcı (`/package-runner/`); iki sunucuda aynı kod |
 | [agfo-wp-backup](agfo-wp-backup/) | 1.1.2 | CyberPanel içi WordPress site yedeği (`/wp-backup/`), ilerleme çubuğu |
 | [agfo-dns](agfo-dns/) | 1.4.3 | Poweradmin 4.4 LTS ile PowerDNS bölge düzenleme (port 8827) |

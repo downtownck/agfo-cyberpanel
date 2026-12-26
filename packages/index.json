@@ -533,7 +533,7 @@
       }
     },
     "agfo-file-manager": {
-      "latest": "1.0.2",
+      "latest": "1.1.0",
       "versions": {
         "1.0.1": {
           "file": "agfo-file-manager/agfo-file-manager-1.0.1.zip",
@@ -548,6 +548,13 @@
           "sha256": "ab2db6f71372f5d1a5a012fe360a26358793b05df1f659232773130f986204b0",
           "size": 3601622,
           "date": "2026-12-10"
+        },
+        "1.1.0": {
+          "file": "agfo-file-manager/agfo-file-manager-1.1.0.zip",
+          "version": "1.0.2",
+          "sha256": "0dd30311cd3d37005a120433996112286397e29c0f55489aa658a0ce23c709e3",
+          "size": 3598710,
+          "date": "2026-12-26"
         }
       }
     },

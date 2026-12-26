@@ -1,4 +1,4 @@
-# AGFO File Manager 1.0.2
+# AGFO File Manager 1.1.0
 
 CyberPanel sunucusu için **root yetkili web dosya yöneticisi**. Kök dizin `/`:
 `/root`, `/etc`, `/usr/local/lsws`, tüm sitelerin `/home/*` dizinleri dahil her
@@ -23,7 +23,7 @@ katmanı konmuştur.
 ## Kurulum
 
 ```bash
-unzip agfo-file-manager-1.0.2.zip && cd agfo-file-manager-1.0.2
+unzip agfo-file-manager-1.1.0.zip && cd agfo-file-manager-1.1.0
 AGFO_FM_ALLOW_IPS="sabit.ip.adresiniz" bash install.sh
 bash ../agfo-ssh-menu-1.5.1/install.sh     # CyberPanel menüsüne "AGFO File Manager"
 ```

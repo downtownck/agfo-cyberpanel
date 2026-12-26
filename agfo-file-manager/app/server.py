@@ -31,10 +31,12 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse, parse_qs, unquote, urlencode
+from urllib.parse import urlparse, parse_qs, quote, unquote, urlencode
+
+import files_api
 
 APP_NAME = "AGFO File Manager"
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.1.0"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ROOT_DIR = os.path.dirname(BASE_DIR)
@@ -314,6 +316,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.command == "GET":
                 return self.redirect("/agfo/login")
             return self.simple(401, "auth_required")
+        if path.startswith("/api/files/"):
+            return self.files_api(path[len("/api/files/"):], parsed)
         if path not in ("/", "/index.php"):
             self.drain()
             return self.simple(404, "not found")
@@ -321,6 +325,97 @@ class Handler(BaseHTTPRequestHandler):
             self.drain()
             return self.simple(403, "bad_origin")
         return self.proxy()
+
+    # --- JSON dosya servisi ---
+    def files_api(self, name, parsed):
+        q = {k: v[0] for k, v in parse_qs(parsed.query).items()}
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        post = self.command == "POST"
+        # Ozel baslik baska sitelerden gonderilemez; Origin varsa ayni koken olmali.
+        if post and (not self.same_origin() or self.headers.get("X-AGFO-FM") != "1"):
+            self.close_connection = True
+            return self.simple(403, "bad_origin")
+        read_all = False
+        try:
+            if name == "download" and self.command in ("GET", "HEAD"):
+                return self.download(files_api.clean(q.get("path")))
+            if name == "upload" and post:
+                if not 0 <= length <= 64 * 1024 * 1024:
+                    raise files_api.ApiError("Parça çok büyük", 413)
+                out = files_api.upload(q.get("path"), q.get("name"), int(q.get("offset") or 0), int(q.get("total") or 0), length, self.rfile)
+                read_all = True
+                if "done" in out:
+                    audit("fm_upload", {"ip": self.ip(), "path": q.get("path"), "name": q.get("name")})
+            elif post and name in files_api.POST:
+                if not 0 <= length <= 16 * 1024 * 1024:
+                    raise files_api.ApiError("İstek çok büyük", 413)
+                body = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+                read_all = True
+                if not isinstance(body, dict):
+                    raise files_api.ApiError("Geçersiz istek")
+                out = files_api.POST[name](body)
+                if name not in files_api.QUIET:
+                    audit("fm_" + name, {"ip": self.ip(), **{k: v for k, v in body.items() if k not in ("content", "mtime", "enc")}})
+            elif self.command == "GET" and name in files_api.GET:
+                read_all = True
+                out = files_api.GET[name](q)
+            else:
+                raise files_api.ApiError("Bulunamadı", 404)
+            return self.simple(200, json.dumps(dict(out, ok=True), ensure_ascii=False), "application/json; charset=utf-8")
+        except files_api.ApiError as exc:
+            code, text = exc.code, str(exc)
+        except PermissionError:
+            code, text = 403, "İzin verilmedi"
+        except (ValueError, OSError) as exc:
+            if isinstance(exc, (ConnectionResetError, BrokenPipeError, ssl.SSLError)):
+                raise
+            code, text = 400, getattr(exc, "strerror", None) or "Geçersiz istek"
+        if post and not read_all:
+            self.close_connection = True
+        return self.simple(code, json.dumps({"ok": False, "error": text}, ensure_ascii=False), "application/json; charset=utf-8")
+
+    def download(self, path):
+        if not os.path.isfile(path):
+            raise files_api.ApiError("Dosya bulunamadı", 404)
+        size = os.path.getsize(path)
+        start, end = 0, size - 1
+        rng = self.headers.get("Range") or ""
+        part = False
+        if rng.startswith("bytes=") and "," not in rng and size:
+            a, _, b = rng[6:].partition("-")
+            if a.isdigit() or b.isdigit():
+                start = int(a) if a.isdigit() else max(0, size - int(b))
+                end = min(int(b), size - 1) if a.isdigit() and b.isdigit() else size - 1
+                part = start <= end
+                if not part:
+                    start, end = 0, size - 1
+        with open(path, "rb") as fh:
+            self.send_response(206 if part else 200)
+            self.send_header("Content-Type", files_api.mime(path))
+            self.send_header("Content-Length", str(end - start + 1 if size else 0))
+            self.send_header("Accept-Ranges", "bytes")
+            if part:
+                self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+            # Her zaman indirme: bir sitedeki sayfa bu adreste calismaz.
+            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(os.path.basename(path), errors="replace"))
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+            self.send_header("Cache-Control", "no-store")
+            self.security_headers()
+            self.end_headers()
+            if self.command == "HEAD":
+                return
+            fh.seek(start)
+            left = end - start + 1
+            while left > 0:
+                chunk = fh.read(min(CHUNK, left))
+                if not chunk:
+                    self.close_connection = True
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
 
     def try_token(self, parsed):
         query = parse_qs(parsed.query)
