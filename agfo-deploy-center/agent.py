@@ -1798,7 +1798,8 @@ def act_snip(req):
     op = str(req.get("op") or "")
     if op == "list":
         res = _snip(s, op="list")
-        res["engine"] = any(p.split("/")[0] == "agfo-snippet-editor" for p in _active(s))
+        act = _opts(s, "active_plugins")["active_plugins"] or []
+        res["engine"] = any(p.split("/")[0] == "agfo-snippet-editor" for p in (act.values() if isinstance(act, dict) else act))
         return res
     sid = int(req.get("id") or 0)
     if op == "get":

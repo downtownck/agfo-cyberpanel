@@ -70,7 +70,8 @@ class WpEngine
     private static function cached(string $name, string $path, int $seconds = 300): array
     {
         // Ayni istekte birden cok kez okunur (menudeki sayi, dugmeler, liste); veritabanina bir kez gidilir.
-        return self::$memo[$name] ??= Cache::remember('wpcc:'.$name, $seconds, fn () => self::call('GET', $path));
+        // Suresi gecen kayit hemen gosterilir, yenisi yanittan sonra alinir; ekran motoru beklemez.
+        return self::$memo[$name] ??= Cache::flexible('wpcc:'.$name, [$seconds, 86400], fn () => self::call('GET', $path));
     }
 
     public static function forget(string ...$names): void
@@ -84,7 +85,7 @@ class WpEngine
     /** @return array<string, mixed> */
     public static function guard(): array
     {
-        return self::cached('guard', '/api/guard');
+        return self::cached('guard', '/api/guard', 60);
     }
 
     /** @return array<string, mixed> */
@@ -135,7 +136,7 @@ class WpEngine
     /** @return array<string, mixed> */
     public static function overview(): array
     {
-        return self::cached('overview', '/api/overview', 120);
+        return self::cached('overview', '/api/overview', 60);
     }
 
     /** @return array<string, mixed> */

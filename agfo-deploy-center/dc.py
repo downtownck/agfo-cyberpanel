@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.15.0"
+APP_VERSION = "2.16.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -97,8 +97,12 @@ def server_cmd(server):
         raise AgentError("unknown server %s" % server)
     if s["kind"] == "local":
         return []
-    cmd = open(s["cmd_file"], encoding="utf-8").read().strip()
-    return shlex.split(cmd)
+    cmd = shlex.split(open(s["cmd_file"], encoding="utf-8").read().strip())
+    if os.path.basename(cmd[0]) == "ssh" and not any("control" in x.lower() for x in cmd):
+        # 2.16.0: one connection stays open for 5 minutes; a new one takes 0.4 s for every request.
+        cmd[1:1] = ["-o", "ControlMaster=auto", "-o", "ControlPath=/run/agfo-dc-%C", "-o", "ControlPersist=300",
+                    "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
+    return cmd
 
 
 def agent(server, req, data=None, timeout=900):
@@ -113,8 +117,12 @@ def agent(server, req, data=None, timeout=900):
     try:
         res = json.loads(line)
     except ValueError:
+        _PUSHED.pop(server, None)
         raise AgentError("%s ajan yanıtı okunamadı: %s" % (server, (r.stderr.decode("utf-8", "replace") or line)[-300:]))
     return res
+
+
+_PUSHED = {}  # server -> (agent hash, time): the same file is not sent again for 10 minutes
 
 
 def push_agent(server):
@@ -122,9 +130,15 @@ def push_agent(server):
     if not pre:
         return True
     src = open(os.path.join(APP, "agent.py"), "rb").read()
+    digest = hashlib.sha256(src).hexdigest()
+    old = _PUSHED.get(server)
+    if old and old[0] == digest and time.time() - old[1] < 600:
+        return True
     script = "install -d -m 0700 /opt/agfo-deploy-center-agent && cat > %s.tmp && chmod 0700 %s.tmp && mv %s.tmp %s" % (
         AGENT_REMOTE, AGENT_REMOTE, AGENT_REMOTE, AGENT_REMOTE)
     r = subprocess.run(pre + [script], input=src, capture_output=True, timeout=60)
+    if r.returncode == 0:
+        _PUSHED[server] = (digest, time.time())
     return r.returncode == 0
 
 

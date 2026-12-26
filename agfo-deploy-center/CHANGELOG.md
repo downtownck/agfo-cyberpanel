@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.16.0 — 2026-12-26
+
+- Hetzner istekleri hızlandı: bağlantı 5 dakika açık kalır, ajan dosyası değişmedikçe yeniden gönderilmez.
+- Snippet listesi eklenti durumunu ayrı WP-CLI çalıştırmadan okur.
+
 ## 2.15.0 — 2026-12-26
 
 - Kurtarma listesi son bilinen durumu hemen verir, siteleri arkada kontrol eder; `refresh=1` yeni kontrol başlatır, `wait=1` bitmesini bekler.
