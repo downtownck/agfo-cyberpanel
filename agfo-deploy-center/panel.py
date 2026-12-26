@@ -377,6 +377,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, dc.rec_sites())
             if u.path == "/api/rec/status":
                 return self.send_json(200, dc.rec(q.get("server", ""), "rec_status", site=q.get("site", "")))
+            if u.path == "/api/backups":
+                return self.send_json(200, dc.backups(q.get("site", ""), q.get("slug", ""), q.get("kind", "plugin")))
             if u.path == "/api/guard":
                 return self.send_json(200, dc.guard_sites())
             if u.path == "/api/template":
@@ -551,7 +553,8 @@ class H(BaseHTTPRequestHandler):
 
                 def task():
                     try:
-                        dc.bulk(op, slugs, kind, sites, data.get("backup", True) is not False, actor=actor, log=lambda m: None, job=job)
+                        dc.bulk(op, slugs, kind, sites, data.get("backup", True) is not False, actor=actor, log=lambda m: None, job=job,
+                                inactive_only=bool(data.get("inactive_only")))
                     except Exception as exc:
                         dc.job_log(job, "HATA: %s" % exc)
                         job["state"] = "failed"
@@ -595,8 +598,10 @@ class PanelServer(ThreadingHTTPServer):
 
 class LocalH(H):
     """2.6.0: loopback API for AGFO Panel (Filament). Bearer key instead of a browser session; listed paths only."""
-    GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job"}
-    POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan"}
+    GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job",
+              "/api/overview", "/api/plan", "/api/backups"}
+    POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan",
+               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status"}
 
     def ip(self):
         return "agfo-panel"

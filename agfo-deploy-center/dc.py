@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.6.2"
+APP_VERSION = "2.7.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -31,7 +31,7 @@ INVENTORY = os.path.join(STATE, "inventory.json")
 JOBS = os.path.join(STATE, "jobs")
 AUDIT = os.path.join(STATE, "audit.log")
 AGENT_REMOTE = "/opt/agfo-deploy-center-agent/agent.py"
-SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")  # 2.7.0: upper case folder names too
 KINDS = {"plugin": "plugins", "theme": "themes"}  # 1.1.0: index bucket / folder per kind
 PHP_LINT = ["/usr/local/lsws/lsphp83/bin/php", "/usr/local/lsws/lsphp84/bin/php", "/usr/bin/php"]
 LOCK = threading.RLock()
@@ -224,8 +224,8 @@ def archive_dir(slug, srcdir, version, name, source, status, kind="plugin"):
     return key, entry, True
 
 
-def latest_approved(slug, kind="plugin"):
-    p = index()[bucket(kind)].get(slug)
+def latest_approved(slug, kind="plugin", idx=None):
+    p = (idx or index())[bucket(kind)].get(slug)
     if not p:
         return None, None
     best = None
@@ -489,12 +489,32 @@ def rollback(slug, site, backup=None, actor="cli", kind="plugin", activate=False
     s = inv["sites"].get(site)
     if not s:
         raise ValueError("site bilinmiyor")
+    push_agent(s["server"])
     r = agent(s["server"], {"action": "rollback", "site": site, "slug": slug, "backup": backup, "kind": kind, "activate": bool(activate)})
     audit("rollback", kind=kind, slug=slug, site=site, ok=r.get("ok"), actor=actor)
+    if r.get("ok") and r.get("item"):
+        with LOCK:
+            inv = jload(INVENTORY, {"sites": {}})
+            if site in inv["sites"]:
+                b = inv["sites"][site].setdefault(bucket(kind), {})
+                b[slug] = dict(b.get(slug, {}), **r["item"])
+                jsave(INVENTORY, inv)
     return r
 
 
-def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=True, finish=True):
+def backups(site, slug="", kind="plugin"):
+    """Backups of one item on a site, or (no slug) items taken off the site that can be put back."""
+    s = jload(INVENTORY, {"sites": {}})["sites"].get(site)
+    if not s:
+        raise ValueError("site bilinmiyor")
+    push_agent(s["server"])
+    r = agent(s["server"], {"action": "backups" if slug else "removed", "site": site, "slug": slug, "kind": kind}, timeout=60)
+    if not r.get("ok"):
+        raise RuntimeError(r.get("error") or "ajan hatası")
+    return {"backups": r.get("backups") or [], "removed": r.get("removed") or []}
+
+
+def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=True, finish=True, inactive_only=False):
     """Remove an installed plugin/theme from the given sites, one by one; a failing site is skipped (1.3.0)."""
     inv = jload(INVENTORY, {"sites": {}})
     b = bucket(kind)
@@ -511,7 +531,7 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=
             pushed.add(server)
         say("%s: %s kaldırılıyor" % (d, slug))
         try:
-            r = agent(server, {"action": "remove", "site": d, "slug": slug, "kind": kind, "backup": bool(backup)})
+            r = agent(server, {"action": "remove", "site": d, "slug": slug, "kind": kind, "backup": bool(backup), "inactive_only": bool(inactive_only)})
         except Exception as exc:
             r = {"ok": False, "error": str(exc)[:300]}
         for line in r.get("log", []):
@@ -539,7 +559,7 @@ def remove(slug, sites, kind="plugin", actor="cli", log=print, job=None, backup=
     return job
 
 
-def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=print, job=None):
+def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=print, job=None, inactive_only=False):
     """Run deploy (latest approved, installed sites) or remove (given sites) for several items in one job.
     A failing site or item is skipped and the job goes on (1.3.0); the job ends "partial" when anything failed."""
     if op not in ("deploy", "remove"):
@@ -552,7 +572,8 @@ def bulk(op, slugs, kind="plugin", sites=None, backup=True, actor="cli", log=pri
             if op == "deploy":
                 deploy(slug, None, sites, actor=actor, log=lambda m: None, job=job, kind=kind, backup=backup, finish=False)
             else:
-                remove(slug, sites or [], kind, actor=actor, log=lambda m: None, job=job, backup=backup, finish=False)
+                remove(slug, sites or [], kind, actor=actor, log=lambda m: None, job=job, backup=backup, finish=False,
+                       inactive_only=inactive_only)
         except Exception as exc:
             job["errors"] = job.get("errors", 0) + 1
             say("  atlandı: %s" % str(exc)[:300])
@@ -611,7 +632,7 @@ def overview_rows(kind):
     b = bucket(kind)
     rows = []
     for slug, p in sorted(idx[b].items()):
-        lk, le = latest_approved(slug, kind)
+        lk, le = latest_approved(slug, kind, idx)
         sites = []
         author = ""
         for d, s in sorted(inv["sites"].items()):

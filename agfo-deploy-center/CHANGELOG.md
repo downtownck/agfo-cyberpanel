@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.7.0 — 2026-12-26
+
+- AGFO Panel eklenti ekranları için yerel API: sürümler, dağıtım, toplu kaldırma, yedekten dönme, onay.
+- Kaldırılan eklentiler site bazında listelenir ve geri yüklenir; geri yüklenen sürüm envantere işlenir.
+- Yedekten dönüş siteyi bozarsa önceki duruma dönülür.
+- Toplu temizlikte etkin eklenti kaldırılmaz (son taramadan sonra açılmış olsa da).
+- Eklenti listesi hızlandırıldı (arşiv dizini satır başına yeniden okunmuyor).
+
 ## 2.6.2 — 2026-12-26
 
 - Çökme koruması kurulamazsa gerçek sebep ekranda görünür.

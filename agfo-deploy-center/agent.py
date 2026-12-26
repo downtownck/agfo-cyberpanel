@@ -41,7 +41,7 @@ STATE = "/var/lib/agfo/deploy-center-agent"
 BACKUPS = os.path.join(STATE, "backups")
 SG_SOCK = "/run/agfo-safeguard-console.sock"
 SG_TOKEN = "/etc/agfo-safeguard-console/client.token"
-SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,80}$")
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$")  # 2.7.0: upper case folder names too
 DOMAIN_RE = re.compile(r"^[a-z0-9.-]{3,253}$")
 HEADER_KEYS = {"Plugin Name": "name", "Version": "version", "Text Domain": "text_domain", "Author": "author"}
 THEME_KEYS = {"Theme Name": "name", "Version": "version", "Template": "template", "Text Domain": "text_domain", "Author": "author"}
@@ -504,6 +504,25 @@ def act_backups(req):
     return {"ok": True, "backups": sorted((f for f in os.listdir(d) if f.endswith(".tar.gz")), reverse=True)}
 
 
+def act_removed(req):
+    """Items taken off a site that can be put back: newest backup of every slug that is no longer on the site."""
+    domain, s = site_of(req.get("site"))
+    kind = req_kind(req)
+    base = os.path.join(BACKUPS, domain)
+    out = []
+    for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        is_theme = name.startswith("theme-")
+        if is_theme != (kind == "theme"):
+            continue
+        slug = name[6:] if is_theme else name
+        if not SLUG_RE.match(slug) or os.path.isdir(os.path.join(s["root"], "wp-content", KINDS[kind], slug)):
+            continue
+        files = sorted((f for f in os.listdir(os.path.join(base, name)) if f.endswith(".tar.gz")), reverse=True)
+        if files:
+            out.append({"slug": slug, "backup": files[0]})
+    return {"ok": True, "removed": out}
+
+
 def act_rollback(req):
     domain, s = site_of(req.get("site"))
     slug = str(req.get("slug", ""))
@@ -524,8 +543,9 @@ def act_rollback(req):
         chown_tree(newdir, s["user"])
         target = os.path.join(s["root"], "wp-content", KINDS[kind], slug)
         before_logs = log_sizes(domain)
+        replaced = os.path.join(stage, slug + ".replaced")
         if os.path.isdir(target):
-            os.rename(target, os.path.join(stage, slug + ".replaced"))
+            os.rename(target, replaced)
         os.rename(newdir, target)
         purge_cache(domain, s["user"])
         _, h = item_main(kind, target)
@@ -533,9 +553,20 @@ def act_rollback(req):
             r = wp_cli(s, "plugin", "activate", slug, "--skip-themes")
             if not (r and r.returncode == 0):
                 set_plugin_active(s, slug, True)
+        time.sleep(2)
         hc = health(domain, slug, before_logs, kind)
+        if not hc["ok"]:  # 2.7.0: a backup that breaks the site is taken back out
+            os.rename(target, os.path.join(stage, slug + ".broken"))
+            if os.path.isdir(replaced):
+                os.rename(replaced, target)
+            purge_cache(domain, s["user"])
+            return {"ok": False, "rolled_back": True, "site": domain, "slug": slug, "health": hc,
+                    "error": "site hata verdi (%s); eski durumuna döndü" % "; ".join(hc["problems"])[:200]}
         safeguard("integrity_scan", {"domain": domain, "mode": "footprint"})
-        return {"ok": True, "site": domain, "slug": slug, "restored": name, "version": h.get("version"), "health": hc}
+        digest, files = tree_hash(target)
+        return {"ok": True, "site": domain, "slug": slug, "restored": name, "version": h.get("version"), "health": hc,
+                "item": {"name": h.get("name", slug), "version": h.get("version", ""), "hash": digest, "files": files,
+                         "author": h.get("author", "")[:80]}}
     finally:
         shutil.rmtree(stage, ignore_errors=True)
 
@@ -551,6 +582,13 @@ def act_remove(req):
     target = os.path.join(s["root"], "wp-content", KINDS[kind], slug)
     if not os.path.isdir(target) or os.path.islink(target):
         raise ValueError("%s not on site" % kind)
+    # 2.7.0: clean-up of inactive plugins must not take one that was switched on after the last scan.
+    if kind == "plugin" and req.get("inactive_only"):
+        cur = _wpr_json(s, "option", "get", "active_plugins", default=None)
+        if cur is None:
+            raise ValueError("etkin eklentiler okunamadı, kaldırılmadı")
+        if any(str(p).split("/")[0] == slug for p in (cur.values() if isinstance(cur, dict) else cur)):
+            raise ValueError("eklenti etkin, kaldırılmadı")
     if kind == "theme":
         cur = active_theme(domain, s)
         parent = ""
@@ -1492,7 +1530,7 @@ def act_guard_set(req):
     return {"ok": True, "http": after[0], "row": _guard_row(domain, s)}
 
 
-ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "remove": act_remove,
+ACTIONS = {"scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,

@@ -101,4 +101,60 @@ class WpEngine
 
         return self::call('POST', '/api/rec/action', compact('server', 'site', 'op', 'plugin'));
     }
+
+    /** @return array<string, mixed> */
+    public static function overview(): array
+    {
+        return self::cached('overview', '/api/overview', 120);
+    }
+
+    /** @return array<string, mixed> */
+    public static function plan(string $slug): array
+    {
+        return self::call('GET', '/api/plan', ['slug' => $slug, 'kind' => 'plugin']);
+    }
+
+    /** @return array<string, mixed> */
+    public static function backups(string $site, string $slug = ''): array
+    {
+        return self::call('GET', '/api/backups', ['site' => $site, 'slug' => $slug]);
+    }
+
+    /** Is kuyruga alinir; donen deger is numarasidir. */
+    public static function start(string $path, array $data = []): string
+    {
+        self::forget('overview');
+
+        return (string) (self::call('POST', $path, $data)['job'] ?? '');
+    }
+
+    /** @return array<string, mixed> */
+    public static function rollback(string $site, string $slug, string $backup): array
+    {
+        self::forget('overview');
+        $res = self::call('POST', '/api/rollback', ['site' => $site, 'slug' => $slug, 'backup' => $backup]);
+        if (empty($res['ok'])) {
+            throw new RuntimeException((string) ($res['error'] ?? 'Geri dönülemedi.'));
+        }
+
+        return $res;
+    }
+
+    public static function approve(string $slug, string $version): void
+    {
+        self::forget('overview');
+        self::call('POST', '/api/status', ['slug' => $slug, 'version' => $version, 'status' => 'approved', 'kind' => 'plugin']);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public static function jobs(): array
+    {
+        return self::call('GET', '/api/jobs')['jobs'] ?? [];
+    }
+
+    /** @return array<string, mixed> */
+    public static function job(string $id): array
+    {
+        return self::call('GET', '/api/job', ['id' => $id]);
+    }
 }
