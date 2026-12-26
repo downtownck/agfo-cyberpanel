@@ -10,7 +10,7 @@
 
 Everyone else gets a plain 404. Certificate renewal stays open. The servers' own Tailscale
 addresses are refused; they are read from /etc/agfo/ts-gate.json: {"deny": [...], "sites": [...]}.
-HTTP/3 is off on a gated address: such a connection survives switching Tailscale on, so the browser
+HTTP/3 is off on a gated address (also where wp-login is gated, not with --xmlrpc): such a connection survives switching Tailscale on, so the browser
 would keep arriving from its old address and keep getting the 404.
 Sign-in gates also let the servers in "login_from" through (update checks open the sign-in page).
 Exact addresses can stay open to named servers: "open": {"<domain>": [{"path": "/x", "from": ["ip"]}]}.
@@ -85,6 +85,8 @@ def login_block(files, deny, servers):
 
 def with_login(text, body):
     text = BLOCK.sub("", text)
+    if "wp-login" in body:
+        text = no_quic(text)
     if RULES.search(text):
         return RULES.sub(lambda m: m.group(1) + START + "\n" + body + END + "\n", text, count=1)
     if not REWRITE.search(text):
@@ -108,7 +110,10 @@ def wanted(text, deny, doors=None):
         return text
     if not RULES.search(text):
         raise SystemExit("rewrite blogu bulunamadi")
-    text = RULES.sub(lambda m: m.group(1) + block(deny, doors), text, count=1)
+    return no_quic(RULES.sub(lambda m: m.group(1) + block(deny, doors), text, count=1))
+
+
+def no_quic(text):
     return VHSSL.sub(lambda m: m.group(0) + "%s\nenableQuic 0\n%s\n" % (START, END), text, count=1)
 
 
