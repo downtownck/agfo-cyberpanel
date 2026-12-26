@@ -105,7 +105,9 @@ class WpBackupSite extends Page implements HasTable
             ->paginated(false)
             ->emptyStateHeading('Yedek yok')
             ->columns([
-                TextColumn::make('created')->label('Tarih')->weight('semibold')->state(fn (array $record): string => WpEngine::when($record['created']) ?: $record['id']),
+                TextColumn::make('created')->label('Tarih')->weight('semibold')
+                    ->state(fn (array $record): string => WpEngine::when($record['created'])
+                        ?: WpEngine::local(preg_replace('/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d).*$/', '$1-$2-$3 $4:$5', $record['id']), WpEngine::zone($this->site))),
                 TextColumn::make('kind')->label('Tür')->state(fn (array $record): string => $record['kind'] === 'pre-restore' ? 'Geri yükleme öncesi' : 'Elle'),
                 TextColumn::make('components')->label('İçerik')
                     ->state(fn (array $record): string => implode(', ', array_map(fn (string $c): string => self::COMPONENTS[$c] ?? $c, $record['components']))),
