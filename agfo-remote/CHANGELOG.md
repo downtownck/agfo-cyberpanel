@@ -15,6 +15,8 @@
 
 
 
+## 2.24.0 — 2026-12-26
+- AGFO Panel içinde açılış: panelle aynı alan adında ikinci alt alan adı (`AGFO_RMT_PANEL_HOST`, `AGFO_RMT_PANEL_ORIGIN`). Mevcut adres ve programların bağlantısı değişmez.
 ## 2.23.1 — 2026-12-12
 - Pano tarayıcısı: kütüphane alınamazsa Pano sayfası her açılışta yeniden denenir.
 ## 2.23.0 — 2026-12-12

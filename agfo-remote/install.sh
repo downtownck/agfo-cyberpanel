@@ -9,6 +9,8 @@
 #   AGFO_RMT_GATE_USER=admin     gecidin oturum actigi MeshCentral kullanicisi
 #   AGFO_RMT_EMBED_HOST=remote.agfo.net.tr  Domain Center icinde acilis icin alt alan adi
 #                                (CyberPanel'de sitesi varsa kendiliginden kullanilir; "" kapatir)
+#   AGFO_RMT_PANEL_HOST / AGFO_RMT_PANEL_ORIGIN  AGFO Panel icinde acilis: ikinci alt alan adi ve panelin adresi (https://...)
+#                                (alt alan adi onceden acilir ve yalniz kisisel cihazlara sinirlanir: agfo-ts-gate on <ad>)
 #   AGFO_RMT_HOST=agfocert.net   panel ve ajanlarin baglanacagi alan adi
 #   AGFO_RMT_CERT / AGFO_RMT_KEY sertifika dosyalari (verilmezse LE / CyberPanel sertifikasi)
 #   AGFO_RMT_ALLOW_IPS=1.2.3.4   panele giris yapabilecek IP'ler (virgulle; ajanlari etkilemez)
@@ -24,7 +26,7 @@
 #   AGFO_RMT_MEET_HOST=meet.agfo.net.tr  Jitsi alt alan adi (CyberPanel alt alan adi + DNS + sertifika kurulumda acilir)
 #   AGFO_RMT_MEET_PORT=18140     Jitsi web ic portu (yalnizca 127.0.0.1; +1 https, +2 jicofo, +3 jvb); medya UDP 10000
 set -euo pipefail
-APP_VERSION="2.23.1"
+APP_VERSION="2.24.0"
 SLUG="agfo-remote"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 DIR=/opt/agfo-remote
@@ -294,11 +296,14 @@ curl -s "http://127.0.0.1:$HUB_PORT/hub/healthz" | grep -q '^ok' || { journalctl
 
 # --- OpenLiteSpeed vekili: https://$EMBED_HOST -> MeshCentral, /go ve /ayarlar -> gecit ---
 EMBED_OK=0
-VH="/usr/local/lsws/conf/vhosts/$EMBED_HOST/vhost.conf"
-if [ -n "$EMBED_HOST" ] && [ -f "$VH" ]; then
+export PANEL_HOST; PANEL_HOST="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('panel_host',''))")"
+for EH in "$EMBED_HOST" "$PANEL_HOST"; do
+VH="/usr/local/lsws/conf/vhosts/$EH/vhost.conf"
+if [ -n "$EH" ] && [ -f "$VH" ]; then
+  EH_MX="$MX_OK"; [ "$EH" = "$EMBED_HOST" ] || EH_MX=0
   RELAY_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json'))['relay_port'])")"
   VH_BEFORE="$(sha256sum "$VH" | cut -c1-64)"
-  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" "$MX_PORT" "$MX_OK" <<'PY'
+  python3 - "$VH" "$PORT" "$GATE_PORT" "$RELAY_PORT" "$HUB_PORT" "$MX_PORT" "$EH_MX" <<'PY'
 import os, re, sys
 p, port, gport, rport, hport, mxport, mxok = sys.argv[1:8]
 t = open(p).read()
@@ -398,14 +403,15 @@ PY
     /usr/local/lsws/bin/lswsctrl restart >/dev/null 2>&1 || systemctl restart lsws
     sleep 3
   fi
-  code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EMBED_HOST:443:127.0.0.1" "https://$EMBED_HOST/health.ashx" || true)"
-  [ "$code" = 200 ] && EMBED_OK=1 || say "UYARI: https://$EMBED_HOST yanit vermiyor ($code)"
+  code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EH:443:127.0.0.1" "https://$EH/health.ashx" || true)"
+  [ "$code" = 200 ] && { [ "$EH" != "$EMBED_HOST" ] || EMBED_OK=1; } || say "UYARI: https://$EH yanit vermiyor ($code)"
   ss -ltn "( sport = :$RELAY_PORT )" | grep -q LISTEN || say "UYARI: websocket aktarici (127.0.0.1:$RELAY_PORT) dinlemiyor"
-  if [ "$MX_OK" = 1 ]; then
-    code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EMBED_HOST:443:127.0.0.1" "https://$EMBED_HOST/_matrix/client/versions" || true)"
-    [ "$code" = 200 ] || say "UYARI: https://$EMBED_HOST/_matrix yanit vermiyor ($code)"
+  if [ "$EH_MX" = 1 ]; then
+    code="$(curl -s -o /dev/null -w '%{http_code}' --resolve "$EH:443:127.0.0.1" "https://$EH/_matrix/client/versions" || true)"
+    [ "$code" = 200 ] || say "UYARI: https://$EH/_matrix yanit vermiyor ($code)"
   fi
 fi
+done
 
 # --- port ---
 DIRECT_PORT="$(python3 -c "import json;print(json.load(open('$CFG/config.json')).get('hub_direct_port',8833))")"
@@ -913,7 +919,7 @@ m = {"slug": "agfo-remote", "version": ver, "installed_at": datetime.datetime.no
      "directories_added": ["/var/lib/agfo/remote-menu"] if menu == "1" else [],
      "files_patched": ([{"path": "/usr/local/CyberCP/baseTemplate/templates/baseTemplate/index.html",
                         "marker": "agfo-menu:agfo-remote"}] if menu == "1" else [])
-                      + ([{"path": "/usr/local/lsws/conf/vhosts/%s/vhost.conf" % embed, "marker": "agfo-remote-embed"}] if embed else []),
+                      + ([{"path": "/usr/local/lsws/conf/vhosts/%s/vhost.conf" % embed, "marker": "agfo-remote-embed"} for embed in (embed, os.environ.get("PANEL_HOST")) if embed]),
      "entries_added": [{"path": "/etc/agfo/dc-extra-links.json", "key": "agfo_slug", "value": v} for v in ("agfo-remote",)] if dc == "1" else [],
      "packages": [], "cron": [],
      "menu": "/var/lib/agfo/menu.d/agfo-remote.json", "shared": [],

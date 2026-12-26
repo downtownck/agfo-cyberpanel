@@ -88,6 +88,11 @@ def main():
     if eh is not None:
         cfg["embed_host"] = eh.strip()
     cfg.setdefault("embed_host", "")
+    # AGFO Panel icinde acilis: panelle ayni alan adinda ikinci alt alan adi
+    for k, env in (("panel_host", "AGFO_RMT_PANEL_HOST"), ("panel_origin", "AGFO_RMT_PANEL_ORIGIN")):
+        if os.environ.get(env) is not None:
+            cfg[k] = os.environ[env].strip().rstrip("/")
+        cfg.setdefault(k, "")
     cfg["hub_port"] = int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132)
     cfg["hub_direct_port"] = int(os.environ.get("AGFO_RMT_HUB_DIRECT_PORT") or cfg.get("hub_direct_port") or 8833)
     cfg["relay_port"] = int(os.environ.get("AGFO_RMT_RELAY_PORT") or cfg.get("relay_port") or 18131)
@@ -161,6 +166,8 @@ def main():
         "mesh_url": cfg["public_url"],
         "public_url": gate["public_url"],
         "embed_host": cfg["embed_host"],
+        "panel_host": cfg["panel_host"],
+        "panel_origin": cfg["panel_origin"],
         "mesh_url_embed": ("https://%s/" % cfg["embed_host"]) if cfg["embed_host"] else "",
         "mesh_port": port,
         "hub_port": int(os.environ.get("AGFO_RMT_HUB_PORT") or cfg.get("hub_port") or 18132),
@@ -205,9 +212,9 @@ def main():
         "loginCookieEncryptionKey": gate["cookie_key"],
     })
     if cfg["embed_host"]:
-        st["allowedFramingOrigins"] = "https://agfo.net.tr"
+        st["allowedFramingOrigins"] = ",".join(["https://agfo.net.tr"] + ([cfg["panel_origin"]] if cfg["panel_origin"] else []))
         st["trustedProxy"] = "127.0.0.1"
-        mc.setdefault("domains", {}).setdefault("", {})["allowedOrigin"] = [host, cfg["embed_host"]]
+        mc.setdefault("domains", {}).setdefault("", {})["allowedOrigin"] = [host, cfg["embed_host"]] + ([cfg["panel_host"]] if cfg["panel_host"] else [])
     else:
         st.pop("allowedFramingOrigins", None)
         st.pop("trustedProxy", None)

@@ -39,7 +39,8 @@ function clientIp(req) {
 
 function viaEmbed(req) {
   const h = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(':')[0].toLowerCase();
-  return !!cfg.embed_host && h === cfg.embed_host.toLowerCase();
+  // Domain Center ve AGFO Panel alt alan adlari: giris ayni adreste kalir
+  return [cfg.embed_host, cfg.panel_host].some((x) => x && h === x.toLowerCase()) ? h : '';
 }
 
 function send(res, code, body, headers) {
@@ -78,7 +79,8 @@ function readStatus() {
   try { return JSON.parse(fs.readFileSync(cfg.status, 'utf8')); } catch (e) { return null; }
 }
 
-const FRAME = "frame-ancestors 'self' https://agfo.net.tr https://*.agfo.net.tr";
+const FRAME = "frame-ancestors 'self' https://agfo.net.tr https://*.agfo.net.tr" + (/^https:\/\/[a-z0-9.-]+$/.test(cfg.panel_origin || '') ? ' ' + cfg.panel_origin : '');
+function meshBase(req) { const h = viaEmbed(req); return h ? 'https://' + h + '/' : cfg.mesh_url; }
 const path = require('path');
 
 // ---------- kisiler (toplu ekleme, kisiye ozel link, 6 haneli kod) ----------
@@ -472,7 +474,7 @@ const server = https.createServer({
     if (r === 'locked') return send(res, 429, 'Cok fazla hatali deneme');
     if (r !== true) return send(res, 404);
     if (url.searchParams.get('mesh') !== '1') return send(res, 200, settingsPage(), { 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': FRAME });
-    const target = (viaEmbed(req) && cfg.mesh_url_embed ? cfg.mesh_url_embed : cfg.mesh_url) + '?key=' + encodeURIComponent(cfg.login_key) +
+    const target = meshBase(req) + '?key=' + encodeURIComponent(cfg.login_key) +
       '&login=' + encodeURIComponent(meshCookie(cfg.user));
     log('giris ' + ip + ' -> ' + cfg.user);
     return send(res, 302, '', { Location: target });
@@ -566,7 +568,7 @@ const server = https.createServer({
       try {
         const n = await findDevice(p);
         if (!n) return json(res, 200, { ok: false, message: p.name + ' henüz bağlanmadı' });
-        const base = (viaEmbed(req) && cfg.mesh_url_embed) ? cfg.mesh_url_embed : cfg.mesh_url;
+        const base = meshBase(req);
         const short = String(n._id).split('/')[2];
         const u = base + '?key=' + encodeURIComponent(cfg.login_key) + '&login=' + encodeURIComponent(meshCookie(cfg.user)) +
           '&gotonode=' + encodeURIComponent(short) + '&viewmode=11';
