@@ -89,7 +89,8 @@ systemctl enable -q $SLUG.service
 systemctl restart $SLUG.service
 
 FW_VIA="none"
-if systemctl is-active -q firewalld; then
+# 2.6.0: the port is reached through the web server proxy; it is opened to the outside only on request.
+if [ "${AGFO_DC_OPEN_PORT:-0}" = 1 ] && systemctl is-active -q firewalld; then
   firewall-cmd -q --zone=public --add-port=$PORT/tcp || true
   firewall-cmd -q --permanent --zone=public --add-port=$PORT/tcp || true
   FW_VIA="firewalld"

@@ -7,6 +7,7 @@
 - AGFO Panel (Filament) için yalnız 127.0.0.1:18829 üzerinde anahtarlı yerel API; yalnız listelenen yollar açıktır.
 - Kurtarma: erken çökme yükleyicisi bilgisi eklendi.
 - Düzeltildi: "24 sa hata" eski hataları da sayıyordu; artık satırın kendi saatine bakılır.
+- Kurulum 8829 portunu artık kendiliğinden dışarıya açmaz (`AGFO_DC_OPEN_PORT=1` ile açılır).
 - Eklenti taraması ve site sağlığı günde bir kez kendiliğinden yenilenir.
 
 ## 2.5.2 — 2026-12-10

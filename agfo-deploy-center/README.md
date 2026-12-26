@@ -17,7 +17,7 @@ Site listesi, bütünlük tabanı, tanı ve Fail-Safe kurtarma SafeGuard Server'
 ```
 bash install.sh
 ```
-Ortam değişkenleri: `AGFO_DC_PORT` (8829), `AGFO_DC_BIND`, `AGFO_DC_HOST`, `AGFO_DC_CERT`, `AGFO_DC_KEY`.
+Ortam değişkenleri: `AGFO_DC_PORT` (8829), `AGFO_DC_BIND`, `AGFO_DC_HOST`, `AGFO_DC_CERT`, `AGFO_DC_KEY`, `AGFO_DC_OPEN_PORT` (1 = portu dışarıya aç).
 
 ## Kaldırma
 ```
