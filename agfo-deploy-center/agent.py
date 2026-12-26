@@ -1147,6 +1147,21 @@ def _opt(s, name, default=None):
     return default if v in (None, "", False) else v
 
 
+def _opts(s, *names):
+    """2.15.0: several options with one PHP start (wp-cli needs a start for each). Falls back to wp-cli."""
+    code = ("$o=array();foreach(%s as $n){$o[$n]=get_option($n,null);}"
+            "echo \"\\n@@AGFO@@\".json_encode($o,JSON_INVALID_UTF8_SUBSTITUTE|JSON_PARTIAL_OUTPUT_ON_ERROR);"
+            % ("array(" + ",".join("'%s'" % n for n in names) + ")"))
+    out = wp_php(s, code, timeout=30)
+    if out and "@@AGFO@@" in out:
+        try:
+            got = json.loads(out.rsplit("@@AGFO@@", 1)[1])
+            return {n: (None if got.get(n) in ("", False) else got.get(n)) for n in names}
+        except (ValueError, AttributeError):
+            pass
+    return {n: _opt(s, n, None) for n in names}
+
+
 def _active(s):
     v = _opt(s, "active_plugins", [])
     return list(v.values()) if isinstance(v, dict) else list(v or [])
@@ -1193,16 +1208,17 @@ def early_loader(content):
     return next((f for f in EARLY_LOADERS if os.path.isfile(os.path.join(content, "mu-plugins", f))), "")
 
 
-def _rec_light(domain, s):
-    st, ms, fatal = http_probe(domain)
-    mode = _opt(s, FS_MODE, None)
+def _rec_light(domain, s, probe=None, opts=None):
+    st, ms, fatal = probe or http_probe(domain)
+    opts = opts or _opts(s, FS_MODE, FS_BACKUP)
+    mode = opts[FS_MODE]
     n, last = recent_fatals(domain)
     content = os.path.join(s["root"], "wp-content")
     return {"domain": domain, "http": st, "ms": ms, "fatal_page": fatal, "fatals24": n, "last_fatal": last,
             "mode": mode if isinstance(mode, dict) else None,
             "failsafe": os.path.isdir(os.path.join(content, "plugins", "agfo-update-mesh")) or os.path.isdir(os.path.join(content, "plugins", "agfo-failsafe-recovery")),
             "loader": early_loader(content),
-            "backup": bool(_opt(s, FS_BACKUP, None))}
+            "backup": bool(opts[FS_BACKUP])}
 
 
 def act_rec_sites(req):
@@ -1215,16 +1231,22 @@ def act_rec_sites(req):
 
 def act_rec_status(req):
     domain, s = site_of(req.get("site"))
-    row = _rec_light(domain, s)
+    opts = _opts(s, FS_MODE, FS_BACKUP, FS_DECISION, FS_LAST, "active_plugins", "stylesheet")
+    # "probe": false = only the lists and logs, without waiting for the home page.
+    row = _rec_light(domain, s, (0, 0, False) if req.get("probe") is False else None, opts)
+    if req.get("probe") is False:
+        for k in ("http", "ms", "fatal_page"):
+            row.pop(k)
     content = os.path.join(s["root"], "wp-content")
-    dec = _opt(s, FS_DECISION, {}) or {}
-    active = _active(s)
+    dec = opts[FS_DECISION] or {}
+    active = opts["active_plugins"] or []
+    active = list(active.values()) if isinstance(active, dict) else list(active)
     row.update({
         "active": active,
         "inactive": _inactive(s, active),
-        "theme": _opt(s, "stylesheet", ""),
+        "theme": opts["stylesheet"] or "",
         "decision": {"time": dec.get("time"), "error": dec.get("error"), "best": dec.get("best"), "candidates": (dec.get("candidates") or [])[:8]} if isinstance(dec, dict) else {},
-        "last_plugin": _opt(s, FS_LAST, None),
+        "last_plugin": opts[FS_LAST],
         "log": _tail(os.path.join(content, "failsafe-recovery.log"), 30),
         "debug": [l for l in _tail(os.path.join(content, "debug.log"), 400) if "Fatal" in l][-15:],
     })
@@ -1324,7 +1346,7 @@ def act_rec_action(req):
         fh.write("[%s] WP Control Center: %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), "; ".join(done)))
     purge_cache(domain, s["user"])
     st, ms, fatal = http_probe(domain)
-    return {"ok": True, "done": done, "http": st, "ms": ms, "fatal_page": fatal}
+    return {"ok": True, "done": done, "http": st, "ms": ms, "fatal_page": fatal, "row": _rec_light(domain, s, (st, ms, fatal))}
 
 # ------------------------------------------------------------------ 2.5.0: Mesh + Fail-Safe kurulumu
 MESH = "agfo-update-mesh"

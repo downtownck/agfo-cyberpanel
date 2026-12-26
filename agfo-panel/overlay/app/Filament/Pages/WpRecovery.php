@@ -39,6 +39,15 @@ class WpRecovery extends Page implements HasTable
 
     public ?string $at = null;
 
+    /** Motor siteleri su an kontrol ediyor: ekran bitene kadar kendini yeniler. */
+    public bool $busy = false;
+
+    public function tick(): void
+    {
+        WpEngine::forget('recovery');
+        $this->flushCachedTableRecords();
+    }
+
     private const OPS = [
         'disable_last' => ['Son eklentiyi kapat', 'heroicon-o-backward'],
         'disable_suspects' => ['Şüphelileri kapat', 'heroicon-o-exclamation-triangle'],
@@ -62,9 +71,12 @@ class WpRecovery extends Page implements HasTable
     {
         try {
             $data = WpEngine::recovery();
+            $this->busy = (bool) ($data['busy'] ?? false);
+            $this->at = $data['at'] ?? null;
             $this->error = implode(' · ', array_map(fn ($k, $v) => $k.': '.$v, array_keys($data['errors'] ?? []), $data['errors'] ?? [])) ?: null;
         } catch (\Throwable $e) {
             $this->error = $e->getMessage();
+            $this->busy = false;
 
             return [];
         }
@@ -130,7 +142,6 @@ class WpRecovery extends Page implements HasTable
 
         return $table
             ->records(fn (?string $search): array => $this->rows($search))
-            ->deferLoading()
             ->paginated(false)
             ->searchable()
             ->emptyStateHeading('Site yok')
@@ -181,7 +192,11 @@ class WpRecovery extends Page implements HasTable
         return [
             Action::make('refresh')->label('Yenile')->icon('heroicon-o-arrow-path')->color('gray')
                 ->action(function (): void {
-                    WpEngine::forget('recovery');
+                    try {
+                        WpEngine::recovery(true);
+                    } catch (\Throwable $e) {
+                        Notification::make()->danger()->title('Kontrol başlatılamadı')->body($e->getMessage())->send();
+                    }
                     $this->flushCachedTableRecords();
                 }),
         ];

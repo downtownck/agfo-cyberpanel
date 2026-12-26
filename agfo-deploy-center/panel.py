@@ -271,7 +271,7 @@ if((r.jobs||[]).some(j=>j.status=='running'))BT=setTimeout(()=>bkJob(server,doma
 
 let RD=null,RS=null;
 function rstate(r){if(!r.http||r.http>=500||r.fatal_page)return['Açılmıyor'+(r.http?' · '+r.http:''),'failed'];if(r.mode)return['Kurtarma modu','partial'];if(r.fatals24)return[r.fatals24+' hata (24 sa)','partial'];return['Sağlam','done']}
-async function rcv(){$('#hre').disabled=true;$('#hat').textContent='Kontrol ediliyor…';try{RD=await api('/api/rec/sites');$('#hat').textContent='';drawRc();if(RS)rcSite(RS.server,RS.site)}catch(e){toast(e.message,1)}finally{$('#hre').disabled=false}}
+async function rcv(){$('#hre').disabled=true;$('#hat').textContent='Kontrol ediliyor…';try{RD=await api('/api/rec/sites?wait=1');$('#hat').textContent='';drawRc();if(RS)rcSite(RS.server,RS.site)}catch(e){toast(e.message,1)}finally{$('#hre').disabled=false}}
 function drawRc(){const R=RD.rows||[];const down=R.filter(r=>!r.http||r.http>=500||r.fatal_page).length,mode=R.filter(r=>r.mode).length;$('#r-all').textContent=R.length;$('#r-down').textContent=down;$('#r-mode').textContent=mode;$('#r-fat').textContent=R.filter(r=>r.fatals24).length;const n=$('#n-rescue');n.hidden=!(down+mode);n.textContent=down+mode;
 $('#rl').innerHTML=Object.entries(RD.errors||{}).map(([k,v])=>`<tr><td colspan="5" class="note">${esc(k)}: ${esc(v)}</td></tr>`).join('')+R.map((r,i)=>{const st=rstate(r);return `<tr><td><b>${esc(r.domain)}</b>${r.failsafe?'':' <span class="tag pend" title="Sitede Mesh/Fail-Safe yok">koruma yok</span>'}</td><td>${esc(r.server_label)}</td><td class="st-${st[1]}">${esc(st[0])}${r.mode?' <span class="dim">· '+esc(r.mode.type||'')+'</span>':''}</td><td class="dim" style="max-width:420px;word-break:break-word">${esc((r.last_fatal||'').replace(/^\[[^\]]*\]\s*/,'').slice(0,160))}</td><td style="text-align:right;white-space:nowrap">${r.failsafe?'':`<button class="icon" data-mi="${i}">Mesh kur</button> `}<button class="icon" data-ri="${i}">Aç</button></td></tr>`}).join('');
 $$('#rl [data-ri]').forEach(b=>b.onclick=()=>{const r=R[+b.dataset.ri];rcSite(r.server,r.domain)});$$('#rl [data-mi]').forEach(b=>b.onclick=()=>meshGo(R[+b.dataset.mi]))}
@@ -383,9 +383,9 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/wpb/sites":
                 return self.send_json(200, dc.wpb_sites())
             if u.path == "/api/rec/sites":
-                return self.send_json(200, dc.rec_sites())
+                return self.send_json(200, dc.rec_sites(refresh=q.get("refresh") == "1", wait=q.get("wait") == "1"))
             if u.path == "/api/rec/status":
-                return self.send_json(200, dc.rec(q.get("server", ""), "rec_status", site=q.get("site", "")))
+                return self.send_json(200, dc.rec(q.get("server", ""), "rec_status", site=q.get("site", ""), **({"probe": False} if q.get("probe") == "0" else {})))
             if u.path == "/api/lib" and isinstance(self, LocalH):
                 return self.send_json(200, dc.lib_get(q["id"]) if q.get("id") else {"rows": dc.lib_list()})
             if u.path == "/api/snip" and isinstance(self, LocalH):

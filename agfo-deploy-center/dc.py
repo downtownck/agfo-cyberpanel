@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.14.1"
+APP_VERSION = "2.15.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -1373,14 +1373,53 @@ def scan_due(t=None):
 
 
 # ------------------------------------------------------------------ 2.4.0: kurtarma
-def rec_sites():
-    out = {"rows": [], "errors": {}}
-    for server, r in _each_server({"action": "rec_sites"}, timeout=240).items():
-        if not r.get("ok"):
-            out["errors"][server] = r.get("error")
-            continue
-        for row in r.get("sites") or []:
-            out["rows"].append(dict(row, server=server, server_label=SERVER_LABELS.get(server, server)))
+RECOVERY = os.path.join(STATE, "recovery.json")
+REC_FRESH = 60  # seconds: an older list is shown at once and checked again behind it
+_REC_RUN = threading.Lock()
+_REC_SAVE = threading.Lock()
+
+
+def _rec_scan():
+    t0 = time.time()
+    res = _each_server({"action": "rec_sites"}, timeout=240)
+    with _REC_SAVE:
+        old = jload(RECOVERY, {})
+        rows, errors = {}, {}
+        for server, r in res.items():
+            if not r.get("ok"):
+                errors[server] = r.get("error")  # unreachable server: no row, never an old "healthy"
+                continue
+            for row in r.get("sites") or []:
+                key = server + "|" + row["domain"]
+                prev = (old.get("rows") or {}).get(key) or {}
+                # an action finished while this scan was running: its result is newer
+                rows[key] = prev if (prev.get("ts") or 0) > t0 else dict(row, server=server, ts=t0)
+        jsave(RECOVERY, {"at": now(), "ts": time.time(), "rows": rows, "errors": errors})
+
+
+def _rec_bg():
+    try:
+        _rec_scan()
+    except Exception as exc:
+        audit("bg_error", task="recovery", error=str(exc)[:300])
+    finally:
+        _REC_RUN.release()
+
+
+def rec_sites(refresh=False, wait=False):
+    """2.15.0: the saved list at once; the sites are checked in the background ("busy")."""
+    data = jload(RECOVERY, {})
+    if wait or not data.get("rows"):
+        with _REC_RUN:
+            if wait or not jload(RECOVERY, {}).get("rows"):
+                _rec_scan()
+    elif refresh or time.time() - (data.get("ts") or 0) > REC_FRESH:
+        if _REC_RUN.acquire(blocking=False):
+            threading.Thread(target=_rec_bg, daemon=True).start()
+    busy = _REC_RUN.locked()
+    data = jload(RECOVERY, {})
+    out = {"rows": [dict(r, server_label=SERVER_LABELS.get(r["server"], r["server"])) for r in (data.get("rows") or {}).values()],
+           "errors": data.get("errors") or {}, "at": data.get("at"), "busy": busy}
     rank = lambda r: (0 if r.get("fatal_page") or (r.get("http") or 0) >= 500 or not r.get("http") else (1 if r.get("mode") else (2 if r.get("fatals24") else 3)))
     out["rows"].sort(key=lambda r: (rank(r), r["domain"]))
     return out
@@ -1396,6 +1435,13 @@ def rec(server, action, **kw):
     if not r.get("ok"):
         raise RuntimeError(r.get("error") or "ajan hatası")
     if action == "rec_action":
+        row = r.pop("row", None)
+        if row:
+            with _REC_SAVE:
+                data = jload(RECOVERY, {})
+                if data.get("rows"):
+                    data["rows"][server + "|" + row["domain"]] = dict(row, server=server, ts=time.time())
+                    jsave(RECOVERY, data)
         audit("recovery", server=server, site=kw.get("site"), op=kw.get("op"), plugin=kw.get("plugin"), done=r.get("done"), http=r.get("http"))
     return r
 

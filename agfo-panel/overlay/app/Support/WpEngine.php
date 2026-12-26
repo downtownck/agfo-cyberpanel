@@ -108,15 +108,20 @@ class WpEngine
     }
 
     /** @return array<string, mixed> */
-    public static function recovery(): array
+    public static function recovery(bool $refresh = false): array
     {
-        return self::cached('recovery', '/api/rec/sites');
+        // Motor son bilinen durumu hemen verir, siteleri arkada kontrol eder ("busy").
+        if ($refresh) {
+            return self::$memo['recovery'] = self::call('GET', '/api/rec/sites', ['refresh' => 1]);
+        }
+
+        return self::$memo['recovery'] ??= self::call('GET', '/api/rec/sites');
     }
 
     /** @return array<string, mixed> */
     public static function recoveryStatus(string $server, string $site): array
     {
-        return Cache::remember('wpcc:rec:'.$site, 60, fn () => self::call('GET', '/api/rec/status', ['server' => $server, 'site' => $site]));
+        return Cache::remember('wpcc:rec:'.$site, 60, fn () => self::call('GET', '/api/rec/status', ['server' => $server, 'site' => $site, 'probe' => 0]));
     }
 
     /** @return array<string, mixed> */

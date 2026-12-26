@@ -22,7 +22,7 @@ sunucusunda (`/etc/agfo/dc-extra-links.json`, 0600) durur; panel `.env` dosyası
 
 ## WordPress (WP Control Center)
 
-**Güncellemeler**, **Siteler**, **Güvenlik**, **Kurtarma**, **Eklentiler**, **Ana siteler**, **Eklenti temizliği**, **Snippet Editor**, **Snippet kütüphanesi** ve **İşler** ekranları WP Control Center motoruna (2.14.1+) yalnız `127.0.0.1:18829` üzerinden bağlanır.
+**Güncellemeler**, **Siteler**, **Güvenlik**, **Kurtarma**, **Eklentiler**, **Ana siteler**, **Eklenti temizliği**, **Snippet Editor**, **Snippet kütüphanesi** ve **İşler** ekranları WP Control Center motoruna (2.15.0+) yalnız `127.0.0.1:18829` üzerinden bağlanır.
 Panel sunucuda root işi yapmaz. Ekranlar yalnız Tailscale cihazlarından açılır; sunucuların kendi adresleri `AGFO_TS_DENY` ile dışarıda bırakılır.
 Anahtar bir kez kaydedilir: `php artisan agfo:wpcc-key < anahtar` (şifreli saklanır).
 

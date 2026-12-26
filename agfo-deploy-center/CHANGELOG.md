@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.15.0 — 2026-12-26
+
+- Kurtarma listesi son bilinen durumu hemen verir, siteleri arkada kontrol eder; `refresh=1` yeni kontrol başlatır, `wait=1` bitmesini bekler.
+- Site ayarları tek PHP açılışıyla okunur (önceden her ayar için ayrı WP-CLI çalışıyordu).
+- Hata kaydı ve eklenti listesi, istenirse ana sayfa beklenmeden gelir (`probe=0`).
+
 ## 2.14.1 — 2026-12-26
 
 - Başka bir iş sürerken reddedilen iş kayıtta "çalışıyor" olarak kalmaz.
