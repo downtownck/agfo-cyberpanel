@@ -89,7 +89,7 @@ class AiClient
      * @param  array<int, array{role: string, content: string}>  $messages
      * @return array{text: string, in: ?int, out: ?int, cost: ?float, cut: bool, effort: string}
      */
-    public static function ask(string $code, string $model, array $messages, int $max, string $effort, ?\Closure $tick = null, bool $json = false): array
+    public static function ask(string $code, string $model, array $messages, int $max, string $effort, ?\Closure $tick = null, bool $json = false, int $timeout = 300): array
     {
         [$base, $auth] = self::link($code);
         $thinks = match ($code) {
@@ -112,7 +112,7 @@ class AiClient
                 'reasoning' => $effort && $code === 'openrouter' ? ['effort' => $effort] : null, 'reasoning_effort' => $code === 'groq' ? $effort : null, 'response_format' => $json ? ['type' => 'json_object'] : null])],
         };
         $send = fn (array $b): Response => Http::withOptions(['allow_redirects' => false] + ($tick ? ['progress' => fn () => $tick()] : []))
-            ->connectTimeout(10)->timeout(300)->withHeaders($auth)->acceptJson()->post($url, $b);
+            ->connectTimeout(10)->timeout($timeout)->withHeaders($auth)->acceptJson()->post($url, $b);
         $r = $send($body);
         if ($r->status() === 400 && $effort && preg_match('~reasoning|effort~i', $r->body())) {
             unset($body['reasoning'], $body['reasoning_effort']);
@@ -148,6 +148,30 @@ class AiClient
         }
 
         return ['text' => $text, 'in' => $in, 'out' => $out, 'cost' => is_numeric($j['usage']['cost'] ?? null) ? (float) $j['usage']['cost'] : null, 'cut' => $cut, 'effort' => $effort];
+    }
+
+    /** Panelin kendi ekranlari icin varsayilan metin modeli ("saglayici|model"). */
+    public static function defaultModel(): string
+    {
+        return Settings::get('ai.default_model') ?: 'openai|gpt-6.2-sol';
+    }
+
+    public static function ready(): bool
+    {
+        return (AiKeys::keys()[strtok(self::defaultModel(), '|')]['secret'] ?? '') !== '';
+    }
+
+    /**
+     * Sayfa beklerken tek yanit (web sunucusu 60 sn sessizlikte keser).
+     *
+     * @param  array<int, array{role: string, content: string}>  $messages
+     * @return array{text: string, model: string}
+     */
+    public static function text(array $messages, int $max, bool $json = false): array
+    {
+        [$code, $model] = explode('|', self::defaultModel(), 2);
+
+        return ['text' => self::ask($code, $model, $messages, $max, 'low', null, $json, 55)['text'], 'model' => $model];
     }
 
     private static function problem(Response $r): string
