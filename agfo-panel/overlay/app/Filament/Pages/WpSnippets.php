@@ -119,7 +119,7 @@ class WpSnippets extends Page implements HasTable
                 TextColumn::make('title')->label('Snippet')->weight('semibold')->wrap()
                     ->description(fn (array $record): string => '#'.$record['id'].($record['locked'] ? ' · kilitli' : '')),
                 TextColumn::make('location')->label('Yer')->formatStateUsing(fn (string $state): string => self::PLACES[$state] ?? $state),
-                TextColumn::make('modified')->label('Değişiklik')->dateTime('d.m.Y H:i'),
+                TextColumn::make('modified')->label('Değişiklik')->dateTime('d.m.Y H:i', 'Europe/Istanbul'),
                 TextColumn::make('state')->label('Durum')->badge()
                     ->formatStateUsing(fn (string $state): string => ['on' => 'Çalışıyor', 'idle' => 'Eklenti kapalı', 'error' => 'Hata'][$state] ?? 'Kapalı')
                     ->color(fn (string $state): string => ['on' => 'success', 'idle' => 'warning', 'error' => 'danger'][$state] ?? 'gray')
@@ -146,6 +146,7 @@ class WpSnippets extends Page implements HasTable
                         } catch (\Throwable $e) {
                             $this->fail($e);
                         }
+                        $this->flushCachedTableRecords();
                     }),
             ]);
     }

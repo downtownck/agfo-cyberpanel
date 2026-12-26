@@ -1560,7 +1560,7 @@ $row = function ($p) use ($path) {
     return array('id' => (int) $p->ID, 'title' => (string) $p->post_title, 'status' => $p->post_status, 'active' => '1' === (string) $m('_agfo_active'),
         'location' => (string) ($m('_agfo_location') ?: 'functions'), 'priority' => (int) ($m('_agfo_priority') ?: 10),
         'error' => (string) $m('_agfo_last_error'), 'type' => (string) ($m('_agfo_pro_type') ?: 'php'), 'locked' => '1' === (string) $m('_agfo_sn_locked'),
-        'modified' => (string) $p->post_modified, 'size' => strlen((string) $p->post_content), 'file' => is_file($path($p->ID)));
+        'modified' => (string) ($p->post_modified_gmt > '1' ? $p->post_modified_gmt : get_gmt_from_date($p->post_modified)), 'size' => strlen((string) $p->post_content), 'file' => is_file($path($p->ID)));
 };
 $load = function ($id) use ($T, $fail) {
     $p = get_post((int) $id);

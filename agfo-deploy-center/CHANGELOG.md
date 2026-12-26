@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.10.1 — 2026-12-26
+
+- Snippet değişiklik saati UTC olarak verilir; panel Türkiye saatine çevirir.
+
 ## 2.10.0 — 2026-12-26
 
 - Snippet Editor kodları AGFO Panel'den düzenlenir ve siteye gönderilir. Kod siteye yazılmadan önce sitenin PHP sürümüyle denetlenir; site hata verirse eski hâli geri konur.
