@@ -29,3 +29,4 @@ AGFO_PURGE_ARCHIVE=1 bash uninstall.sh  # arşiv dahil
 - `agfo-deploy guard` durum; `agfo-deploy guard install|enable|disable|remove --server <sunucu> --site <alan>`.
 - Koruma dosyası: kurulumda `AGFO_GUARD_FILE=<dosya>` ile verilir, depoya konmaz.
 - Yerel API: `127.0.0.1:18829`, `Authorization: Bearer <anahtar>`. Anahtar ilk kurulumda `local-api-key` dosyasına yazılır; panele kaydedildikten sonra silinir.
+- Panele erişim: `agfo-deploy access` durum; `agfo-deploy access tailscale --deny <sunucuların Tailscale adresleri>` yalnız kişisel cihazlar; `agfo-deploy access all` herkes (şifreyle). SSH'tan her zaman değiştirilebilir.

@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 import re
 import os
@@ -42,6 +43,19 @@ def cfg():
     return dc.jload(PANEL_CFG, {})
 
 
+TS_NETS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
+
+
+def personal_tailscale(ip, deny):
+    """2.17.0: a Tailscale device that is not one of the servers."""
+    try:
+        a = ipaddress.ip_address(str(ip))
+    except ValueError:
+        return False
+    a = getattr(a, "ipv4_mapped", None) or a
+    return any(a.version == n.version and a in n for n in TS_NETS) and str(a) not in {str(d) for d in deny}
+
+
 def pbkdf(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt), 200000).hex()
 
@@ -72,7 +86,7 @@ def run_bg(name, fn):
 
 PAGE = r"""<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AGFO WP Control Center</title><style>
-:root{color-scheme:light;--bg:#f4f6f9;--surface:#fff;--surface-2:#eef2f7;--line:#dfe5ee;--fg:#1b2533;--fg-dim:#5b6878;--accent:#1d4ed8;--accent-soft:#e8eefc;--ok:#15803d;--ok-soft:#e7f5ec;--warn:#b45309;--warn-soft:#fdf2e3;--err:#b91c1c;--err-soft:#fceaea;--r:12px;--sh:0 1px 2px rgba(16,24,40,.05),0 8px 24px rgba(16,24,40,.06)}
+:root{color-scheme:light;--bg:#f2f4fb;--surface:#fff;--surface-2:#f0f3ff;--line:#e1e5f5;--fg:#1d2144;--fg-dim:#5a5f86;--accent:#1f63f0;--accent-soft:#e8edff;--ok:#007a64;--ok-soft:#e3f8f2;--warn:#a85d00;--warn-soft:#fff5dc;--err:#c81e42;--err-soft:#ffe8ec;--r:12px;--sh:0 1px 2px rgba(23,32,92,.06),0 6px 18px rgba(23,32,92,.08);--hot:linear-gradient(90deg,#ff5f3d,#ff3d7f);--blue:linear-gradient(90deg,#1f63f0,#5a45f0)}
 *{box-sizing:border-box}[hidden]{display:none!important}html,body{height:100%}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 a{color:var(--accent);text-decoration:none}a:hover{color:#1e40af}
 button{font:inherit;cursor:pointer}
@@ -142,12 +156,42 @@ select,input[type=text],input[type=password]{font:inherit;padding:8px 10px;borde
 #login{max-width:360px;margin:14vh auto}.login-card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:28px;box-shadow:var(--sh)}
 @media(max-width:980px){.app{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.side-foot{display:none}.stats{grid-template-columns:repeat(2,1fr)}.row{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+/* 2.17.0: Domain Center look */
+body{background:var(--bg);background-image:radial-gradient(1200px 400px at 100% -10%,rgba(122,60,240,.08),transparent 60%),radial-gradient(900px 360px at 0% 110%,rgba(31,99,240,.07),transparent 60%);background-attachment:fixed}
+html{scrollbar-width:thin;scrollbar-color:rgba(90,69,240,.35) transparent}
+a:hover{color:#7a3cf0}
+.app{grid-template-columns:250px 1fr}
+aside{background:linear-gradient(180deg,#17205c 0%,#2b1a6b 55%,#3d1773 100%);color:#d9ddff;padding:0 10px 16px;gap:3px;box-shadow:4px 0 24px rgba(23,32,92,.25);overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.28) transparent}
+.brand{font-weight:500}.brand i{background:var(--hot);color:#fff}
+aside .brand{margin:0 -10px 10px;padding:13px 18px;min-height:57px;background:rgba(0,0,0,.18);border-bottom:1px solid rgba(255,255,255,.12)}
+.nav{border-radius:8px;transition:background-color .15s,transform .15s}.nav:hover{background:rgba(255,255,255,.12);transform:translateX(2px)}
+.nav.on{background:var(--hot);box-shadow:0 6px 16px rgba(255,61,127,.35)}.nav.on b{background:rgba(255,255,255,.25)}
+.nav:focus-visible{outline:2px solid #ffb48f;outline-offset:1px}.side-foot{color:#aab0e0}
+main{padding:0 28px 28px;max-width:none}main>:not(.top){max-width:1440px}
+.top{position:relative;background:#fff;margin:0 -28px 24px;padding:9px 28px;min-height:57px;flex-wrap:wrap}
+.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:3px;background:linear-gradient(90deg,#1f63f0,#7a3cf0 45%,#ff3d7f 75%,#ff5f3d)}
+.top h1{font-size:20px;font-weight:600;color:#17205c}
+.btn{border-radius:8px;background:var(--blue);box-shadow:0 3px 10px rgba(31,99,240,.28)}.btn:hover{background:linear-gradient(90deg,#1a55d6,#6a3ae6);box-shadow:0 5px 14px rgba(90,69,240,.35)}
+.btn.ghost{background:#fff;color:#1a55d6;border-color:#1f63f0;box-shadow:none}.btn.ghost:hover{background:#1f63f0;color:#fff}
+.btn.danger{background:#d42548;box-shadow:none}.btn.danger:hover{background:#a3122f}
+.stat{border:0;color:#fff;background:linear-gradient(135deg,#1f63f0,#5a45f0)}.stat:nth-child(2){background:linear-gradient(135deg,#007f69,#0a7fae)}.stat:nth-child(3){background:linear-gradient(135deg,#e0452a,#d9266a)}.stat:nth-child(4){background:linear-gradient(135deg,#7a3cf0,#a32bc8)}
+.stat span{color:#fff;opacity:.92}.stat strong,.stat.warn strong,.stat.err strong{color:#fff}
+.row,.tc,.card,.login-card{border:0}.sc{border-width:4px 0 0}
+.row.picked{box-shadow:0 0 0 2px #7a3cf0,var(--sh)}
+.chip.on{background:var(--hot);border-color:transparent;color:#fff;box-shadow:0 4px 12px rgba(255,61,127,.3)}
+.search:focus-within,select:focus,input[type=text]:focus,input[type=password]:focus{border-color:#7a3cf0;box-shadow:0 0 0 3px rgba(122,60,240,.15);outline:0}
+.icon,.sc .acts a,.tc a{border-color:#d3d8ef;color:#2b3a8f}.icon:hover{border-color:#7a3cf0}.icon.rm{color:var(--err)}
+.row h3,.sc h3 a,.dh h2,.card h3{color:#17205c}th{background:#f7f8fd;color:#3b3f6b}tbody tr:hover>td{background:#f6f8ff}
+pre{background:#0f1536;color:#d9ddff}.bulk,.toast div{background:#17205c}.toast .e{background:var(--err)}
+dialog::backdrop{background:rgba(23,32,92,.45)}.dh{position:relative}.dh::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:linear-gradient(180deg,#1f63f0,#7a3cf0)}
+#login .login-card{position:relative;overflow:hidden}#login .login-card::before{content:"";position:absolute;left:0;right:0;top:0;height:4px;background:linear-gradient(90deg,#1f63f0,#7a3cf0 45%,#ff3d7f 75%,#ff5f3d)}
+@media(max-width:980px){.app{grid-template-columns:1fr}aside{padding:0 10px 10px;overflow:visible}aside .brand{flex:1 0 100%;margin-bottom:6px}.nav{width:auto}main{padding:0 16px 20px}.top{margin:0 -16px 18px;padding:9px 16px}}
 html.embed .app{grid-template-columns:1fr;min-height:0}
 html.embed aside{position:sticky;top:0;z-index:20;height:auto;flex-direction:row;align-items:center;flex-wrap:wrap;gap:4px;padding:8px 16px;background:linear-gradient(90deg,#17205c,#2b1a6b 60%,#3d1773);box-shadow:0 2px 10px rgba(23,32,92,.25)}
-html.embed .brand{padding:0 12px 0 0;font-size:14px}html.embed .brand i{width:26px;height:26px;background:linear-gradient(135deg,#ff5f3d,#ff3d7f)}
+html.embed aside{overflow:visible}html.embed .brand{flex:0 0 auto;margin:0;padding:0 12px 0 0;min-height:0;background:none;border:0;font-size:14px}html.embed .top{margin:0 -24px 20px}html.embed .nav:hover{transform:none}html.embed .brand i{width:26px;height:26px;background:linear-gradient(135deg,#ff5f3d,#ff3d7f)}
 html.embed .nav{width:auto;padding:7px 12px;color:#d9ddff}html.embed .nav.on{background:linear-gradient(90deg,#ff5f3d,#ff3d7f);color:#fff;box-shadow:0 4px 12px rgba(255,61,127,.3)}
 html.embed .nav b{margin-left:6px}html.embed .side-foot{margin:0 0 0 auto;color:#aab0e0}
-html.embed main{padding:20px 24px;max-width:none}
+html.embed main{padding:0 24px 20px;max-width:none}
 @media(max-width:820px){#v-install table,#v-backup table,#v-rescue table,#v-install tbody,#v-backup tbody,#v-rescue tbody,#v-install tr,#v-backup tr,#v-rescue tr,#v-install td,#v-backup td,#v-rescue td{display:block;width:100%}
 #v-install thead,#v-backup thead,#v-rescue thead{display:none}#v-install tr,#v-backup tr,#v-rescue tr{border-bottom:1px solid var(--line);padding:10px 14px}
 #v-install td,#v-backup td,#v-rescue td{border:0;padding:3px 0;text-align:left!important;white-space:normal!important}
@@ -337,12 +381,25 @@ class H(BaseHTTPRequestHandler):
         return "agfo_dc=%s; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=%d" % (sid, SESSION_TTL)
 
     def allowed_ip(self):
-        allow = cfg().get("allow_ips") or []
+        c = cfg()
+        if c.get("ts_only") and not personal_tailscale(self.ip(), c.get("ts_deny") or []):
+            return False
+        allow = c.get("allow_ips") or []
         return not allow or self.ip() in allow
+
+    def refuse(self):
+        """An address that may not use the panel gets the same answer as a wrong address."""
+        body = b"Not Found\n"
+        self.close_connection = True
+        self.send_response(404)
+        self.send_header("Content-Type", "text/plain")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_GET(self):
         if not self.allowed_ip():
-            return self.send_json(403, {"error": "ip"})
+            return self.refuse()
         u = urlsplit(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         if u.path == "/":
@@ -426,7 +483,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self.allowed_ip():
-            return self.send_json(403, {"error": "ip"})
+            return self.refuse()
         if self.headers.get("X-DC") != "1":
             return self.send_json(403, {"error": "csrf"})
         origin = self.headers.get("Origin")

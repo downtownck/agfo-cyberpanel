@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.16.0"
+APP_VERSION = "2.17.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -1580,6 +1580,9 @@ def cli(argv=None):
     a.add_argument("op", nargs="?", choices=GUARD_OPS)
     a.add_argument("--server")
     a.add_argument("--site")
+    a = sub.add_parser("access", help="paneli kim açabilir: tailscale = yalnız kişisel Tailscale cihazları, all = herkes (şifreyle)")
+    a.add_argument("mode", nargs="?", choices=("tailscale", "all"))
+    a.add_argument("--deny", help="sunucuların Tailscale adresleri, virgülle")
     sub.add_parser("serve")
     sub.add_parser("version")
     args = ap.parse_args(argv)
@@ -1639,6 +1642,17 @@ def cli(argv=None):
             print("sürüm:", g["version"] or "yok", "hata:", g["errors"] or "yok")
             for r in g["rows"]:
                 print("%-8s %-10s %-24s %-8s %s" % (r["level"], r["server"], r["domain"], r["version"], r["loader"] or "-"))
+    elif args.cmd == "access":
+        p = os.path.join(STATE, "panel-config.json")
+        c = jload(p, {})
+        if args.mode:
+            c["ts_only"] = args.mode == "tailscale"
+            if args.deny is not None:
+                import ipaddress
+                c["ts_deny"] = [str(ipaddress.ip_address(x.strip())) for x in args.deny.split(",") if x.strip()]
+            jsave(p, c)
+            audit("access", mode=args.mode)
+        print("tailscale" if c.get("ts_only") else "all")
     elif args.cmd == "serve":
         sys.path.insert(0, APP)
         import panel

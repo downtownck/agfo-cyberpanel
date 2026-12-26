@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.17.0 — 2026-12-26
+
+- `agfo-deploy access tailscale --deny <sunucu adresleri>`: panel yalnız kişisel Tailscale cihazlarından açılır; diğerleri "Not Found" görür. `agfo-deploy access all` geri açar.
+- Görünüm Domain Center ile aynı.
+
 ## 2.16.0 — 2026-12-26
 
 - Hetzner istekleri hızlandı: bağlantı 5 dakika açık kalır, ajan dosyası değişmedikçe yeniden gönderilmez.
