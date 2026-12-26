@@ -8,6 +8,7 @@
 
 Everyone else gets a plain 404. Certificate renewal stays open. The servers' own Tailscale
 addresses are refused; they are read from /etc/agfo/ts-gate.json: {"deny": [...], "sites": [...]}.
+One exact address can stay open to named servers: "open": {"<domain>": {"path": "/x", "from": ["ip"]}}.
 """
 import ipaddress
 import json
@@ -22,6 +23,7 @@ VHOSTS = os.environ.get("AGFO_TS_GATE_VHOSTS", "/usr/local/lsws/conf/vhosts")
 START, END = "# agfo-ts-gate:start", "# agfo-ts-gate:end"
 BLOCK = re.compile(re.escape(START) + r".*?" + re.escape(END) + r"\n", re.S)
 RULES = re.compile(r"(^rewrite\s*\{.*?^\s*rules\s+<<<(\w+)\n)", re.M | re.S)
+OPEN_PATH = re.compile(r"^/[A-Za-z0-9/_-]{8,200}$")
 DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
 
@@ -31,7 +33,9 @@ def load():
             c = json.load(fh)
     except FileNotFoundError:
         c = {}
-    return {"deny": [str(ipaddress.ip_address(x)) for x in c.get("deny", [])], "sites": list(c.get("sites", []))}
+    return {"deny": [str(ipaddress.ip_address(x)) for x in c.get("deny", [])], "sites": list(c.get("sites", [])),
+            "open": {d: {"path": OPEN_PATH.match(o["path"]).group(0), "from": [str(ipaddress.ip_address(x)) for x in o["from"]]}
+                     for d, o in c.get("open", {}).items()}}
 
 
 def save(c):
@@ -42,11 +46,13 @@ def save(c):
     os.replace(tmp, CONF)
 
 
-def block(deny):
+def block(deny, door=None):
     acme = r"RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/"
     out = [START, acme, r"RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$",
            r"RewriteCond %{REMOTE_ADDR} !^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.",
            "RewriteRule .* - [R=404,L]"]
+    if door and door["from"]:
+        out.insert(4, "RewriteCond %%{REMOTE_ADDR}|%%{REQUEST_URI} !^(%s)\\|%s$" % ("|".join(re.escape(x) for x in door["from"]), re.escape(door["path"])))
     if deny:
         out += [acme, "RewriteCond %%{REMOTE_ADDR} ^(%s)$" % "|".join(re.escape(d) for d in deny),
                 "RewriteRule .* - [R=404,L]"]
@@ -62,21 +68,21 @@ def path(domain):
     return p
 
 
-def wanted(text, deny):
+def wanted(text, deny, door=None):
     """The file with the block (deny is a list) or without it (deny is None)."""
     text = BLOCK.sub("", text)
     if deny is None:
         return text
     if not RULES.search(text):
         raise SystemExit("rewrite blogu bulunamadi")
-    return RULES.sub(lambda m: m.group(1) + block(deny), text, count=1)
+    return RULES.sub(lambda m: m.group(1) + block(deny, door), text, count=1)
 
 
-def apply(domain, deny):
+def apply(domain, deny, door=None):
     p = path(domain)
     with open(p, encoding="utf-8") as fh:
         old = fh.read()
-    new = wanted(old, deny)
+    new = wanted(old, deny, door)
     if new == old:
         return False
     st = os.stat(p)
@@ -96,14 +102,14 @@ def main(argv):
                 print(d, "kapali" if START in fh.read() else "KURAL EKSIK")
         return 0
     if cmd == "on" and names:
-        changed = [apply(d, c["deny"]) for d in names]
+        changed = [apply(d, c["deny"], c["open"].get(d)) for d in names]
         c["sites"] = sorted(set(c["sites"]) | set(names))
     elif cmd == "off" and names:
         names = list(c["sites"]) if names == ["all"] else names
         changed = [apply(d, None) for d in names]
         c["sites"] = [d for d in c["sites"] if d not in names]
     elif cmd == "check":
-        changed = [apply(d, c["deny"]) for d in c["sites"] if os.path.isfile(os.path.join(VHOSTS, d, "vhost.conf"))]
+        changed = [apply(d, c["deny"], c["open"].get(d)) for d in c["sites"] if os.path.isfile(os.path.join(VHOSTS, d, "vhost.conf"))]
     else:
         print(__doc__)
         return 2
