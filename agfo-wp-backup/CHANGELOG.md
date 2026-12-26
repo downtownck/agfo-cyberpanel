@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.2 — 2026-12-26
+
+- Yedek, arşivleme sırasında bir dosya değişince yarıda kalmıyor.
+
 ## 1.1.1 — 2026-12-01
 
 - Kurulum, settings.py/urls.py kayıtlarını tek tırnaklı yazımda da tanır (Hetzner'da çift kayıt CyberPanel'i 500'e düşürüyordu; kurulum geri alındı).

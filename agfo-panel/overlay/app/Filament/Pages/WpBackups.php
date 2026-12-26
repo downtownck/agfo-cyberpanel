@@ -64,11 +64,11 @@ class WpBackups extends Page implements HasTable
         $only = $this->tableFilters['only']['value'] ?? null;
         $rows = [];
         foreach ($data['rows'] as $r) {
-            if (($server && $r['server'] !== $server) || ($only === 'none' && $r['count']) || ($only === 'some' && ! $r['count'])
+            if (($server && $r['server'] !== $server) || ($only === 'none' && $r['last']) || ($only === 'some' && ! $r['last'])
                 || ($search && ! str_contains($r['domain'], mb_strtolower($search)))) {
                 continue;
             }
-            $r['status'] = $r['running'] ? 'running' : ($r['count'] ? 'ok' : 'none');
+            $r['status'] = $r['running'] ? 'running' : ($r['last'] ? 'ok' : ($r['count'] ? 'failed' : 'none'));
             $rows[$r['server'].'|'.$r['domain']] = $r;
         }
 
@@ -95,8 +95,8 @@ class WpBackups extends Page implements HasTable
                 TextColumn::make('count')->label('Yedek'),
                 TextColumn::make('last')->label('Son yedek')->placeholder('—')->state(fn (array $record): ?string => WpEngine::when($record['last']) ?: null),
                 TextColumn::make('status')->label('Durum')->badge()
-                    ->formatStateUsing(fn (string $state): string => ['running' => 'Sürüyor', 'ok' => 'Yedekli', 'none' => 'Yedek yok'][$state])
-                    ->color(fn (string $state): string => ['running' => 'info', 'ok' => 'success', 'none' => 'warning'][$state]),
+                    ->formatStateUsing(fn (string $state): string => ['running' => 'Sürüyor', 'ok' => 'Yedekli', 'none' => 'Yedek yok', 'failed' => 'Yedek olmadı'][$state])
+                    ->color(fn (string $state): string => ['running' => 'info', 'ok' => 'success', 'none' => 'warning', 'failed' => 'danger'][$state]),
             ])
             ->recordUrl(fn (array $record): string => WpBackupSite::getUrl(['sunucu' => $record['server'], 'site' => $record['domain']]))
             ->recordActions([

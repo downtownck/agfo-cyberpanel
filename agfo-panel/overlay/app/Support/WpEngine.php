@@ -42,13 +42,25 @@ class WpEngine
     }
 
     /** Motorun saati (sunucu saati) Turkiye saatine cevrilir. */
-    public static function local(?string $time): string
+    public static function local(?string $time, string $zone = 'Europe/Berlin'): string
     {
         try {
-            return $time ? Carbon::parse($time, 'Europe/Berlin')->setTimezone('Europe/Istanbul')->format('d.m.Y H:i') : '';
+            return $time ? Carbon::parse($time, $zone)->setTimezone('Europe/Istanbul')->format('d.m.Y H:i') : '';
         } catch (\Throwable) {
             return (string) $time;
         }
+    }
+
+    /** Sitenin sunucusunun saat dilimi: yedek adlari o sunucunun saatini tasir. */
+    public static function zone(string $site): string
+    {
+        try {
+            $row = collect(self::siteBackups()['rows'] ?? [])->firstWhere('domain', $site);
+        } catch (\Throwable) {
+            $row = null;
+        }
+
+        return ($row['server'] ?? '') === 'hetzner' ? 'UTC' : 'Europe/Berlin';
     }
 
     /** Is satirlarinin basindaki saat. @param array<int, string> $log @return array<int, string> */

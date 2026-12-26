@@ -96,7 +96,7 @@ PY
 }
 
 create_backup() {
-  local domain="$1" id="$2" comps="$3" kind="${4:-manual}" root dir tmpcnf db
+  local domain="$1" id="$2" comps="$3" kind="${4:-manual}" root dir tmpcnf db rc
   valid_domain "$domain" || { echo 'Invalid domain'; exit 2; }
   valid_id "$id" || { echo 'Invalid backup id'; exit 3; }
   valid_components "$comps" || { echo 'Invalid components'; exit 4; }
@@ -106,7 +106,7 @@ create_backup() {
   IFS=',' read -ra parts <<<"$comps"
   for comp in "${parts[@]}"; do
     if [ "$comp" = files ]; then
-      echo '>>> Backing up files'; echo "PROGRESS_TOTAL $(du -sb "$root" 2>/dev/null | cut -f1)"; tar -C "$root" --checkpoint=5000 --checkpoint-action=echo='PROGRESS %u' -czf "$dir/files.tar.gz" .
+      echo '>>> Backing up files'; echo "PROGRESS_TOTAL $(du -sb "$root" 2>/dev/null | cut -f1)"; tar -C "$root" --checkpoint=5000 --checkpoint-action=echo='PROGRESS %u' -czf "$dir/files.tar.gz" . || { rc=$?; [ "$rc" -eq 1 ] || exit "$rc"; echo 'Some files changed while they were read; the archive is complete.'; }
     else
       echo '>>> Backing up database'; tmpcnf="$(mktemp)"; db="$(mysql_cnf "$root" "$tmpcnf")"; [ -n "$db" ] || { rm -f "$tmpcnf"; exit 20; }
       if command -v mariadb-dump >/dev/null 2>&1; then mariadb-dump --defaults-extra-file="$tmpcnf" --single-transaction --routines --events --triggers "$db" | gzip -1 >"$dir/database.sql.gz"; else mysqldump --defaults-extra-file="$tmpcnf" --single-transaction --routines --events --triggers "$db" | gzip -1 >"$dir/database.sql.gz"; fi

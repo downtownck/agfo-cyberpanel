@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AGFO Deploy Center installer (Netcup). Idempotent; keeps panel config, archive and jobs.
 set -euo pipefail
-APP_VERSION="2.18.0"
+APP_VERSION="2.18.1"
 SLUG="agfo-deploy-center"
 APP="/opt/$SLUG"
 STATE="/var/lib/agfo/deploy-center"
@@ -63,8 +63,8 @@ if not os.path.exists(cfg):
     os.write(fd, json.dumps({"canary": "agfo.dev", "servers": {"netcup": {"kind": "local"}, "hetzner": {"kind": "ssh", "cmd_file": "/root/hz.sh"}}}, indent=2).encode()); os.close(fd)
 PY
 
-# WP yedek motoru (AGFO WordPress Backup ile aynı betik): yoksa kurulur, varsa dokunulmaz.
-if [ ! -x /usr/local/sbin/agfo-wpbackupctl ]; then
+# WP yedek motoru (AGFO WordPress Backup ile aynı betik): eskiyse yenilenir.
+if ! cmp -s "$SRC/sbin/agfo-wpbackupctl" /usr/local/sbin/agfo-wpbackupctl; then
   install -o root -g root -m 0755 "$SRC/sbin/agfo-wpbackupctl" /usr/local/sbin/agfo-wpbackupctl
 fi
 install -d -m 0750 /var/lib/agfo-wpbackup /var/lib/agfo-wpbackup/logs /var/lib/agfo-wpbackup/jobs

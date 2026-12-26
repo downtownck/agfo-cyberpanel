@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.18.1 — 2026-12-26
+
+- Site yedeği, arşivleme sırasında bir dosya değişince yarıda kalmıyor; önceden veritabanı hiç alınmadan "olmadı" sayılıyordu.
+
 ## 2.18.0 — 2026-12-26
 
 - AGFO Panel'in kullandığı yerel API'ye yedekler, WordPress kurulabilecek siteler, şablon, Mesh kurulumu, arşiv ve ZIP yükleme eklendi.

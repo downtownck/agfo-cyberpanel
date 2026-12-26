@@ -180,7 +180,7 @@
       }
     },
     "agfo-deploy-center": {
-      "latest": "2.18.0",
+      "latest": "2.18.1",
       "versions": {
         "1.0.0": {
           "file": "agfo-deploy-center/agfo-deploy-center-1.0.0.zip",
@@ -363,6 +363,12 @@
           "sha256": "440de182b3ef9481a93ae07bd1896474a46df682f1793742188f3d8705dca814",
           "size": 82381,
           "date": "2026-12-26"
+        },
+        "2.18.1": {
+          "file": "agfo-deploy-center/agfo-deploy-center-2.18.1.zip",
+          "sha256": "3bd5d6603b86f86b81d5956f3049bc820c5f2d23b7b2d16bb218536e3a06a4ac",
+          "size": 82493,
+          "date": "2026-12-26"
         }
       }
     },
@@ -386,7 +392,7 @@
       }
     },
     "agfo-wp-backup": {
-      "latest": "1.1.1",
+      "latest": "1.1.2",
       "versions": {
         "1.1.0": {
           "file": "agfo-wp-backup/agfo-wp-backup-1.1.0.zip",
@@ -401,6 +407,12 @@
           "sha256": "59965fee5bae76d6dc6aa6260aeecca71631a19849c5c438d6d55ef3198173d3",
           "size": 12563,
           "date": "2026-12-01"
+        },
+        "1.1.2": {
+          "file": "agfo-wp-backup/agfo-wp-backup-1.1.2.zip",
+          "sha256": "e508ddd2f354e0ceeda23d1c3a1b82f701c987682b3674467e1e57a7920ce9b2",
+          "size": 13614,
+          "date": "2026-12-26"
         }
       }
     },

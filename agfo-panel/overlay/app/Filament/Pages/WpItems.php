@@ -198,13 +198,13 @@ abstract class WpItems extends Page implements HasTable
                 return new LengthAwarePaginator(array_slice($rows, ((int) $page - 1) * $per, $per, true), count($rows), $per, (int) $page);
             })
             ->resolveSelectedRecordsUsing(fn (array $keys): Collection => collect($this->rows(null))->only($keys))
-            ->paginated([50, 100, 'all'])->defaultPaginationPageOption(50)
+            ->paginated([25, 50, 100, 'all'])->defaultPaginationPageOption(25)
             ->searchable()
             ->emptyStateIcon('heroicon-o-check-circle')
             ->emptyStateHeading(fn (): string => $this->tab === 'updates' ? 'Her şey güncel' : 'Kayıt yok')
             ->deferFilters(false)
             ->filtersLayout(FiltersLayout::AboveContent)
-            ->filtersFormColumns(3)
+            ->filtersFormColumns(['default' => 1, 'sm' => 3])
             ->filters([
                 SelectFilter::make('site')->label('Site')->options(fn (): array => $this->siteNames())->searchable()->placeholder('Bütün siteler'),
                 SelectFilter::make('active')->label('Durum')->options(['on' => 'Etkin', 'off' => 'Kapalı'])->placeholder('Hepsi'),
@@ -434,13 +434,13 @@ abstract class WpItems extends Page implements HasTable
     // ------------------------------------------------------------------ yedek, arsiv
 
     /** "20261226130501-1.2.0-removed.tar.gz" -> "26.12.2026 13:05 · 1.2.0" */
-    public static function backupLabel(string $file): string
+    public static function backupLabel(string $file, string $site): string
     {
         if (! preg_match('/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)\d\d-(.+?)(-removed)?\.tar\.gz$/', $file, $m)) {
             return $file;
         }
 
-        return WpEngine::local("$m[1]-$m[2]-$m[3] $m[4]:$m[5]")." · $m[6]";
+        return WpEngine::local("$m[1]-$m[2]-$m[3] $m[4]:$m[5]", WpEngine::zone($site))." · $m[6]";
     }
 
     /** @return array<string, string> */
@@ -457,7 +457,7 @@ abstract class WpItems extends Page implements HasTable
             return [];
         }
 
-        return collect($list)->mapWithKeys(fn (string $f): array => [$f => self::backupLabel($f)])->all();
+        return collect($list)->mapWithKeys(fn (string $f): array => [$f => self::backupLabel($f, $site)])->all();
     }
 
     /** @return array<string, string> */
@@ -474,7 +474,7 @@ abstract class WpItems extends Page implements HasTable
             return [];
         }
 
-        return collect($list)->mapWithKeys(fn (array $r): array => [$r['slug'].'|'.$r['backup'] => $r['slug'].' · '.self::backupLabel($r['backup'])])->all();
+        return collect($list)->mapWithKeys(fn (array $r): array => [$r['slug'].'|'.$r['backup'] => $r['slug'].' · '.self::backupLabel($r['backup'], $site)])->all();
     }
 
     private function restore(string $site, string $slug, string $backup): void

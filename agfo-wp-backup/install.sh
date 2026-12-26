@@ -1,7 +1,7 @@
 #!/bin/bash
 # AGFO WordPress Backup — CyberPanel ici uygulama (agfoWPBackup). Iki sunucuda ayni kod.
 set -euo pipefail
-APP_VERSION="1.1.1"
+APP_VERSION="1.1.2"
 SLUG="agfo-wp-backup"
 APP="agfoWPBackup"
 URL_PREFIX="wp-backup/"
