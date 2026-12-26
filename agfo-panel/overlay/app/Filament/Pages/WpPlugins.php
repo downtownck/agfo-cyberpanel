@@ -8,8 +8,6 @@ use App\Support\WpEngine;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
-use Filament\Forms\Components\Select;
-use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
@@ -18,7 +16,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use UnitEnum;
 
-/** Eklentiye gore: hangi surum hangi sitede, guncelle, onayla. */
+/** Eklentiye gore: hangi surum hangi sitede, guncelle. */
 class WpPlugins extends Page implements HasTable
 {
     use InteractsWithTable;
@@ -62,15 +60,15 @@ class WpPlugins extends Page implements HasTable
             if (! $p['sites']) {
                 continue;
             }
-            $older = count(array_filter($p['sites'], fn (array $s): bool => $s['state'] === 'older'));
+            $older = count($p['behind']);
             if (($owner === 'own' && ! $p['own']) || ($owner === 'other' && $p['own'])
-                || ($state === 'older' && ! $older) || ($state === 'pending' && ! $p['pending'])
+                || ($state === 'older' && ! $older) || ($state === 'clash' && ! $p['clash'])
                 || ($search && ! str_contains(mb_strtolower($p['slug'].' '.$p['name']), mb_strtolower($search)))) {
                 continue;
             }
             $p['older'] = $older;
             $p['count'] = count($p['sites']);
-            $p['status'] = $older ? 'older' : ($p['pending'] ? 'pending' : 'ok');
+            $p['status'] = $older ? 'older' : ($p['clash'] ? 'clash' : 'ok');
             $rows[$p['slug']] = $p;
         }
 
@@ -87,29 +85,29 @@ class WpPlugins extends Page implements HasTable
             ->emptyStateHeading('Eklenti yok')
             ->filters([
                 SelectFilter::make('owner')->label('Kimin')->options(['own' => 'Bizim', 'other' => 'Diğer']),
-                SelectFilter::make('state')->label('Durum')->options(['older' => 'Güncellenecek', 'pending' => 'Onay bekliyor']),
+                SelectFilter::make('state')->label('Durum')->options(['older' => 'Güncellenecek', 'clash' => 'İçerik farklı']),
             ])
             ->columns([
                 TextColumn::make('name')->label('Eklenti')->weight('semibold')->wrap()
                     ->description(fn (array $record): string => $record['slug']),
-                TextColumn::make('latest_version')->label('Son sürüm')->placeholder('—'),
+                TextColumn::make('newest_version')->label('En yeni')->placeholder('—'),
                 TextColumn::make('count')->label('Site'),
                 TextColumn::make('status')->label('Durum')->badge()
                     ->formatStateUsing(fn (string $state, array $record): string => match ($state) {
                         'older' => $record['older'].' site eski',
-                        'pending' => 'Onay bekliyor',
+                        'clash' => 'İçerik farklı',
                         default => 'Güncel',
                     })
-                    ->color(fn (string $state): string => ['older' => 'warning', 'pending' => 'info'][$state] ?? 'success'),
+                    ->color(fn (string $state): string => ['older' => 'warning', 'clash' => 'danger'][$state] ?? 'success'),
             ])
             ->recordActions([
                 Action::make('update')->label('Güncelle')->icon('heroicon-o-arrow-up-tray')
-                    ->visible(fn (array $record): bool => $record['older'] > 0)
-                    ->modalHeading(fn (array $record): string => $record['slug'].' · '.$record['latest_version'])
+                    ->visible(fn (array $record): bool => $record['older'] > 0 && $record['newest'])
+                    ->modalHeading(fn (array $record): string => $record['slug'].' · '.$record['newest_version'])
                     ->modalSubmitActionLabel('Güncelle')->modalCancelActionLabel('Vazgeç')
                     ->schema(function (array $record): array {
-                        $options = collect($record['sites'])->where('state', 'older')
-                            ->mapWithKeys(fn (array $s): array => [$s['site'] => $s['site'].' · '.$s['version']])->all();
+                        $options = collect($record['sites'])->whereIn('site', $record['behind'])
+                            ->mapWithKeys(fn (array $s): array => [$s['site'] => $s['site'].' · '.$s['version'].(empty($s['active']) ? ' · kapalı' : '')])->all();
 
                         return [
                             CheckboxList::make('sites')->label('Siteler')->options($options)
@@ -117,25 +115,8 @@ class WpPlugins extends Page implements HasTable
                         ];
                     })
                     ->action(fn (array $record, array $data) => $this->startJob('/api/deploy', [
-                        'slug' => $record['slug'], 'sites' => array_values($data['sites']), 'kind' => 'plugin', 'backup' => true,
+                        'slug' => $record['slug'], 'version' => $record['newest'], 'sites' => array_values($data['sites']), 'kind' => 'plugin', 'backup' => true,
                     ])),
-                Action::make('approve')->label('Onayla')->icon('heroicon-o-check-badge')->color('gray')
-                    ->visible(fn (array $record): bool => (bool) $record['pending'])
-                    ->modalHeading(fn (array $record): string => $record['slug'].' · Sürüm onayla')
-                    ->modalSubmitActionLabel('Onayla')->modalCancelActionLabel('Vazgeç')
-                    ->schema(fn (array $record): array => [
-                        Select::make('version')->label('Sürüm')->required()
-                            ->options(array_combine($record['pending'], $record['pending'])),
-                    ])
-                    ->action(function (array $record, array $data): void {
-                        try {
-                            WpEngine::approve($record['slug'], (string) $data['version']);
-                            Notification::make()->success()->title('Onaylandı')->send();
-                        } catch (\Throwable $e) {
-                            $this->fail($e);
-                        }
-                        $this->flushCachedTableRecords();
-                    }),
                 Action::make('where')->label('Siteler')->icon('heroicon-o-globe-alt')->color('gray')
                     ->modalHeading(fn (array $record): string => $record['name'])
                     ->modalContent(fn (array $record) => view('filament.pages.wp-plugin-sites', ['record' => $record]))

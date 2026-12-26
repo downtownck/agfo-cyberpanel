@@ -477,6 +477,8 @@ def deploy(slug, version_key=None, sites=None, actor="cli", log=print, job=None,
             jsave(os.path.join(JOBS, job["id"] + ".json"), job)
     if not finish:
         return job
+    if version_key and not job.get("errors") and e["status"] == "unreviewed":
+        set_status(slug, version_key, "approved", kind)  # 2.7.0: chosen by hand and healthy on every site
     job["state"] = "done" if not job.get("errors") else "partial"
     job["finished"] = now()
     jsave(os.path.join(JOBS, job["id"] + ".json"), job)
@@ -626,6 +628,20 @@ def is_own(slug, author=""):
     return slug.startswith(OWN_PREFIXES) or any(x in a for x in OWN_AUTHORS)
 
 
+def newest_version(p):
+    """Newest archived version that was not rejected: (key, entry, conflict). conflict: same number, different contents."""
+    rows = [(k, e) for k, e in p["versions"].items() if e["status"] != "rejected"]
+    if not rows:
+        return None, None, False
+    top = max(rows, key=lambda x: vkey(x[1]["version"]))[1]["version"]
+    same = [(k, e) for k, e in rows if vcmp(e["version"], top) == 0]
+    ok = [x for x in same if x[1]["status"] == "approved"]
+    if len(same) > 1 and len(ok) != 1:
+        return None, same[0][1], True
+    k, e = ok[0] if ok else same[0]
+    return (None, e, True) if e["status"] == "conflict" else (k, e, False)
+
+
 def overview_rows(kind):
     idx = index()
     inv = jload(INVENTORY, {"sites": {}})
@@ -656,11 +672,14 @@ def overview_rows(kind):
                 row["active"] = True
             author = author or pl.get("author", "")
             sites.append(row)
+        nk, ne, clash = newest_version(p)
+        behind = [x["site"] for x in sites if ne and vcmp(x["version"], ne["version"]) < 0]
         pending = [k for k, e in p["versions"].items() if e["status"] in ("unreviewed", "conflict")]
         rows.append({"kind": kind, "slug": slug, "name": p.get("name", slug), "author": author, "own": is_own(slug, author),
                      "archived": bool(p.get("archived")) or not sites, "archived_manual": bool(p.get("archived")), "latest": lk, "latest_version": le["version"] if le else None,
                      "versions": sorted(p["versions"], key=lambda k: vkey(p["versions"][k]["version"]), reverse=True),
-                     "pending": pending, "sites": sites})
+                     "pending": pending, "sites": sites, "newest": nk, "newest_version": ne["version"] if ne else None,
+                     "clash": clash, "behind": behind})
     return rows
 
 
@@ -954,6 +973,16 @@ def guard_set(server, site, op, actor="cli"):
 
 # ------------------------------------------------------------------ 2.6.0: gunluk tarama
 SCAN_EVERY = 24 * 3600
+
+
+def close_stale_jobs():
+    """Jobs run inside the service: one still "running" when the service starts was cut off."""
+    for f in os.listdir(JOBS) if os.path.isdir(JOBS) else []:
+        j = jload(os.path.join(JOBS, f), {})
+        if j.get("state") == "running":
+            j["state"] = "failed"
+            j.setdefault("log", []).append("%s yarım kaldı (servis yeniden başladı)" % time.strftime("%H:%M:%S"))
+            jsave(os.path.join(JOBS, f), j)
 
 
 def scan_due(t=None):

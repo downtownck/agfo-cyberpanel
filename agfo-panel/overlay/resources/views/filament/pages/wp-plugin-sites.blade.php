@@ -5,11 +5,9 @@
             <span style="display:flex;gap:.5rem;align-items:center">
                 {{ $s['version'] }}
                 <x-filament::badge :color="! empty($s['active']) ? 'success' : 'gray'">{{ ! empty($s['active']) ? 'Etkin' : 'Kapalı' }}</x-filament::badge>
-                @if ($s['state'] === 'older')
+                @if (in_array($s['site'], $record['behind'], true))
                     <x-filament::badge color="warning">Eski</x-filament::badge>
-                @elseif ($s['state'] === 'newer')
-                    <x-filament::badge color="info">Daha yeni</x-filament::badge>
-                @elseif ($s['state'] === 'differs')
+                @elseif ($record['clash'])
                     <x-filament::badge color="danger">İçerik farklı</x-filament::badge>
                 @endif
             </span>

@@ -6,6 +6,8 @@
 - Kaldırılan eklentiler site bazında listelenir ve geri yüklenir; geri yüklenen sürüm envantere işlenir.
 - Yedekten dönüş siteyi bozarsa önceki duruma dönülür.
 - Toplu temizlikte etkin eklenti kaldırılmaz (son taramadan sonra açılmış olsa da).
+- Her eklentinin sitelerdeki en yeni sürümü ve geride kalan siteler hesaplanır; elle seçilip sorunsuz dağıtılan sürüm onaylı sayılır.
+- Servis yeniden başlayınca yarım kalan işler "olmadı" olarak kapanır.
 - Eklenti listesi hızlandırıldı (arşiv dizini satır başına yeniden okunmuyor).
 
 ## 2.6.2 — 2026-12-26

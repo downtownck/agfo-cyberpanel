@@ -654,6 +654,7 @@ def daily_scan():
 
 def serve():
     load_sessions()
+    dc.close_stale_jobs()
     c = cfg()
     serve_local(c)
     threading.Thread(target=daily_scan, daemon=True).start()

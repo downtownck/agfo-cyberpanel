@@ -109,12 +109,6 @@ class WpEngine
     }
 
     /** @return array<string, mixed> */
-    public static function plan(string $slug): array
-    {
-        return self::call('GET', '/api/plan', ['slug' => $slug, 'kind' => 'plugin']);
-    }
-
-    /** @return array<string, mixed> */
     public static function backups(string $site, string $slug = ''): array
     {
         return self::call('GET', '/api/backups', ['site' => $site, 'slug' => $slug]);
@@ -138,12 +132,6 @@ class WpEngine
         }
 
         return $res;
-    }
-
-    public static function approve(string $slug, string $version): void
-    {
-        self::forget('overview');
-        self::call('POST', '/api/status', ['slug' => $slug, 'version' => $version, 'status' => 'approved', 'kind' => 'plugin']);
     }
 
     /** @return array<int, array<string, mixed>> */
