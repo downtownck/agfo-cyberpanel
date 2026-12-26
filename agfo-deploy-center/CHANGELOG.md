@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.2 — 2026-12-26
+
+- Çökme koruması kurulamazsa gerçek sebep ekranda görünür.
+
 ## 2.6.1 — 2026-12-26
 
 - Kurtarma: kapalı eklentiler listesi. Eklenti açılınca site hata verirse eklenti yeniden kapatılır.

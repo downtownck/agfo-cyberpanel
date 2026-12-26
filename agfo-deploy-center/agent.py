@@ -1274,9 +1274,9 @@ def act_rec_action(req):
         have = early_loader(os.path.join(s["root"], "wp-content"))
         if have:
             raise ValueError("Çökme koruması zaten var: " + have)
-        act_mesh_join({"site": domain})
+        joined = act_mesh_join({"site": domain})
         if not early_loader(os.path.join(s["root"], "wp-content")):
-            raise RuntimeError("Çökme koruması kurulamadı")
+            raise RuntimeError("; ".join(x for x in joined.get("log") or [] if "kurulamadı" in x) or "Çökme koruması kurulamadı")
         done.append("çökme koruması kuruldu")
     elif op == "clear_mode":
         _wpr(s, "option", "delete", FS_MODE); done.append("kurtarma modu temizlendi")
