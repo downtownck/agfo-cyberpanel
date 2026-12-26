@@ -16,6 +16,7 @@ use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Carbon;
 use Livewire\Attributes\Locked;
 
 /** Tek snippet: kodu panelde duzenle, siteye gonder. */
@@ -43,6 +44,10 @@ class WpSnippetEdit extends Page
 
     #[Locked]
     public ?string $error = null;
+
+    /** Kod alani wire:ignore ile cizilir; disaridan yeni kod gelince anahtari degistirip yeniden cizdiririz. */
+    #[Locked]
+    public int $rev = 0;
 
     public function mount(): void
     {
@@ -84,7 +89,7 @@ class WpSnippetEdit extends Page
                     Select::make('location')->label('Yer')->options(WpSnippets::PLACES)->required()->selectablePlaceholder(false),
                     TextInput::make('priority')->label('Sıra')->numeric()->minValue(1)->maxValue(999)->required(),
                 ]),
-                CodeEditor::make('code')->label('Kod')->language(Language::Php)->required(),
+                CodeEditor::make('code')->key(fn (): string => 'code-'.$this->rev)->label('Kod')->language(Language::Php)->required(),
                 Toggle::make('active')->label('Çalışsın'),
             ])
             ->statePath('data');
@@ -140,12 +145,13 @@ class WpSnippetEdit extends Page
                 ->modalSubmitActionLabel('Düzenleyiciye al')->modalCancelActionLabel('Vazgeç')
                 ->schema(fn (): array => [
                     Select::make('index')->label('Sürüm')->required()->options(collect($this->history())
-                        ->map(fn (array $h): string => date('d.m.Y H:i', $h['time']).' · '.$h['title'])->all()),
+                        ->map(fn (array $h): string => Carbon::createFromTimestamp($h['time'], 'Europe/Istanbul')->format('d.m.Y H:i').' · '.$h['title'])->all()),
                 ])
                 ->action(function (array $data): void {
                     if ($h = $this->history()[(int) $data['index']] ?? null) {
                         $this->data['code'] = $h['code'];
                         $this->data['title'] = $h['title'];
+                        $this->rev++;
                     }
                 }),
             Action::make('trash')->label('Sil')->icon('heroicon-o-trash')->color('danger')
