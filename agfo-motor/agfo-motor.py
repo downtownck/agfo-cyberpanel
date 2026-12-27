@@ -26,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = '0.2.0'
+VERSION = '0.2.1'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
@@ -252,7 +252,17 @@ def web_ok():
     return True
 
 
+def acme_dir():
+    """Dogrulama klasoru; site yuklenirken yoksa web sunucusu adresi tanimaz."""
+    folder = ACME / '.well-known/acme-challenge'
+    folder.mkdir(parents=True, exist_ok=True)
+    for p in (ACME, ACME / '.well-known', folder):
+        os.chmod(str(p), 0o755)
+    return folder
+
+
 def reload_web(force=False, undo=None):
+    acme_dir()
     old, new = server_config()
     if new == old and not force:
         return
@@ -493,7 +503,13 @@ def restart_php(name):
 
 def ssl_info(r):
     text = (VHOSTS / r['user'] / 'vhconf.conf').read_text()
-    m = re.search(r'(?m)^\s*certFile\s+(/etc/letsencrypt/live/([^/\s]+)/fullchain\.pem)', text)
+    pick = r'(?m)^\s*certFile\s+(/etc/letsencrypt/live/([^/\s]+)/fullchain\.pem)'
+    m = re.search(pick, text)
+    if not m:  # sitenin kendi sertifikasi yoksa kapinin varsayilani
+        door = re.search(r'(?ms)^listener AGFOSSL \{.*?^\}', HTTPD.read_text())
+        m = re.search(pick, door.group(0)) if door else None
+        if m and certificate(r['domain']) != str(Path(m.group(1)).parent):
+            m = None
     if not m or not Path(m.group(1)).is_file():
         return None
     out = run(['openssl', 'x509', '-in', m.group(1), '-noout', '-ext', 'subjectAltName', '-enddate'], 10)
@@ -505,11 +521,7 @@ def ssl_info(r):
 
 def reaches(host):
     """Alan adi disaridan bu sunucuya geliyor mu?"""
-    folder = ACME / '.well-known/acme-challenge'
-    folder.mkdir(parents=True, exist_ok=True)
-    for p in (ACME, ACME / '.well-known', folder):
-        os.chmod(str(p), 0o755)
-    probe, word = folder / ('agfo-' + secrets.token_hex(8)), secrets.token_hex(16)
+    probe, word = acme_dir() / ('agfo-' + secrets.token_hex(8)), secrets.token_hex(16)
     write(probe, word, 0o644)
     try:
         p = subprocess.run(['curl', '-s', '-m', '10', '--max-filesize', '1000', 'http://%s/.well-known/acme-challenge/%s' % (host, probe.name)], stdout=subprocess.PIPE, text=True)
