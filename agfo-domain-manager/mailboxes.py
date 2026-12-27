@@ -11,6 +11,7 @@ import json
 import os
 import re
 import secrets
+import smtplib
 import stat
 import subprocess
 import time
@@ -116,13 +117,15 @@ def probe(value):
     text = ('From: postmaster@%s\nTo: %s\nSubject: AGFO deneme\nMessage-ID: <%s@%s>\nDate: %s\nX-AGFO-Test: %s\n\nDeneme maili.\n'
             % (name, email, mark, name, time.strftime('%a, %d %b %Y %H:%M:%S +0000', time.gmtime()), mark))
     start = time.time()
-    sent = subprocess.run(['sendmail', '-f', 'postmaster@' + name, email], input=text, text=True, timeout=30,
-                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    if sent.returncode:
-        raise MailError('Deneme maili sunucuya verilemedi')
+    # Through the SMTP door, as outside mail comes in; local sendmail may be limited to allowed recipients.
+    try:
+        with smtplib.SMTP('127.0.0.1', 25, timeout=20) as door:
+            door.sendmail('postmaster@' + name, [email], text.replace('\n', '\r\n'))
+    except (OSError, smtplib.SMTPException):
+        raise MailError('Deneme maili sunucuya verilemedi') from None
     while time.time() - start < 25:
         time.sleep(0.5)
-        for folder in ('INBOX', 'Junk', 'Spam'):
+        for folder in ('INBOX', 'INBOX.Junk E-mail', 'INBOX.Junk', 'INBOX.Spam', 'Junk', 'Spam'):
             query = ['-u', email, 'mailbox', folder, 'header', 'X-AGFO-Test', mark]
             seen = subprocess.run(['doveadm', 'fetch', '-u', email, 'hdr'] + query[2:], text=True, timeout=15,
                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout

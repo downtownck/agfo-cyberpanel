@@ -1,3 +1,7 @@
+## 0.8.5 — 2026-12-27
+
+- `op=probe` deneme mailini `127.0.0.1:25` üzerinden verir; yerel sendmail için konan izinli alıcı sınırına takılmaz.
+
 ## 0.8.4 — 2026-12-27
 
 - `op=list` alan adının kendi mail adını (`mail_host`) da döndürür (AGFO Webmail 1.1.0 hazırladıysa).
