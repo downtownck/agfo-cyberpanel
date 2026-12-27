@@ -26,7 +26,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 STATE_DIR = os.environ.get("AGFO_MAILGATE_STATE", "/var/lib/agfo/mail-gate")
 CONFIG = os.path.join(STATE_DIR, "config.json")
 AUDIT = os.path.join(STATE_DIR, "audit.log")
@@ -323,12 +323,113 @@ def op_rule_delete(token, client, body):
     return {"id": rid}
 
 
+# ---- Purelymail user details (API: getUser, modifyUser, password reset methods, app passwords)
+USER_FLAGS = {"search": "enableSearchIndexing", "reset": "enablePasswordReset", "mfa": "requireTwoFactorAuthentication"}
+PHONE_RE = re.compile(r"^\+?[0-9][0-9 ()-]{5,24}$")
+
+
+def _text(value, limit=80):
+    return re.sub(r"[\x00-\x1f\x7f]+", " ", str(value or "")).strip()[:limit]
+
+
+def op_user(token, client, body):
+    _, _, address = _own(token, client, body.get("address"))
+    res = pm_call(token, "getUser", {"userName": address})
+    res = res if isinstance(res, dict) else {}
+    methods = []
+    for m in res.get("resetMethods") or []:
+        if isinstance(m, dict):
+            methods.append({"type": str(m.get("type") or "").lower(), "target": str(m.get("target") or ""),
+                            "description": str(m.get("description") or ""), "mfa": bool(m.get("allowMfaReset"))})
+    return {"address": address, "search": bool(res.get("enableSearchIndexing")), "reset": bool(res.get("recoveryEnabled")),
+            "mfa": bool(res.get("requireTwoFactorAuthentication")), "spam": bool(res.get("enableSpamFiltering")),
+            "methods": methods}
+
+
+def op_user_set(token, client, body):
+    _, _, address = _own(token, client, body.get("address"))
+    change = {api: body[key] for key, api in USER_FLAGS.items() if isinstance(body.get(key), bool)}
+    if not change:
+        raise GateError("Değişecek ayar yok.")
+    pm_call(token, "modifyUser", dict(change, userName=address))
+    return {"address": address}
+
+
+def op_rename(token, client, body):
+    _, domain, address = _own(token, client, body.get("address"))
+    if address in [p.lower() for p in client.get("protected", [])]:
+        raise GateError("Bu adres korumalı, değiştirilemez.", 403)
+    _, new_domain, new = _own(token, client, body.get("new"))
+    if new == address:
+        raise GateError("Yeni ad eskisiyle aynı.")
+    if new_domain != domain:
+        raise GateError("Alan adı değiştirilemez.")
+    if new in [str(u).lower() for u in (pm_call(token, "listUser", {}) or {}).get("users", [])]:
+        raise GateError("Bu adres zaten var.")
+    pm_call(token, "modifyUser", {"userName": address, "newUserName": new})
+    return {"address": new, "old": address}
+
+
+def op_reset_add(token, client, body):
+    _, _, address = _own(token, client, body.get("address"))
+    target = _text(body.get("target"), 254)
+    kind = "email" if "@" in target else "phone"
+    if not (EMAIL_RE if kind == "email" else PHONE_RE).match(target):
+        raise GateError("E-posta adresi ya da telefon geçersiz.")
+    pm_call(token, "upsertPasswordReset", {"userName": address, "type": kind, "target": target,
+                                           "description": _text(body.get("description")), "allowMfaReset": bool(body.get("mfa"))})
+    return {"address": address}
+
+
+def op_reset_delete(token, client, body):
+    _, _, address = _own(token, client, body.get("address"))
+    pm_call(token, "deletePasswordReset", {"userName": address, "target": _text(body.get("target"), 254)})
+    return {"address": address}
+
+
+def op_app_password(token, client, body):
+    _, _, address = _own(token, client, body.get("address"))
+    res = pm_call(token, "createAppPassword", {"userHandle": address, "name": _text(body.get("name")) or "AGFO"})
+    secret = res.get("appPassword", "") if isinstance(res, dict) else ""
+    if not secret:
+        raise GateError("Purelymail uygulama şifresi döndürmedi.", 502)
+    return {"address": address, "password": secret}
+
+
+def op_app_password_delete(token, client, body):
+    _, _, address = _own(token, client, body.get("address"))
+    secret = str(body.get("password") or "").strip()
+    if not secret or len(secret) > 200:
+        raise GateError("Uygulama şifresi gerekli.")
+    pm_call(token, "deleteAppPassword", {"userName": address, "appPassword": secret})
+    return {"address": address}
+
+
+def op_domain_set(token, client, body):
+    domain = _domain_arg(token, client, body)
+    change = {k: body[k] for k in ("allowAccountReset", "symbolicSubaddressing") if isinstance(body.get(k), bool)}
+    if not change:
+        raise GateError("Değişecek ayar yok.")
+    pm_call(token, "updateDomainSettings", dict(change, name=domain))
+    return {"domain": domain}
+
+
+def op_credit(token, client, body):
+    if not client.get("all_domains"):
+        raise GateError("Bu işlem için tüm alan adları yetkisi gerekir.", 403)
+    res = pm_call(token, "checkAccountCredit", {})
+    return {"credit": str(res.get("credit", "")) if isinstance(res, dict) else ""}
+
+
 OPS = {"domain_status": op_domain_status, "recheck": op_recheck, "ownership_code": op_ownership_code,
        "add_domain": op_add_domain, "rules": op_rules, "rule_create": op_rule_create, "rule_delete": op_rule_delete,
-       "domains": op_domains, "list": op_list, "create": op_create, "delete": op_delete, "password": op_password}
+       "domains": op_domains, "list": op_list, "create": op_create, "delete": op_delete, "password": op_password,
+       "user": op_user, "user_set": op_user_set, "rename": op_rename, "reset_add": op_reset_add, "reset_delete": op_reset_delete,
+       "app_password": op_app_password, "app_password_delete": op_app_password_delete, "domain_set": op_domain_set,
+       "credit": op_credit}
 
 
-READ_OPS = ("list", "domains", "domain_status", "rules", "ownership_code")
+READ_OPS = ("list", "domains", "domain_status", "rules", "ownership_code", "user", "credit")
 
 
 # ------------------------------------------------------------------- server

@@ -1,3 +1,8 @@
+## 0.8.6 — 2026-12-27
+
+- `POST /mail/accounts` `op=all`: sunucudaki bütün adresler (boyutla) ve adres açılabilecek alan adları tek yanıtta.
+- 0.8.5'in tüm işlevleri korunur.
+
 ## 0.8.5 — 2026-12-27
 
 - `op=probe` deneme mailini `127.0.0.1:25` üzerinden verir; yerel sendmail için konan izinli alıcı sınırına takılmaz.

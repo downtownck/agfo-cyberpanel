@@ -2,7 +2,7 @@
   "generated_at": "2026-12-27",
   "tools": {
     "agfo-domain-manager": {
-      "latest": "0.8.5",
+      "latest": "0.8.6",
       "versions": {
         "0.4.2": {
           "file": "agfo-domain-manager/agfo-domain-manager-0.4.2.zip",
@@ -164,11 +164,18 @@
           "sha256": "c0ff559b76a675927e3f2dd56396c0d47ed0ddefc61d5f1e53a536391e4a180c",
           "size": 1337861,
           "date": "2026-12-27"
+        },
+        "0.8.6": {
+          "file": "agfo-domain-manager/agfo-domain-manager-0.8.6.zip",
+          "version": "0.8.6",
+          "sha256": "5023d29f5170f21c4831a968b31ca4940e5c8b96a1829e2834d3f1816c6f31c6",
+          "size": 1339365,
+          "date": "2026-12-27"
         }
       }
     },
     "agfo-mail-gate": {
-      "latest": "1.2.0",
+      "latest": "1.3.0",
       "versions": {
         "1.0.0": {
           "file": "agfo-mail-gate/agfo-mail-gate-1.0.0.zip",
@@ -190,6 +197,13 @@
           "sha256": "f9a0e5d1a2bc1c992f063288aebdf4540115a838cc7386c67da61e90a9e5e5f7",
           "size": 16895,
           "date": "2026-12-04"
+        },
+        "1.3.0": {
+          "file": "agfo-mail-gate/agfo-mail-gate-1.3.0.zip",
+          "version": "1.3.0",
+          "sha256": "cbec5245047a559e5fe8eb6ec07c5fc6e3fda7d8e8d0d4f77b49466783608722",
+          "size": 18184,
+          "date": "2026-12-27"
         }
       }
     },

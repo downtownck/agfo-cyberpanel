@@ -1,5 +1,12 @@
 # Changelog — agfo-mail-gate
 
+## 1.3.0 — 2026-12-27
+- Purelymail kullanıcı ayrıntıları: `user` (ayarlar ve sıfırlama yöntemleri), `user_set` (2FA, şifre sıfırlama, arama dizini), `rename`, `reset_add`, `reset_delete`.
+- `app_password` / `app_password_delete`: uygulama şifresi (bir kez döner, saklanmaz ve kayda yazılmaz).
+- `domain_set` (alan adı ayarları) ve `credit` (hesap bakiyesi; yalnız tüm alan adları yetkili istemci).
+- Purelymail'in `deleteDomain` işlemi bilerek yoktur: alan adıyla birlikte bütün kullanıcıları siler.
+- 1.2.0'ın tüm işlemleri korunur.
+
 ## 1.2.0 — 2026-12-04
 - Alan adı işlemleri: `domain_status` (Purelymail DNS denetimi: MX/SPF/DKIM/DMARC), `recheck` (DNS'i yeniden denetlet), `ownership_code`, `add_domain` (yalnız tüm alan adları yetkili istemci).
 - Yönlendirme kuralları: `rules`, `rule_create` (takma ad, önek, catch-all), `rule_delete` (kuralın alan adına ait olduğu doğrulanır).

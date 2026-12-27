@@ -48,6 +48,14 @@ class MailboxTests(unittest.TestCase):
             self.accounts.remove(argv[3])
         return json.dumps({'success': 1, 'errorMessage': 'None'})
 
+    def test_all_lists_every_domain(self):
+        def db(sql):
+            return 'a@one.test\nb@two.test\n' if 'e_users' in sql else 'two.test\none.test\n'
+        with patch.object(mailboxes.dns_sync, 'db', side_effect=db):
+            result = mailboxes.run({'op': 'all'})
+        self.assertEqual([r['email'] for r in result['accounts']], ['a@one.test', 'b@two.test'])
+        self.assertEqual(result['domains'], ['one.test', 'two.test'])
+
     def test_list_reports_accounts(self):
         result = mailboxes.run({'op': 'list', 'domain': 'Example.Test'})
         self.assertEqual(result['accounts'], [{'email': 'info@example.test', 'size': 0}])

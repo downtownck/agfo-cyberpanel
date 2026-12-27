@@ -1,6 +1,6 @@
 """Mailbox accounts on one server through the CyberPanel CLI.
 
-list, create, password and delete. Netcup runs these locally; Hetzner runs the
+list, all, create, password and delete. Netcup runs these locally; Hetzner runs the
 same module through mail_remote. Passwords are never stored or logged: a
 generated or typed password is returned once to the caller and forgotten.
 CyberPanel's delete keeps the Maildir on disk, so a deleted address can be
@@ -17,6 +17,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import dns_sync
 import mail_config
 import mail_template
 from mail_template import MailError, domain
@@ -24,7 +25,7 @@ from mail_template import MailError, domain
 LOCAL_PART = re.compile(r'^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$')
 VMAIL = Path('/home/vmail')
 MIN_PASSWORD = 12
-OPS = ('list', 'create', 'password', 'delete', 'webmail', 'probe')
+OPS = ('list', 'all', 'create', 'password', 'delete', 'webmail', 'probe')
 OWN_NAMES = Path('/var/lib/agfo/webmail-sync.json')
 WEBMAIL_CONFIG = Path('/etc/agfo/webmail.json')
 CONFIRM = {'create': 'CREATE-MAILBOX', 'password': 'CHANGE-MAILBOX-PASSWORD', 'delete': 'DELETE-MAILBOX'}
@@ -146,12 +147,28 @@ def listing(name):
     return {'domain': name, 'registered': bool(state['registered']), 'accounts': rows, 'mail_host': own_host(name)}
 
 
+def everything():
+    """All mailboxes on this server, and the site domains an address can be opened on."""
+    rows = []
+    for line in dns_sync.db('SELECT email FROM e_users ORDER BY email').splitlines():
+        email = line.strip().lower()
+        if email.count('@') != 1 or '/' in email:
+            continue
+        user, name = email.split('@')
+        folder = VMAIL / name / user
+        rows.append({'email': email, 'size': _size(folder) if folder.is_dir() and not folder.is_symlink() else 0})
+    names = {line.strip().lower() for line in dns_sync.db('SELECT domain FROM websiteFunctions_websites').splitlines() if line.strip()}
+    return {'accounts': rows, 'domains': sorted(names)}
+
+
 def run(data):
     if not isinstance(data, dict) or data.get('op') not in OPS:
         raise MailError('Mail adresi işlemi geçersiz')
     op = data['op']
     if op == 'list':
         return listing(data.get('domain', ''))
+    if op == 'all':
+        return everything()
     if op == 'webmail':
         return webmail_link(data.get('email'))
     if op == 'probe':
