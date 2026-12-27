@@ -1,0 +1,27 @@
+
+/* Articles */
+.bolum>h1{font-size:clamp(36px,5.4vw,58px);font-weight:700;color:var(--deep);margin-bottom:18px}
+.yol,.tarih{font-size:15px;color:var(--soft)}
+.liste>h2{font-size:clamp(27px,3vw,34px);margin-top:48px}
+.liste>h1+h2{margin-top:30px}
+.makaleler{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;column-gap:44px}
+.makaleler li{padding:20px 0;border-top:1px solid var(--line)}
+.makaleler a{font:700 23px/1.25 Beiruti,sans-serif}
+.makaleler p{margin:8px 0 0;font-size:16px;color:var(--soft)}
+.tumu{margin:22px 0 0}
+.tumu a{display:inline-block;padding:12px 20px;border-radius:8px;background:var(--deep);color:#fff;font-size:16px}
+.icerik>.makale{max-width:808px}
+.makale .ozet{font-size:20px;line-height:1.55;color:var(--soft)}
+.makale h2{font-size:clamp(26px,3vw,33px);margin:44px 0 12px}
+.makale ul,.makale ol{margin:0 0 18px;padding-left:22px;max-width:66ch}
+.makale li{margin-bottom:8px}
+.makale .wp-block-table{margin:22px 0 26px}
+.kaynakca{margin-top:56px;padding:28px;border-radius:14px;background:var(--mist);font-size:15px}
+.kaynakca h2{margin:0 0 14px}
+.kaynakca ul{list-style:none;margin:0;padding:0;max-width:none}
+.kaynakca li{margin-bottom:12px;padding-left:22px;text-indent:-22px;overflow-wrap:anywhere}
+.kaynakca li:target{background:#fff;box-shadow:0 0 0 8px #fff}
+.icerik>.ilgili{padding-top:0}
+@media(max-width:760px){.ust nav{display:block}.ust nav a{display:none}.ust nav a.ana{display:inline}.makaleler{grid-template-columns:1fr}
+.makale table{display:table;min-width:560px;font-size:15px}.makale thead{display:table-header-group}.makale tbody{display:table-row-group}.makale tr{display:table-row}.makale .wp-block-table td,.makale .wp-block-table th{display:table-cell;padding:12px 14px;border-bottom:1px solid var(--line)}.makale tbody td:first-child{font-size:15px;min-width:130px}.makale .wp-block-table td:nth-child(3){color:inherit}.makale .wp-block-table td:nth-child(3)::before{content:none}
+.kaynakca{padding:22px 18px}}

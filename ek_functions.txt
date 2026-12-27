@@ -1,0 +1,49 @@
+
+function halalmark_list_url() {
+	$id = (int) get_option( 'page_for_posts' );
+	return $id ? get_permalink( $id ) : home_url( '/' );
+}
+
+function halalmark_list( $posts ) {
+	echo '<ul class="makaleler">';
+	foreach ( $posts as $post ) {
+		echo '<li><a href="' . esc_url( get_permalink( $post ) ) . '">' . esc_html( get_the_title( $post ) ) . '</a><p>' . esc_html( $post->post_excerpt ) . '</p></li>';
+	}
+	echo '</ul>';
+}
+
+function halalmark_cat_block( $cat ) {
+	echo '<h2><a href="' . esc_url( get_category_link( $cat ) ) . '">' . esc_html( $cat->name ) . '</a></h2>';
+	halalmark_list( get_posts( array( 'numberposts' => 100, 'category' => $cat->term_id, 'orderby' => 'date', 'order' => 'ASC' ) ) );
+}
+
+/** One article from each category on the front page. */
+function halalmark_front_articles() {
+	$posts = array();
+	foreach ( get_categories( array( 'orderby' => 'term_id' ) ) as $cat ) {
+		$first = get_posts( array( 'numberposts' => 1, 'category' => $cat->term_id, 'orderby' => 'date', 'order' => 'ASC' ) );
+		if ( $first ) {
+			$posts[] = $first[0];
+		}
+	}
+	if ( ! $posts ) {
+		return;
+	}
+	echo '<section class="bolum liste" id="makaleler"><h2>Makaleler</h2>';
+	halalmark_list( $posts );
+	echo '<p class="tumu"><a href="' . esc_url( halalmark_list_url() ) . '">Bütün makaleler</a></p></section>';
+}
+
+add_action( 'wp_head', function () {
+	$text = '';
+	if ( is_single() ) {
+		$text = get_post_field( 'post_excerpt', get_queried_object_id() );
+	} elseif ( is_home() && ! is_front_page() ) {
+		$text = 'Helal gıda, kesim, katkı maddeleri, standartlar ve belgelendirme üzerine kaynakçalı Türkçe makaleler.';
+	} elseif ( is_category() ) {
+		$text = single_cat_title( '', false ) . ' üzerine kaynakçalı makaleler.';
+	}
+	if ( $text ) {
+		echo '<meta name="description" content="' . esc_attr( $text ) . '">' . "\n";
+	}
+} );

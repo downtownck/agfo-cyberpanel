@@ -1,0 +1,7 @@
+
+1.1.0 - 2026-12-27 (from 1.0.2)
+Type: MINOR
+Files: functions.php, header.php, index.php, single.php (new), style.css
+Summary: article list, category and single article views, references section, articles link in the menu and on the front page, meta descriptions.
+Backward compatible: yes
+Migration: none
