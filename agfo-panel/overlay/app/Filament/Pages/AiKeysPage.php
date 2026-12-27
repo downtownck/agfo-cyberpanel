@@ -3,7 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Concerns\TailscaleOnly;
+use App\Support\AiClient;
 use App\Support\AiKeys;
+use App\Support\Settings;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -16,6 +18,7 @@ use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 use Livewire\Attributes\Locked;
 use Throwable;
 use UnitEnum;
@@ -76,12 +79,12 @@ class AiKeysPage extends Page implements HasTable
                             ? Notification::make()->success()->title($record['label'].' anahtarı çalışıyor')->send()
                             : Notification::make()->danger()->title($record['label'].' anahtarı kabul etmedi')->send();
                     })),
-                Action::make('edit')->label('Değiştir')->icon('heroicon-o-pencil-square')
+                Action::make('edit')->label('Değiştir')->icon('heroicon-o-pencil-square')->visible(fn (): bool => AiKeys::hub() === '')
                     ->modalHeading(fn (array $record): string => $record['label'])->modalWidth('lg')->modalSubmitActionLabel('Kaydet')
                     ->fillForm(fn (array $record): array => ['code' => $record['code'], 'addr' => $record['addr'], 'addr_in' => $record['addr_in']])
                     ->schema(fn (array $record): array => $this->fields($record['code']))
                     ->action(fn (array $record, array $data) => $this->attempt(fn () => $this->store($record['code'], $data))),
-                Action::make('delete')->label('Sil')->icon('heroicon-o-trash')->color('danger')->requiresConfirmation()
+                Action::make('delete')->label('Sil')->icon('heroicon-o-trash')->color('danger')->requiresConfirmation()->visible(fn (): bool => AiKeys::hub() === '')
                     ->modalHeading(fn (array $record): string => $record['label'].' anahtarı silinsin mi?')
                     ->modalDescription('Bütün sitelerden kalkar.')->modalSubmitActionLabel('Sil')
                     ->action(fn (array $record) => $this->attempt(function () use ($record): void {
@@ -155,10 +158,41 @@ class AiKeysPage extends Page implements HasTable
             ]);
     }
 
+    public function getSubheading(): ?string
+    {
+        if (AiKeys::hub() === '') {
+            return null;
+        }
+        $error = (string) Settings::get('ai_keys.hub_error', '');
+
+        return 'Merkez: '.AiKeys::host(AiKeys::hub()).' · Son alış: '.Carbon::parse(Settings::get('ai_keys.hub_seen'))->timezone('Europe/Istanbul')->format('d.m.Y H:i').($error !== '' ? ' · '.$error : '');
+    }
+
     protected function getHeaderActions(): array
     {
         return [
-            Action::make('add')->label('Anahtar ekle')->icon('heroicon-o-plus')->visible(fn (): bool => $this->tab === 'anahtar')
+            Action::make('model')->label('Varsayılan model')->icon('heroicon-o-cpu-chip')->color('gray')->visible(fn (): bool => $this->tab === 'anahtar' && AiKeys::keys())
+                ->modalWidth('lg')->modalSubmitActionLabel('Kaydet')->fillForm(fn (): array => ['model' => AiClient::defaultModel()])
+                ->schema(fn (): array => [AiEditor::modelField('model')->required()])
+                ->action(fn (array $data) => $this->attempt(function () use ($data): void {
+                    Settings::put('ai.default_model', $data['model']);
+                    Notification::make()->success()->title('Kaydedildi')->send();
+                })),
+            Action::make('pull')->label('Merkezden yenile')->icon('heroicon-o-arrow-path')->visible(fn (): bool => $this->tab === 'anahtar' && AiKeys::hub() !== '')
+                ->action(fn () => $this->attempt(function (): void {
+                    $r = AiKeys::pull();
+                    Notification::make()->status($r === 'closed' ? 'danger' : 'success')->title(['ok' => 'Anahtarlar yenilendi', 'same' => 'Anahtarlar güncel', 'closed' => 'Merkez bu paneli kapattı'][$r])->send();
+                })),
+            Action::make('unlink')->label('Merkezden ayır')->icon('heroicon-o-link-slash')->color('gray')->visible(fn (): bool => $this->tab === 'anahtar' && AiKeys::hub() !== '')
+                ->requiresConfirmation()->modalHeading('Merkezden ayrılsın mı?')->modalDescription('Anahtarlar burada kalır, artık bu panelden değiştirilir.')
+                ->action(fn () => $this->attempt(fn () => AiKeys::unlink())),
+            Action::make('connect')->label('Merkeze bağlan')->icon('heroicon-o-link')->color('gray')->visible(fn (): bool => $this->tab === 'anahtar' && AiKeys::hub() === '' && ! AiKeys::keys())
+                ->modalWidth('md')->modalSubmitActionLabel('Bağlan')
+                ->schema([TextInput::make('hub')->label('Merkez')->placeholder('panel.agfo.tr')->required(), TextInput::make('token')->label('Site anahtarı')->password()->autocomplete('off')->required()])
+                ->action(fn (array $data) => $this->attempt(function () use ($data): void {
+                    Notification::make()->success()->title(AiKeys::connect($data['hub'], $data['token']).' merkezine bağlandı')->send();
+                })),
+            Action::make('add')->label('Anahtar ekle')->icon('heroicon-o-plus')->visible(fn (): bool => $this->tab === 'anahtar' && AiKeys::hub() === '')
                 ->modalWidth('lg')->modalSubmitActionLabel('Kaydet')
                 ->schema(fn (): array => [
                     Select::make('code')->label('Sağlayıcı')->options(array_diff_key(AiKeys::PROVIDERS, AiKeys::keys()))->required()->native(false)->live(),
@@ -192,6 +226,9 @@ class AiKeysPage extends Page implements HasTable
 
     private function store(string $code, array $data): void
     {
+        if (AiKeys::hub() !== '') {
+            throw new \RuntimeException('Anahtarlar merkezden yönetiliyor.');
+        }
         AiKeys::put($code, $data['key'] ?? '', (string) ($data['addr'] ?? ''), (string) ($data['addr_in'] ?? ''));
         $this->spread('Kaydedildi');
     }

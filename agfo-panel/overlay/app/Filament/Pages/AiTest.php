@@ -43,7 +43,7 @@ class AiTest extends Page implements HasTable
 
     public static function getNavigationItemActiveRoutePattern(): string|array
     {
-        return [static::getRouteName(), AiEditor::getRouteName(), AiConnection::getRouteName()];
+        return [static::getRouteName(), AiEditor::getRouteName()];
     }
 
     public function mount(): void

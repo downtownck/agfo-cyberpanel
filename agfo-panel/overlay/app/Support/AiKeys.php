@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use Illuminate\Http\Client\Pool;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -280,6 +281,87 @@ class AiKeys
         }
 
         return $out;
+    }
+
+    /* ---- Baska bir panelin anahtar merkezine bagli panel ---- */
+
+    /** Bagli oldugu merkez; bossa bu panelin anahtarlari kendisindedir. */
+    public static function hub(): string
+    {
+        return (string) Settings::get('ai_keys.hub', '');
+    }
+
+    public static function connect(string $hub, string $token): string
+    {
+        $host = self::host($hub);
+        if ($host === '' || $host === parse_url((string) config('app.url'), PHP_URL_HOST)) {
+            throw new RuntimeException('Geçerli bir merkez adresi girin.');
+        }
+        if (! preg_match(self::TOKEN_RE, trim($token))) {
+            throw new RuntimeException('Site anahtarı geçersiz.');
+        }
+        if (self::hub() === '' && self::keys()) {
+            throw new RuntimeException('Bu panelin kendi anahtarları var.');
+        }
+        self::fetch('https://'.$host, trim($token), '');
+        Settings::putSecret('ai_keys.hub_token', trim($token));
+        Settings::put('ai_keys.hub', 'https://'.$host);
+
+        return $host;
+    }
+
+    /** Merkezden yeniden alir. Ulasilamazsa eldeki anahtarlar kalir. */
+    public static function pull(): string
+    {
+        try {
+            $r = self::fetch(self::hub(), (string) Settings::getSecret('ai_keys.hub_token'), (string) Settings::get('ai_keys.hub_rev', ''));
+            Settings::put('ai_keys.hub_error', $r === 'closed' ? 'Merkez bu paneli kapattı' : '');
+
+            return $r;
+        } catch (Throwable $e) {
+            $text = $e instanceof \Illuminate\Http\Client\ConnectionException ? 'Merkeze ulaşılamadı.' : ($e instanceof RuntimeException ? $e->getMessage() : 'Beklenmeyen hata');
+            Settings::put('ai_keys.hub_error', $text);
+            throw new RuntimeException($text);
+        }
+    }
+
+    /** Anahtarlar panelde kalir ve buradan yonetilir. */
+    public static function unlink(): void
+    {
+        DB::table('agfo_settings')->whereIn('key', ['ai_keys.hub', 'ai_keys.hub_token', 'ai_keys.hub_rev', 'ai_keys.hub_seen', 'ai_keys.hub_error'])->delete();
+    }
+
+    /** @return string ok | same | closed */
+    private static function fetch(string $hub, string $token, string $rev): string
+    {
+        if ($hub === '' || ! preg_match(self::TOKEN_RE, $token, $m)) {
+            throw new RuntimeException('Merkez bağlantısı yok.');
+        }
+        $host = self::host((string) config('app.url'));
+        $r = Http::timeout(20)->connectTimeout(8)->withOptions(['allow_redirects' => false])->withHeaders(['X-AGFO-Site-Key' => $token])
+            ->post($hub.'/wp-json/agfo-ai/v1/hub/keys', ['host' => $host, 'server' => '', 'version' => '', 'rev' => $rev]);
+        $status = $r->status() === 200 ? (string) $r->json('status') : '';
+        if ($status === 'same') {
+            Settings::put('ai_keys.hub_seen', (string) now());
+
+            return $status;
+        }
+        $d = $status === 'ok' ? json_decode(self::open((string) $r->json('box'), $m[2], $host.'|'.$r->json('rev')), true) : null;
+        if ($status !== 'closed' && ! is_array($d['keys'] ?? null)) {
+            throw new RuntimeException('Merkez anahtarları vermedi: '.mb_substr((string) ($r->json('message') ?: 'HTTP '.$r->status()), 0, 160));
+        }
+        $keys = array_intersect_key($d['keys'] ?? [], self::PROVIDERS);
+        DB::transaction(function () use ($keys, $d): void {
+            DB::table('ai_keys')->whereNotIn('code', array_keys($keys))->delete();
+            foreach ($keys as $code => $key) {
+                self::put($code, (string) $key, (string) ($d['settings'][$code] ?? ''));
+            }
+        });
+        Settings::put('ai_keys.hub_rev', $status === 'ok' ? (string) $r->json('rev') : '');
+        Settings::put('ai_keys.hub_seen', (string) now());
+        Cache::forget('agfo:ai:modeller');
+
+        return $status;
     }
 
     /** Eski merkezden bir kez alir. Panelde kayitli anahtarin uzerine yazmaz. @return array<int, string> alinanlar */

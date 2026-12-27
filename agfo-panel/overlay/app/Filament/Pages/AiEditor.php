@@ -2,26 +2,32 @@
 
 namespace App\Filament\Pages;
 
-use App\Support\AiManager;
+use App\Filament\Concerns\TailscaleOnly;
+use App\Http\Controllers\AiTextController;
+use App\Support\AiClient;
+use App\Support\AiKeys;
+use App\Support\AiTexts;
 use BackedEnum;
-use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Locked;
 use UnitEnum;
 
 class AiEditor extends Page
 {
-    protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-pencil-square';
+    use TailscaleOnly;
 
-    protected static string | UnitEnum | null $navigationGroup = 'AI';
+    protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-pencil-square';
 
-    protected static ?string $navigationLabel = 'AI Editör';
+    protected static string|UnitEnum|null $navigationGroup = 'AI';
 
     protected static ?string $title = 'AI Test Merkezi';
 
@@ -29,191 +35,125 @@ class AiEditor extends Page
 
     protected static bool $shouldRegisterNavigation = false; // AI Test Merkezi icinden acilir
 
-    protected static ?int $navigationSort = 1;
-
     protected string $view = 'filament.pages.ai-editor';
 
     public ?array $data = [];
 
     public ?array $chatData = [];
 
-    /** @var array<string, string> */
-    public array $templates = [];
-
-    /** @var array<string, string> */
-    public array $templateCategories = [];
-
-    /** @var array<string, string> */
-    public array $models = [];
-
+    #[Locked]
     public bool $ready = false;
 
-    public ?string $loadError = null;
-
+    #[Locked]
     public string $result = '';
 
+    #[Locked]
     public string $resultMeta = '';
 
     /** @var array<int, array{role: string, content: string}> */
+    #[Locked]
     public array $messages = [];
 
     public function mount(): void
     {
-        $this->ready = AiManager::configured();
-        if ($this->ready) {
-            try {
-                $info = AiManager::info();
-                foreach ((array) ($info['templates'] ?? []) as $key => $row) {
-                    $this->templates[(string) $key] = (string) ($row['label'] ?? $key);
-                    $this->templateCategories[(string) $key] = (string) ($row['category'] ?? '');
-                }
-                $list = AiManager::models();
-                foreach ((array) ($list['models'] ?? []) as $m) {
-                    $id = $m['provider'].'|'.$m['model'];
-                    $this->models[$id] = ($m['provider_label'] ?? $m['provider']).' · '.$m['model'];
-                }
-            } catch (\Throwable $e) {
-                $this->loadError = $e->getMessage();
-            }
-        }
-        $this->form->fill([
-            'template' => array_key_exists('rewrite_balanced', $this->templates) ? 'rewrite_balanced' : array_key_first($this->templates),
-            'language' => 'Türkçe',
-            'tone' => 'Doğal ve dengeli',
-            'length' => 'Benzer uzunluk',
-        ]);
+        $this->ready = AiTexts::options() !== [] && AiClient::ready();
+        $this->form->fill(['template' => array_key_first(AiTexts::options()), 'language' => 'Türkçe', 'tone' => 'Doğal ve dengeli', 'length' => 'Benzer uzunluk', 'agfo' => true]);
         $this->chatForm->fill();
     }
 
     public function form(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                Textarea::make('source')
-                    ->label('Metin')
-                    ->rows(14)
-                    ->maxLength(60000)
-                    ->required(),
-                Grid::make(3)->schema([
-                    Select::make('template')
-                        ->label('İşlem')
-                        ->options(fn () => $this->templates)
-                        ->live()
-                        ->required(),
-                    Select::make('language')
-                        ->label('Dil')
-                        ->options(array_combine(
-                            ['Türkçe', 'English', 'Español', 'Deutsch', 'Français', 'العربية'],
-                            ['Türkçe', 'English', 'Español', 'Deutsch', 'Français', 'العربية']
-                        ))
-                        ->required(),
-                    Select::make('length')
-                        ->label('Uzunluk')
-                        ->options(array_combine(
-                            ['Benzer uzunluk', 'Daha kısa', 'Daha uzun'],
-                            ['Benzer uzunluk', 'Daha kısa', 'Daha uzun']
-                        ))
-                        ->required(),
-                    TextInput::make('tone')
-                        ->label('Ton')
-                        ->maxLength(120),
-                    Select::make('model')
-                        ->label('Çeviri modeli')
-                        ->visible(fn (Get $get): bool => $this->isTranslation((string) $get('template')))
-                        ->options(fn () => $this->models)
-                        ->placeholder('AI Manager varsayılanı')
-                        ->searchable(),
-                    TextInput::make('extra')
-                        ->label('Ek talimat')
-                        ->maxLength(4000),
-                ]),
-            ])
-            ->statePath('data');
+        $same = fn (array $v): array => array_combine($v, $v);
+
+        return $schema->statePath('data')->components([
+            Textarea::make('source')->label('Metin')->rows(14)->maxLength(60000)->required(),
+            Grid::make(3)->schema([
+                Select::make('template')->label('İşlem')->options(AiTexts::options())->required(),
+                Select::make('language')->label('Dil')->options($same(['Türkçe', 'English', 'Español', 'Deutsch', 'Français', 'العربية']))->required(),
+                Select::make('length')->label('Uzunluk')->options($same(['Benzer uzunluk', 'Daha kısa', 'Daha uzun']))->required(),
+                TextInput::make('tone')->label('Ton')->maxLength(120),
+                self::modelField('model')->placeholder('Varsayılan · '.Str::after(AiClient::defaultModel(), '|')),
+                TextInput::make('extra')->label('Ek talimat')->maxLength(4000),
+            ]),
+            Checkbox::make('agfo')->label('AGFO sitesi kuralları (danışmanlık ifadesi yok)'),
+        ]);
+    }
+
+    public static function modelField(string $name): Select
+    {
+        $label = fn (string $v): string => (AiKeys::PROVIDERS[strtok($v, '|')] ?? '').' · '.Str::after($v, '|');
+
+        return Select::make($name)->label('Model')->searchable()->searchPrompt('Model adı yazın')
+            ->getSearchResultsUsing(function (string $search) use ($label): array {
+                $out = [];
+                foreach (AiClient::models()['models'] as $m) {
+                    if (count($out) < 40 && Str::contains($m['l'].' '.$m['m'], explode(' ', trim($search)), true)) {
+                        $out[$m['p'].'|'.$m['m']] = $label($m['p'].'|'.$m['m']);
+                    }
+                }
+
+                return $out;
+            })
+            ->getOptionLabelUsing(fn (?string $value): ?string => $value ? $label($value) : null)
+            ->rule(fn (): \Closure => function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value && ! in_array($value, array_map(fn (array $m): string => $m['p'].'|'.$m['m'], AiClient::models()['models']), true)) {
+                    $fail('Bu model artık yok.');
+                }
+            });
     }
 
     public function chatForm(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                Textarea::make('question')
-                    ->label('Soru')
-                    ->rows(3)
-                    ->maxLength(4000)
-                    ->required(),
-            ])
-            ->statePath('chatData');
+        return $schema->statePath('chatData')->components([Textarea::make('question')->label('Soru')->rows(3)->maxLength(4000)->required()]);
     }
 
-    public function transform(): void
+    /** Isi hazirlar; calistirma ayri istekte yapilir ki sayfa zaman asimina dusmesin. */
+    public function prepare(string $kind): string
     {
-        $data = $this->form->getState();
-        try {
-            $res = AiManager::transform([
-                'source_text' => (string) $data['source'],
-                'format' => 'markdown',
-                'template' => (string) $data['template'],
-                'language' => (string) $data['language'],
-                'tone' => (string) ($data['tone'] ?? ''),
-                'length' => (string) $data['length'],
-                'extra' => (string) ($data['extra'] ?? ''),
-                'model' => $this->isTranslation((string) $data['template']) ? (string) ($data['model'] ?? '') : '',
-                'preserve_facts' => true,
-            ]);
-            $this->result = trim((string) ($res['text'] ?? $res['plain_text'] ?? strip_tags((string) ($res['html'] ?? ''))));
-            $this->resultMeta = trim(($res['provider'] ?? '').' · '.($res['model'] ?? ''), ' ·');
-            if ($this->result === '') {
-                throw new \RuntimeException('AI boş sonuç döndürdü.');
-            }
-        } catch (\Throwable $e) {
-            Notification::make()->danger()->title('Dönüştürülemedi')->body($e->getMessage())->send();
+        $model = AiClient::defaultModel();
+        if ($kind === 'sohbet') {
+            $this->messages[] = ['role' => 'user', 'content' => trim((string) $this->chatForm->getState()['question'])];
+            $job = AiTexts::chat(array_slice($this->messages, -13), mb_substr((string) ($this->data['source'] ?? ''), 0, 60000));
+            $this->chatForm->fill();
+        } else {
+            $data = $this->form->getState();
+            $job = AiTexts::edit($data);
+            $model = ($data['model'] ?? '') ?: $model;
         }
+        $id = Str::random(32);
+        Cache::put(AiTextController::key($id), $job + ['model' => $model, 'user' => auth()->id()], 120);
+
+        return $id;
     }
 
-    /** AI Manager seçilen modeli yalnızca çeviri işlemlerinde kullanır. */
-    public function isTranslation(string $template): bool
+    public function finish(string $kind, string $id): void
     {
-        return ($this->templateCategories[$template] ?? '') === 'language';
+        $r = Cache::pull(AiTextController::key(mb_substr($id, 0, 32)).':son');
+        if (! is_array($r) || $r['user'] !== auth()->id() || isset($r['error'])) {
+            if ($kind === 'sohbet' && ($q = array_pop($this->messages))) {
+                $this->chatForm->fill(['question' => $q['content']]);
+            }
+            Notification::make()->danger()->title('Yanıt alınamadı')->body(e($r['error'] ?? 'Bağlantı kesildi.'))->send();
+
+            return;
+        }
+        if ($kind === 'sohbet') {
+            $this->messages[] = ['role' => 'assistant', 'content' => $r['text']];
+        } else {
+            $this->result = $r['text'];
+            $this->resultMeta = $r['model'];
+        }
+        if ($r['cut']) {
+            Notification::make()->warning()->title('Yanıt yarım kaldı')->body('Metni bölerek yeniden deneyin.')->send();
+        }
     }
 
     public function useResult(): void
     {
-        if ($this->result === '') {
-            return;
+        if ($this->result !== '') {
+            $this->data['source'] = $this->result;
+            $this->result = $this->resultMeta = '';
         }
-        $this->data['source'] = $this->result;
-        $this->result = '';
-        $this->resultMeta = '';
-    }
-
-    public function ask(): void
-    {
-        $question = trim((string) ($this->chatForm->getState()['question'] ?? ''));
-        if ($question === '') {
-            return;
-        }
-        $turns = array_slice($this->messages, -38);
-        $turns[] = ['role' => 'user', 'content' => $question];
-        try {
-            $res = AiManager::chat([
-                'messages' => $turns,
-                'document' => (string) ($this->data['source'] ?? ''),
-                'profile' => 'editor',
-                'max_output_tokens' => 2400,
-            ]);
-            $answer = trim((string) ($res['text'] ?? ''));
-            if ($answer === '') {
-                throw new \RuntimeException('AI boş yanıt döndürdü.');
-            }
-            $this->messages = array_merge($turns, [['role' => 'assistant', 'content' => $answer]]);
-            $this->chatForm->fill();
-        } catch (\Throwable $e) {
-            Notification::make()->danger()->title('Yanıt alınamadı')->body($e->getMessage())->send();
-        }
-    }
-
-    protected function getHeaderActions(): array
-    {
-        return [Action::make('link')->label('Bağlantı')->icon('heroicon-o-link')->color('gray')->url(AiConnection::getUrl())];
     }
 
     public function clearChat(): void

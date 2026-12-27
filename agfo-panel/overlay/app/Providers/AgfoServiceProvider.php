@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Controllers\AiApiController;
 use App\Http\Controllers\AiKeysController;
 use App\Http\Controllers\AiTestController;
+use App\Http\Controllers\AiTextController;
 use App\Support\Ready;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Support\Facades\FilamentView;
@@ -29,6 +30,7 @@ class AgfoServiceProvider extends ServiceProvider
                 Route::get('models', [AiApiController::class, 'models']);
                 Route::post('chat/completions', [AiApiController::class, 'chat']);
             });
+            Route::post('admin/ai-metin', AiTextController::class)->middleware(['web', 'panel:admin', Authenticate::class]);
             Route::middleware(['web', 'panel:admin', Authenticate::class])->prefix('admin/ai-test')->group(function (): void {
                 Route::get('modeller', [AiTestController::class, 'models']);
                 Route::post('baslat', [AiTestController::class, 'start']);

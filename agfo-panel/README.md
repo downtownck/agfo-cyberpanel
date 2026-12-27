@@ -4,14 +4,13 @@ Laravel + Filament 5 üzerine kurulu yönetim paneli. Temeli App Store'daki
 "Filament Panel" tarifi kurar; bu klasör panele eklenen AGFO dosyalarını tutar
 (`overlay/` → sitenin kök dizini).
 
-## AI (AI Manager bağlantısı)
+## AI
 
-- **AI Bağlantısı:** AI Manager kurulu WordPress sitesinin adresi ve bağlantı
-  anahtarı (`agfoed.…`, AI Manager › AI Editor bağlantısı sayfasında oluşturulur).
-  Anahtar panel veritabanında şifreli saklanır, ekrana geri basılmaz.
-- **AI Editör:** AI Manager Editor API (`/wp-json/agfo-ai/v1/editor/*`) ile
-  dönüştürme (şablon, dil, uzunluk, ton, model) ve metin üzerine sohbet.
-  Sağlayıcılar, API anahtarları ve modeller AI Manager'da kalır.
+- **AI Anahtarları:** sağlayıcı anahtarları şifreli durur. Panel kendisi anahtar merkezidir ya da **Merkeze bağlan** ile başka bir panelden alır;
+  bağlıyken anahtarlar burada değiştirilmez. Zamanlanmış yenileme: `php artisan ai-keys pull` (`/etc/cron.d/agfo-panel`, 10 dakikada bir).
+  **Varsayılan model** panelin kendi ekranlarında kullanılır.
+- **AI Test Merkezi:** model testi, geçmiş ve metin düzenleme. Hepsi panelin kendi AI motoruyla (`AiClient`) çalışır; WordPress gerekmez.
+- Metin düzenleme istemleri depoda değildir. AI Manager'dan alınan JSON `php artisan ai-keys metin < dosya.json` ile yüklenir (`storage/app/ai-metin.json`).
 
 ## Şifresiz giriş (Domain Center)
 

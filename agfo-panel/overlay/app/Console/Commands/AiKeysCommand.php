@@ -4,10 +4,11 @@ namespace App\Console\Commands;
 
 use App\Support\AiApps;
 use App\Support\AiKeys;
+use App\Support\AiTexts;
 use App\Support\Settings;
 use Illuminate\Console\Command;
 
-/** Sunucudan: ai-keys import|issue|notify|servers|list. Saglayici anahtari yazdirmaz. */
+/** Sunucudan: ai-keys import|connect|pull|metin|issue|notify|servers|list. Saglayici anahtari yazdirmaz. */
 class AiKeysCommand extends Command
 {
     protected $signature = 'ai-keys {is} {deger?} {--home=}';
@@ -20,6 +21,17 @@ class AiKeysCommand extends Command
         switch ($this->argument('is')) {
             case 'import': // site anahtari standart girdiden
                 $this->line(implode(' ', AiKeys::import($v, trim((string) fgets(STDIN)), (string) $this->option('home'))));
+                break;
+            case 'connect': // site anahtari standart girdiden
+                $this->line(AiKeys::connect($v, trim((string) fgets(STDIN))));
+                break;
+            case 'pull': // zamanlanmis: bagli degilse sessiz
+                if (AiKeys::hub() !== '') {
+                    $this->line(AiKeys::pull());
+                }
+                break;
+            case 'metin': // istem kitapligi, JSON standart girdiden
+                $this->line((string) AiTexts::store((string) stream_get_contents(STDIN)));
                 break;
             case 'issue': // yalniz baglanti betigi icin
                 $this->line(AiKeys::issue($v));
