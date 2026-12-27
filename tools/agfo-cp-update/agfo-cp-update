@@ -353,6 +353,7 @@ def main(argv):
         return 2
     if os.geteuid():
         raise SystemExit("root gerekir")
+    os.environ["HOME"] = "/root"  # database sign-in is read from here, also when started by systemd
     if cmd == "list":
         print("\n".join(names()))
         return 0
@@ -374,4 +375,10 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            say("DURDU: " + e.code)
+            sys.exit(1)
+        raise
