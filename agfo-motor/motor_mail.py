@@ -143,7 +143,10 @@ def owned(d, name):
 # --- Ana makine: kutudaysak DNS, gelen yol ve cikis izni oradan istenir ------------
 
 # Kutunun kendi duvarinda gelen 25 yalniz ana makineden acilir (tablo varsa)
-GELEN = '''ExecStart=/bin/sh -c 'nft list chain inet agfo input >/dev/null 2>&1 || exit 0; nft list chain inet agfo input | grep -q agfo-mail || nft add rule inet agfo input ip saddr %s tcp dport 25 accept comment agfo-mail'
+GELEN = '''ExecStart=/bin/sh -c 'nft list chain inet agfo input >/dev/null 2>&1 || exit 0; nft list chain inet agfo input | grep -q agfo-mail-gelen || nft add rule inet agfo input ip saddr %s tcp dport 25 accept comment agfo-mail-gelen'
+'''
+
+ISTEMCI = '''ExecStart=/bin/sh -c 'nft list chain inet agfo input >/dev/null 2>&1 || exit 0; nft list chain inet agfo input | grep -q agfo-mail-istemci || nft add rule inet agfo input ip saddr 100.64.0.0/10 tcp dport { 587, 993 } accept comment agfo-mail-istemci'
 '''
 
 
@@ -235,7 +238,7 @@ def setup(name):
     core.write('/etc/rspamd/local.d/external_relay.conf', 'rules {\n  AGFO_ANA_MAKINE {\n    strategy = "ip_map";\n    ip_map = ["%s"];\n  }\n}\n' % n['relay_ip'] if n['relay_ip'] else 'enabled = false;\n', 0o644)
     # Disariya 25'ten yalniz mail programi cikar; siteler cikamaz
     core.write('/etc/agfo/mail-cikis.nft', 'table inet agfo_mail\ndelete table inet agfo_mail\ntable inet agfo_mail {\n  chain output {\n    type filter hook output priority 0;\n    oifname "lo" accept\n    tcp dport 25 meta skuid != %d reject\n  }\n}\n' % pwd.getpwnam('postfix').pw_uid)
-    core.write('/etc/systemd/system/agfo-mail-cikis.service', '[Unit]\nDescription=AGFO: 25 numarali porttan yalniz mail programi cikar\nAfter=network.target nftables.service\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f /etc/agfo/mail-cikis.nft\n%s[Install]\nWantedBy=multi-user.target\n' % (GELEN % n['relay_ip'] if n['relay_ip'] else ''), 0o644)
+    core.write('/etc/systemd/system/agfo-mail-cikis.service', '[Unit]\nDescription=AGFO: 25 numarali porttan yalniz mail programi cikar\nAfter=network.target nftables.service\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f /etc/agfo/mail-cikis.nft\n%s[Install]\nWantedBy=multi-user.target\n' % ((GELEN % n['relay_ip'] if n['relay_ip'] else '') + (ISTEMCI if core.config().get('mail_ports') else '')), 0o644)
     core.run(['systemctl', 'daemon-reload'], 60)
     core.run(['systemctl', 'enable', '--quiet', 'agfo-mail-cikis'], 60)
     core.run(['systemctl', 'restart', 'agfo-mail-cikis'], 60)
@@ -472,6 +475,12 @@ def zone(data):
 
 # --- Islemler ---------------------------------------------------------------------
 
+def client():
+    """Outlook ve telefonun baglanacagi portlar; kutudaysak ana makinede acilmadikca yoktur (ayar: mail_ports)."""
+    p = core.config().get('mail_ports') or ({} if GATE.exists() else {'imap': 993, 'smtp': 587})
+    return {'imap': int(p['imap']), 'smtp': int(p['smtp'])} if p else None
+
+
 def info():
     if not ready():
         suffix = core.config().get('preview_suffix') or ''
@@ -481,7 +490,7 @@ def info():
              'accounts': [{'email': '%s@%s' % (a, name), 'size': core.size(BOX / name / a)} for a in sorted(x['accounts'])],
              'aliases': [{'email': '%s@%s' % (a, name), 'to': to} for a, to in sorted(x['aliases'].items())]} for name, x in sorted(d['domains'].items())]
     sites = {r['domain'] for r in core.records() if r.get('kind') not in ('Panel', 'Webmail')}
-    return {'ready': True, 'host': host(), 'webmail': bool(core.config().get('webmail')), 'ip': n['ip'], 'helo': n['helo'], 'out': {k: d['out'].get(k) for k in ('mode', 'host', 'port', 'user')}, 'domains': rows,
+    return {'ready': True, 'client': client(), 'host': host(), 'webmail': bool(core.config().get('webmail')), 'ip': n['ip'], 'helo': n['helo'], 'out': {k: d['out'].get(k) for k in ('mode', 'host', 'port', 'user')}, 'domains': rows,
             'free': sorted((sites | set(n['dns'])) - set(d['domains']))}
 
 
@@ -597,7 +606,7 @@ def account(data, new):
     commit(change)
     if not new:
         subprocess.run(['doveadm', 'kick', '%s@%s' % (local, name)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return {'email': '%s@%s' % (local, name), 'host': host(), **({'password': word} if made else {})}
+    return {'email': '%s@%s' % (local, name), 'host': host(), 'client': client(), **({'password': word} if made else {})}
 
 
 def account_delete(data):

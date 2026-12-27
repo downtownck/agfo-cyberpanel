@@ -241,10 +241,30 @@ class MailPage extends Page
     /** Uretilen sifre bir kez gosterilir. */
     private function saved(array $r): void
     {
-        $n = Notification::make()->success()->title($r['email']);
-        isset($r['password'])
-            ? $n->persistent()->body('Şifre: <code style="user-select:all;word-break:break-all">'.e($r['password']).'</code><br>Şifre bir daha gösterilmez.')->send()
-            : $n->body('Kaydedildi')->send();
+        $line = fn (string $k, string $v): string => $k.': <code style="user-select:all;word-break:break-all">'.e($v).'</code>';
+        $rows = isset($r['password']) ? [$line('Şifre', $r['password']), 'Şifre bir daha gösterilmez.'] : [];
+        foreach ($this->settings($r['email'], $r) as [$k, $v]) {
+            $rows[] = $line($k, $v);
+        }
+        Notification::make()->success()->persistent()->title($r['email'])->body(implode('<br>', $rows) ?: 'Kaydedildi')->send();
+    }
+
+    /** Outlook ve telefon icin baglanti bilgileri.
+     * @param array<string, mixed> $r
+     * @return array<int, array{0: string, 1: string}> */
+    private function settings(string $email, array $r): array
+    {
+        $c = $r['client'] ?? null;
+
+        return $c ? [['Kullanıcı', $email], ['Gelen (IMAP)', $r['host'].' · '.$c['imap'].' · SSL/TLS'], ['Giden (SMTP)', $r['host'].' · '.$c['smtp'].' · STARTTLS']] : [];
+    }
+
+    public function setupAction(): Action
+    {
+        return Action::make('setup')->label('Kurulum')->link()->color('gray')->icon('heroicon-o-device-phone-mobile')->modalWidth('md')
+            ->modalHeading(fn (array $arguments): string => $arguments['e'])
+            ->modalContent(fn (array $arguments) => view('filament.pages.mail-setup', ['rows' => $this->settings($arguments['e'], $this->m)]))
+            ->modalSubmitAction(false)->modalCancelActionLabel('Kapat');
     }
 
     private static function local(string $label, string $domain): TextInput

@@ -15,8 +15,8 @@
         @endphp
         <x-filament::section heading="Sunucu">
             <dl style="display:grid;grid-template-columns:max-content 1fr;gap:.5rem 1.5rem;margin:0 0 1.25rem;overflow-wrap:anywhere">
-                <dt>IMAP</dt><dd style="margin:0">{{ $m['host'] }}:993 SSL</dd>
-                <dt>SMTP</dt><dd style="margin:0">{{ $m['host'] }}:587 STARTTLS</dd>
+                <dt>IMAP</dt><dd style="margin:0">{{ $m['client'] ? $m['host'].':'.$m['client']['imap'].' SSL' : 'Yalnız webmail' }}</dd>
+                <dt>SMTP</dt><dd style="margin:0">{{ $m['client'] ? $m['host'].':'.$m['client']['smtp'].' STARTTLS' : 'Yalnız webmail' }}</dd>
                 <dt>Dışarıya gönderim</dt><dd style="margin:0">{{ $this->outLabel() }}</dd>
             </dl>
             <div style="{{ $row }}">{{ $m['free'] ? $this->providerAction : '' }}{{ $this->outAction }}{{ $this->removeAction }}</div>
@@ -37,6 +37,7 @@
                                 <x-filament::button size="sm" icon="heroicon-o-envelope-open" x-data="{}" data-email="{{ $a['email'] }}"
                                     x-on:click="const w = window.open('about:blank', '_blank'); if (w) w.opener = null; $wire.webmail($el.dataset.email).then(u => { if (! w) return; u ? w.location.replace(u) : w.close() }, () => w && w.close())">Webmail</x-filament::button>
                             @endif
+                            {{ ($this->setupAction)(['e' => $a['email']]) }}
                             {{ ($this->probeAction)(['e' => $a['email']]) }}
                             {{ ($this->accountPasswordAction)(['e' => $a['email']]) }}
                             {{ ($this->accountDeleteAction)(['e' => $a['email']]) }}
