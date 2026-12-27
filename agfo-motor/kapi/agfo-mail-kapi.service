@@ -4,6 +4,7 @@ After=network.target
 
 [Service]
 ExecStart=/usr/bin/python3 -B /opt/agfo-mail-kapi/agfo-mail-kapi.py
+Environment=HOME=/root
 RuntimeDirectory=agfo-mail-kapi
 RuntimeDirectoryMode=0700
 Restart=on-failure

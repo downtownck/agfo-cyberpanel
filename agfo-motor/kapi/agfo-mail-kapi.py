@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """AGFO Mail Kapisi: ana makinede calisir, kutudaki motorun mail icin istedigi dort isi yapar.
 Yalniz ayarda yazili alan adlari; yalniz mail kayitlari (MX, SPF, DKIM, DMARC, dogrulama).
-Ayar /etc/agfo/mail-kapi.json: {"domains": [], "ip": "", "mx": "", "box": "", "relay_ip": "", "policy": ""}"""
+Ayar /etc/agfo/mail-kapi.json: {"domains": [], "ip": "", "mx": "", "box": "", "relay_ip": "", "policy": "",
+ "instance": "", "ts_ip": "", "client": {"imap": 0, "smtp": 0}}"""
 import json
 import os
 import re
@@ -13,7 +14,7 @@ import time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 CONF = Path(os.environ.get('AGFO_KAPI_CONF', '/etc/agfo/mail-kapi.json'))
 SOCK = Path('/run/agfo-mail-kapi/api.sock')
 STATE = Path(os.environ.get('AGFO_KAPI_STATE', '/var/lib/agfo/mail-kapi'))
@@ -29,7 +30,7 @@ class No(Exception):
 
 
 def run(*argv, data=None):
-    p = subprocess.run(argv, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+    p = subprocess.run(argv, input='' if data is None else data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
     if p.returncode:
         raise No(Path(argv[0]).name + ': ' + ((p.stderr or p.stdout).strip().splitlines() or ['hata'])[-1][:200])
     return p.stdout
@@ -190,9 +191,22 @@ def egress(data):
     return {'ok': True}
 
 
+def client(data):
+    """Outlook ve telefon icin portlar: yalniz ana makinenin Tailscale adresinde."""
+    c = conf()
+    now = run('incus', 'config', 'device', 'list', c['instance']).split()
+    for name, inside in (('imap', 993), ('smtp', 587)):
+        dev = 'mail' + name
+        if data.get('on') and dev not in now:
+            run('incus', 'config', 'device', 'add', c['instance'], dev, 'proxy', 'nat=true', 'listen=tcp:%s:%d' % (c['ts_ip'], int(c['client'][name])), 'connect=tcp:%s:%d' % (c['box'], inside))
+        elif not data.get('on') and dev in now:
+            run('incus', 'config', 'device', 'remove', c['instance'], dev)
+    return {'ok': True}
+
+
 def info():
     c = conf()
-    return {'version': VERSION, **{k: c[k] for k in ('domains', 'ip', 'mx', 'relay_ip')}}
+    return {'version': VERSION, **{k: c[k] for k in ('domains', 'ip', 'mx', 'relay_ip', 'client')}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -228,7 +242,7 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_op({'/info': lambda d, q: info(), '/dns': lambda d, q: {'records': zone(allowed(q.partition('d=')[2]))}})
 
     def do_POST(self):
-        self.handle_op({'/dns': lambda d, q: dns(d), '/route': lambda d, q: route(d), '/egress': lambda d, q: egress(d)})
+        self.handle_op({'/dns': lambda d, q: dns(d), '/route': lambda d, q: route(d), '/egress': lambda d, q: egress(d), '/client': lambda d, q: client(d)})
 
 
 class Server(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):

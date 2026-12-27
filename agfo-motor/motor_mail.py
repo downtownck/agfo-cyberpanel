@@ -212,6 +212,9 @@ def setup(name):
 
     conf = json.loads(core.CONF.read_text())
     conf['mail_host'] = name
+    if GATE.exists():  # Outlook ve telefon portlari ana makinede acilir
+        conf['mail_ports'] = gate('GET', '/info')['client']
+        gate('POST', '/client', {'on': True})
     core.write(core.CONF, json.dumps(conf))
 
     # Dovecot: sistem kullanicilariyla giris kapali
@@ -560,6 +563,7 @@ def remove(confirm):
         for name in gate('GET', '/info')['domains']:
             gate('POST', '/route', {'domain': name, 'on': False})
         gate('POST', '/egress', {'on': False})
+        gate('POST', '/client', {'on': False})
     if web and web.get('kind') == 'Webmail':
         (core.STATE / (web['domain'] + '.json')).unlink()
         core.reload_web()
@@ -584,6 +588,7 @@ def remove(confirm):
     conf = json.loads(core.CONF.read_text())
     conf.pop('mail_host', None)
     conf.pop('webmail', None)
+    conf.pop('mail_ports', None)
     core.write(core.CONF, json.dumps(conf))
     return {'ok': True, 'backup': str(folder)}
 
