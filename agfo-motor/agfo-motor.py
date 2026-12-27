@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import motor_mail as mail
 
-VERSION = '0.5.3'
+VERSION = '0.6.0'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
@@ -872,6 +872,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.job('Site açma', lambda: [create(**a) for a in args])
             if path == '/mail/install':
                 return self.job('Mail kurulumu', lambda: [mail.install(data)])
+            if path == '/mail/host':
+                return self.job('Mail adı ve sertifikası', lambda: [mail.own_host(data.get('domain'))])
             if path == '/mail/remove':
                 return self.job('Mail kaldırma', lambda: [mail.remove(data.get('confirm'))])
             if path == '/mail/do':
@@ -957,6 +959,10 @@ def main():
             x.add_argument('version')
     x = sub.add_parser('mail-setup')
     x.add_argument('host')
+    x = sub.add_parser('mail-host')
+    x.add_argument('host')
+    x = sub.add_parser('acme-hook')
+    x.add_argument('op', choices=['add', 'remove'])
     x = sub.add_parser('mail-remove')
     x.add_argument('host')
     x = sub.add_parser('webmail-setup')
@@ -973,8 +979,10 @@ def main():
         elif a.cmd == 'list':
             for r in inventory()['netcup']['rows']:
                 print('%-32s %-10s PHP %s%s' % (r['domain'], 'WordPress' if r['wordpress'] else r['kind'] or r['web_mode'] or 'site', r['php'], '' if r['deletable'] else '  korunan'))
-        elif a.cmd in ('mail-setup', 'webmail-setup', 'mail-remove'):
-            print(json.dumps({'mail-setup': mail.setup, 'webmail-setup': mail.webmail_setup, 'mail-remove': mail.remove}[a.cmd](a.host), ensure_ascii=False))
+        elif a.cmd == 'acme-hook':
+            mail.acme_hook(a.op)
+        elif a.cmd in ('mail-setup', 'webmail-setup', 'mail-remove', 'mail-host'):
+            print(json.dumps({'mail-setup': mail.setup, 'webmail-setup': mail.webmail_setup, 'mail-remove': mail.remove, 'mail-host': mail.own_host}[a.cmd](a.host), ensure_ascii=False))
         elif a.cmd in ('php', 'ssl', 'show'):
             print(json.dumps({'php': lambda: set_php(a.domain, a.version), 'ssl': lambda: set_ssl(a.domain), 'show': lambda: site(a.domain)}[a.cmd](), ensure_ascii=False))
         elif a.cmd == 'create':

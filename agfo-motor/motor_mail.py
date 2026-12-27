@@ -31,7 +31,7 @@ HOST = re.compile(r'^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$
 MODES = ('off', 'direct', 'relay')
 MASTER = Path('/etc/dovecot/agfo-master')
 SNAPPY = ('3.3.3', 'fc94480050e3d8a4dea4911561444a09ca881f17a46e527fa75ff830217ab88d')
-PACKAGES = ['postfix', 'dovecot-imapd', 'dovecot-lmtpd', 'dovecot-sieve', 'rspamd', 'nftables']
+PACKAGES = ['postfix', 'dovecot-imapd', 'dovecot-lmtpd', 'dovecot-sieve', 'rspamd', 'nftables', 'bind9-dnsutils']
 
 DOVECOT = '''# AGFO Motor
 protocols = imap lmtp
@@ -272,7 +272,7 @@ def setup(name):
         gate('POST', '/egress', {'on': d['out']['mode'] == 'direct'})
     hook = Path('/etc/letsencrypt/renewal-hooks/deploy/agfo-mail')
     if hook.parent.is_dir():  # yenilenen sertifikayi mail de alsin
-        core.write(hook, '#!/bin/sh\nsystemctl reload postfix dovecot\n', 0o755)
+        core.write(hook, '#!/bin/sh\npostmap -F hash:%s/sni\nsystemctl reload postfix dovecot\n' % PF, 0o755)
     for s in ('rspamd', 'dovecot', 'postfix'):
         core.run(['systemctl', 'enable', '--quiet', s], 60)
         core.run(['systemctl', 'restart', s], 120)
@@ -401,6 +401,11 @@ def apply(d):
             users.append('%s@%s:%s' % (local, name, a['hash']))
         for local, to in sorted(x['aliases'].items()):
             aliases.append('%s@%s %s' % (local, name, ', '.join(to)))
+    sni = [(x['host'], core.certificate(x['host'])) for x in d['domains'].values() if x.get('host') and x.get('provider', 'self') == 'self']
+    sni = sorted((h, c) for h, c in sni if c)
+    core.write('/etc/dovecot/conf.d/98-agfo-adlar.conf', ''.join('local_name %s {\n  ssl_cert = <%s/fullchain.pem\n  ssl_key = <%s/privkey.pem\n}\n' % (h, c, c) for h, c in sni), 0o644)
+    core.write(PF / 'sni', ''.join('%s %s/privkey.pem %s/fullchain.pem\n' % (h, c, c) for h, c in sni), 0o600)
+    core.run(['postmap', '-F', 'hash:%s/sni' % PF])
     for f, rows in (('domains', domains), ('mailboxes', boxes), ('aliases', aliases)):
         core.write(PF / f, ''.join(r + '\n' for r in rows), 0o644)
     core.write(USERS, ''.join(u + '\n' for u in users), 0o640)
@@ -408,12 +413,13 @@ def apply(d):
     out = d['out']
     relay = '[%s]:%d' % (out['host'], out['port']) if out['mode'] == 'relay' else ''
     core.write(PF / 'sasl', '%s %s:%s\n' % (relay, out['user'], out['password']) if relay else '', 0o600)
-    core.run(['postconf', '-e',
+    core.run(['postconf', '-e', 'tls_server_sni_maps=hash:%s/sni' % PF,
               'default_transport=' + ('error:5.7.1 Bu sunucudan disariya mail kapali' if out['mode'] == 'off' else 'smtp'), 'relayhost=' + relay,
               'smtp_sasl_auth_enable=' + ('yes' if relay else 'no'), 'smtp_sasl_password_maps=' + ('texthash:%s/sasl' % PF if relay else ''),
               'smtp_sasl_security_options=noanonymous', 'smtp_tls_security_level=' + ('encrypt' if relay else 'may')])
     if subprocess.run(['systemctl', 'is-active', '--quiet', 'postfix']).returncode == 0:
         core.run(['postfix', 'reload'], 30)
+        core.run(['systemctl', 'reload', 'dovecot'], 30)
         sync(d)
 
 
@@ -476,6 +482,51 @@ def zone(data):
     return {'domain': name, 'here': here, 'records': gate('GET', '/dns?d=' + name)['records'] if here else [], 'self': needed(name)}
 
 
+# --- Alan adinin kendi mail sunucusu adi: mail.<alan adi> ---------------------------
+
+def own_host(name):
+    """mail.<alan adi> icin DNS kaydi ve sertifika; Outlook ve telefon bu adla baglanir."""
+    name = core.domain(name)
+    owned(state(), name)
+    if name not in net()['dns']:
+        raise core.Blocked(name + ' DNS kaydı buradan yönetilmiyor')
+    h, ip = 'mail.' + name, gate('GET', '/info')['client_ip']
+    now = [r for r in gate('GET', '/dns?d=' + name)['records'] if r['name'] == h and r['type'] in ('A', 'AAAA', 'CNAME')]
+    if not now:
+        gate('POST', '/dns', {'domain': name, 'add': [{'name': h, 'type': 'A', 'content': ip}]})
+    elif [(r['type'], r['content']) for r in now] != [('A', ip)]:
+        raise core.Blocked(h + ' zaten başka bir yere yönlendirilmiş')
+    if not core.certificate(h):
+        mail, me = core.config().get('email') or '', '/usr/bin/python3 -B %s acme-hook ' % Path(core.__file__).resolve()
+        core.run(['certbot', 'certonly', '--non-interactive', '--agree-tos', *(['--email', mail] if mail else ['--register-unsafely-without-email']), '--manual', '--preferred-challenges', 'dns',
+                  '--manual-auth-hook', me + 'add', '--manual-cleanup-hook', me + 'remove', '--cert-name', h, '-d', h], 600)
+    commit(lambda d: d['domains'][name].__setitem__('host', h))
+    return {'ok': True, 'domain': name, 'host': h}
+
+
+def acme_hook(op):
+    """certbot cagirir (yenilemede de): dogrulama kaydini yazar ve iki ad sunucusunda gorunmesini bekler, sonra siler."""
+    h, word = core.domain(os.environ['CERTBOT_DOMAIN']), os.environ['CERTBOT_VALIDATION']
+    name, rec = h.partition('.')[2], {'name': '_acme-challenge.' + h, 'type': 'TXT', 'content': word}
+    gate('POST', '/dns', {'domain': name, ('add' if op == 'add' else 'remove'): [rec]})
+    if op != 'add':
+        return
+    servers = core.run(['dig', '+short', 'NS', name], 30).split()
+    for _ in range(60):
+        if servers and all(word in subprocess.run(['dig', '+short', '+time=3', '+tries=1', '@' + s, rec['name'], 'TXT'], stdout=subprocess.PIPE, text=True).stdout for s in servers):
+            return
+        time.sleep(2)
+    raise core.Blocked('Doğrulama kaydı ad sunucularında görünmedi')
+
+
+def drop_host(name, x):
+    h = x.pop('host', None)
+    if h and GATE.exists() and name in net()['dns']:
+        old = [r for r in gate('GET', '/dns?d=' + name)['records'] if r['name'] == h and r['type'] == 'A']
+        if old:
+            gate('POST', '/dns', {'domain': name, 'remove': old})
+
+
 # --- Islemler ---------------------------------------------------------------------
 
 def client():
@@ -489,7 +540,7 @@ def info():
         suffix = core.config().get('preview_suffix') or ''
         return {'ready': False, 'suggest': {'host': 'posta.' + suffix, 'webmail': 'webmail.' + suffix} if suffix else {'host': '', 'webmail': ''}}
     d, n = state(), net()
-    rows = [{'domain': name, 'provider': x.get('provider', 'self'), 'relay': x.get('relay', ''), 'dns_here': name in n['dns'],
+    rows = [{'domain': name, 'provider': x.get('provider', 'self'), 'relay': x.get('relay', ''), 'host': x.get('host') or host(), 'own_host': bool(x.get('host')), 'dns_here': name in n['dns'],
              'accounts': [{'email': '%s@%s' % (a, name), 'size': core.size(BOX / name / a)} for a in sorted(x['accounts'])],
              'aliases': [{'email': '%s@%s' % (a, name), 'to': to} for a, to in sorted(x['aliases'].items())]} for name, x in sorted(d['domains'].items())]
     sites = {r['domain'] for r in core.records() if r.get('kind') not in ('Panel', 'Webmail')}
@@ -510,6 +561,8 @@ def domain_set(data):
     def change(d):
         x = d['domains'].setdefault(name, {'accounts': {}, 'aliases': {}})
         x.update(provider=provider, relay=relay)
+        if provider != 'self':
+            drop_host(name, x)
     old = state()
     commit(change)
     if (drop or add) and name in net()['dns']:
@@ -532,6 +585,7 @@ def domain_remove(data):
             raise core.Blocked(name + ' listede yok')
         if x['accounts'] or x['aliases']:
             raise core.Blocked('Önce adresleri ve yönlendirmeleri silin')
+        drop_host(name, x)
         del d['domains'][name]
     commit(change)
     return {'ok': True}
@@ -560,6 +614,8 @@ def remove(confirm):
     os.chmod(str(folder / 'mail.tar.gz'), 0o600)
     core.run(['tar', 'tzf', str(folder / 'mail.tar.gz')], 1800)
     if GATE.exists():
+        for name, x in state()['domains'].items():
+            drop_host(name, x)
         for name in gate('GET', '/info')['domains']:
             gate('POST', '/route', {'domain': name, 'on': False})
         gate('POST', '/egress', {'on': False})
@@ -611,7 +667,7 @@ def account(data, new):
     commit(change)
     if not new:
         subprocess.run(['doveadm', 'kick', '%s@%s' % (local, name)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    return {'email': '%s@%s' % (local, name), 'host': host(), 'client': client(), **({'password': word} if made else {})}
+    return {'email': '%s@%s' % (local, name), 'host': state()['domains'][name].get('host') or host(), 'client': client(), **({'password': word} if made else {})}
 
 
 def account_delete(data):

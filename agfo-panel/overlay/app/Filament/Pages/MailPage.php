@@ -203,7 +203,13 @@ class MailPage extends Page
                     }
                 }
                 $this->send('domain-set', ['domain' => $d, 'provider' => $data['provider'], 'relay' => (string) ($data['relay'] ?? ''), 'remove' => $drop, 'add' => $add],
-                    fn (array $r) => Notification::make()->success()->title($d)->body($r['dns'] ? 'Kaydedildi, DNS yazıldı' : ($p['here'] ? 'Kaydedildi' : 'Kaydedildi. DNS kayıtları elle girilmeli.'))->send());
+                    function (array $r) use ($d, $p, $data): void {
+                        Notification::make()->success()->title($d)->body($r['dns'] ? 'Kaydedildi, DNS yazıldı' : ($p['here'] ? 'Kaydedildi' : 'Kaydedildi. DNS kayıtları elle girilmeli.'))->send();
+                        $x = collect(Motor::get('/mail')['domains'] ?? [])->firstWhere('domain', $d);
+                        if ($p['here'] && $data['provider'] === 'self' && empty($x['own_host'])) { // mail.<alan adi> ve sertifikasi
+                            $this->start('/mail/host', ['domain' => $d]);
+                        }
+                    });
             });
     }
 
@@ -263,7 +269,7 @@ class MailPage extends Page
     {
         return Action::make('setup')->label('Kurulum')->link()->color('gray')->icon('heroicon-o-device-phone-mobile')->modalWidth('md')
             ->modalHeading(fn (array $arguments): string => $arguments['e'])
-            ->modalContent(fn (array $arguments) => view('filament.pages.mail-setup', ['rows' => $this->settings($arguments['e'], $this->m)]))
+            ->modalContent(fn (array $arguments) => view('filament.pages.mail-setup', ['rows' => $this->settings($arguments['e'], ['host' => collect($this->m['domains'] ?? [])->firstWhere('domain', explode('@', $arguments['e'])[1] ?? '')['host'] ?? ''] + $this->m)]))
             ->modalSubmitAction(false)->modalCancelActionLabel('Kapat');
     }
 

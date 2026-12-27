@@ -14,13 +14,13 @@ import time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 CONF = Path(os.environ.get('AGFO_KAPI_CONF', '/etc/agfo/mail-kapi.json'))
 SOCK = Path('/run/agfo-mail-kapi/api.sock')
 STATE = Path(os.environ.get('AGFO_KAPI_STATE', '/var/lib/agfo/mail-kapi'))
 PF = Path('/etc/postfix')
 LOCK = threading.Lock()
-SUB = re.compile(r'^(_dmarc|autoconfig|autodiscover|link|em[a-z0-9-]{1,30}|[a-z0-9][a-z0-9-]{0,62}\._domainkey)$')
+SUB = re.compile(r'^(_dmarc|_acme-challenge\.mail|autoconfig|autodiscover|link|em[a-z0-9-]{1,30}|[a-z0-9][a-z0-9-]{0,62}\._domainkey)$')
 HOST = re.compile(r'^(?=.{1,253}$)([a-z0-9_]([a-z0-9_-]*[a-z0-9])?\.)+[a-z]{2,63}$')
 MAILBOX = re.compile(r'^[a-z0-9][a-z0-9._-]{0,63}$')
 
@@ -70,6 +70,8 @@ def zone(d):
 
 def check(d, r):
     name, kind, v, prio = str(r.get('name') or '').lower(), r.get('type'), str(r.get('content') or ''), int(r.get('prio') or 0)
+    if kind == 'A' and name == 'mail.' + d and v == conf()['ts_ip']:  # mail programlarinin baglandigi ad
+        return {'name': name, 'type': kind, 'content': v, 'prio': 0}
     if not (name == d and kind in ('MX', 'TXT')) and not (name.endswith('.' + d) and SUB.fullmatch(name[:-len(d) - 1]) and kind in ('TXT', 'CNAME')):
         raise No('Bu kayıt mail kaydı değil: %s %s' % (name[:80], str(kind)[:8]))
     if kind == 'TXT' and not (0 < len(v) <= 2000 and all(32 <= ord(c) < 127 for c in v)):
@@ -83,6 +85,8 @@ def stored(r):
     if r['type'] == 'TXT':
         v = r['content'].replace('\\', '\\\\').replace('"', '\\"')
         return ' '.join('"%s"' % v[i:i + 250] for i in range(0, len(v), 250))
+    if r['type'] == 'A':
+        return r['content']
     v = r['content'] if r['content'] == '.' else r['content'].rstrip('.') + '.'
     return '%d %s' % (r['prio'], v) if r['type'] == 'MX' else v
 
@@ -206,7 +210,7 @@ def client(data):
 
 def info():
     c = conf()
-    return {'version': VERSION, **{k: c[k] for k in ('domains', 'ip', 'mx', 'relay_ip', 'client')}}
+    return {'version': VERSION, 'client_ip': c['ts_ip'], **{k: c[k] for k in ('domains', 'ip', 'mx', 'relay_ip', 'client')}}
 
 
 class Handler(BaseHTTPRequestHandler):
