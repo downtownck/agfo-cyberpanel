@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Controllers\AiApiController;
 use App\Http\Controllers\AiKeysController;
 use App\Http\Controllers\AiTestController;
+use App\Support\Ready;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
@@ -40,5 +41,6 @@ class AgfoServiceProvider extends ServiceProvider
 
         FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'
             .asset('css/agfo/theme.css').'?v='.@filemtime(public_path('css/agfo/theme.css')).'">');
+        FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => Ready::css());
     }
 }

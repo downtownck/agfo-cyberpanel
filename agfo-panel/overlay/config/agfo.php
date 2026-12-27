@@ -10,4 +10,6 @@ return [
     'dc_url' => env('AGFO_DC_URL', 'https://agfo.net.tr'),
     // Tailscale'de olsa da kabul edilmeyen adresler (sunucularin kendileri), virgulle.
     'ts_deny' => env('AGFO_TS_DENY', ''),
+    // Hazir ekranlar, virgulle; bos ise her sey acik (App\Support\Ready).
+    'ready' => env('AGFO_READY', ''),
 ];
