@@ -7,11 +7,13 @@ CyberPanel's delete keeps the Maildir on disk, so a deleted address can be
 recreated with its mail intact.
 """
 
+import json
 import os
 import re
 import secrets
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import mail_config
@@ -21,7 +23,8 @@ from mail_template import MailError, domain
 LOCAL_PART = re.compile(r'^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$')
 VMAIL = Path('/home/vmail')
 MIN_PASSWORD = 12
-OPS = ('list', 'create', 'password', 'delete', 'webmail')
+OPS = ('list', 'create', 'password', 'delete', 'webmail', 'probe')
+OWN_NAMES = Path('/var/lib/agfo/webmail-sync.json')
 WEBMAIL_CONFIG = Path('/etc/agfo/webmail.json')
 CONFIRM = {'create': 'CREATE-MAILBOX', 'password': 'CHANGE-MAILBOX-PASSWORD', 'delete': 'DELETE-MAILBOX'}
 
@@ -95,6 +98,40 @@ def _cli(arguments):
     return restored
 
 
+def own_host(name):
+    """mail.<domain> when AGFO Webmail has set it up with a certificate on this server, else None."""
+    try:
+        own = json.loads(OWN_NAMES.read_text(encoding='utf-8')).get('own') or []
+    except (OSError, ValueError, AttributeError):
+        own = []
+    return 'mail.' + name if name in own else None
+
+
+def probe(value):
+    """Send one message to an existing mailbox inside this server, see it arrive, then remove it."""
+    email, user, name = address(value)
+    if email not in mail_template.mailbox_list(name):
+        raise MailError('Adres bu sunucuda yok')
+    mark = secrets.token_hex(12)
+    text = ('From: postmaster@%s\nTo: %s\nSubject: AGFO deneme\nMessage-ID: <%s@%s>\nDate: %s\nX-AGFO-Test: %s\n\nDeneme maili.\n'
+            % (name, email, mark, name, time.strftime('%a, %d %b %Y %H:%M:%S +0000', time.gmtime()), mark))
+    start = time.time()
+    sent = subprocess.run(['sendmail', '-f', 'postmaster@' + name, email], input=text, text=True, timeout=30,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if sent.returncode:
+        raise MailError('Deneme maili sunucuya verilemedi')
+    while time.time() - start < 25:
+        time.sleep(0.5)
+        for folder in ('INBOX', 'Junk', 'Spam'):
+            query = ['-u', email, 'mailbox', folder, 'header', 'X-AGFO-Test', mark]
+            seen = subprocess.run(['doveadm', 'fetch', '-u', email, 'hdr'] + query[2:], text=True, timeout=15,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout
+            if mark in seen:
+                subprocess.run(['doveadm', 'expunge'] + query, timeout=15, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return {'op': 'probe', 'email': email, 'seconds': round(time.time() - start, 1), 'signed': 'DKIM-Signature:' in seen}
+    raise MailError('Deneme maili 25 saniyede kutuya düşmedi')
+
+
 def listing(name):
     name = domain(name)
     state = mail_template.cyberpanel_domain(name)
@@ -103,7 +140,7 @@ def listing(name):
         user = email.split('@', 1)[0]
         folder = VMAIL / name / user
         rows.append({'email': email, 'size': _size(folder) if folder.is_dir() and not folder.is_symlink() else 0})
-    return {'domain': name, 'registered': bool(state['registered']), 'accounts': rows}
+    return {'domain': name, 'registered': bool(state['registered']), 'accounts': rows, 'mail_host': own_host(name)}
 
 
 def run(data):
@@ -114,6 +151,8 @@ def run(data):
         return listing(data.get('domain', ''))
     if op == 'webmail':
         return webmail_link(data.get('email'))
+    if op == 'probe':
+        return probe(data.get('email'))
     if data.get('confirm') != CONFIRM[op]:
         raise MailError('Bu işlem için açık onay gerekir')
     email, user, name = address(data.get('email'))
@@ -152,7 +191,6 @@ def webmail_link(value):
         raise MailError('Adres bu sunucuda yok')
     if not WEBMAIL_CONFIG.is_file() or WEBMAIL_CONFIG.is_symlink():
         raise MailError('Bu sunucuda webmail kurulu değil')
-    import json
     cfg = json.loads(WEBMAIL_CONFIG.read_text(encoding='utf-8'))
     url, script, run_as, php = (str(cfg.get(key) or '') for key in ('url', 'sso_script', 'user', 'php'))
     if not url.startswith('https://') or not script or not run_as or not php:

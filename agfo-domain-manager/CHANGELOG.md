@@ -1,3 +1,9 @@
+## 0.8.4 — 2026-12-27
+
+- `op=list` alan adının kendi mail adını (`mail_host`) da döndürür (AGFO Webmail 1.1.0 hazırladıysa).
+- `op=probe`: var olan adrese sunucu içinden deneme maili; geliş süresi ve DKIM imzası döner, mail silinir.
+- 0.8.3'ün tüm işlevleri korunur.
+
 ## 0.8.3 — 2026-12-10
 
 - Panel kilitlenmesi düzeltildi: sessiz kalan tek bir bağlantı TLS el sıkışmasında bütün paneli durdurabiliyordu. El sıkışma artık bağlantının kendi iş parçacığında, 10 sn sınırla yapılır.

@@ -52,6 +52,18 @@ class MailboxTests(unittest.TestCase):
         result = mailboxes.run({'op': 'list', 'domain': 'Example.Test'})
         self.assertEqual(result['accounts'], [{'email': 'info@example.test', 'size': 0}])
 
+    def test_list_reports_own_mail_name_only_when_ready(self):
+        path = Path(self.temporary.name) / 'own.json'
+        with patch.object(mailboxes, 'OWN_NAMES', path):
+            self.assertIsNone(mailboxes.run({'op': 'list', 'domain': 'example.test'})['mail_host'])
+            path.write_text('{"own": ["example.test"]}')
+            self.assertEqual(mailboxes.run({'op': 'list', 'domain': 'example.test'})['mail_host'], 'mail.example.test')
+
+    def test_probe_refuses_unknown_mailbox(self):
+        with self.assertRaises(mail_template.MailError):
+            mailboxes.run({'op': 'probe', 'email': 'yok@example.test'})
+        mailboxes.subprocess.run.assert_not_called()
+
     def test_create_generates_password_once(self):
         result = mailboxes.run({'op': 'create', 'email': 'satis@example.test', 'confirm': 'CREATE-MAILBOX'})
         self.assertTrue(result['generated'])
