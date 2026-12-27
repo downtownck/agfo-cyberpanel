@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = '0.1.0'
+VERSION = '0.1.1'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
@@ -392,10 +392,22 @@ def delete(name, confirm):
     except Blocked:
         write(path, kept)
         raise
+    write_cron()
     for db in r['databases']:
         sql("DROP DATABASE IF EXISTS `%s`; DROP USER IF EXISTS '%s'@'localhost';" % (db, db))
     remove_files(r)
     return {'domain': r['domain'], 'ok': True, 'mode': 'delete', 'backup': str(folder), 'dumped': r['databases']}
+
+
+def write_cron():
+    rows = [r for r in records() if r['mode'] == 'wordpress' and not r.get('protected')]
+    path = Path('/etc/cron.d/agfo-wp-cron')
+    if not rows:
+        with contextlib.suppress(FileNotFoundError):
+            path.unlink()
+        return
+    write(path, '# AGFO Motor\n' + ''.join('*/5 * * * * %s cd %s && %s wp-cron.php >/dev/null 2>&1\n' % (
+        r['user'], r['root'], LSWS / ('lsphp' + r['php'].replace('.', '')) / 'bin/php') for r in rows), 0o644)
 
 
 # --- WordPress ----------------------------------------------------------------
@@ -471,8 +483,7 @@ def wp_install(data):
         raise
     r['mode'] = 'wordpress'
     write(STATE / (r['domain'] + '.json'), json.dumps(r, ensure_ascii=False, indent=1))
-    write('/etc/cron.d/agfo-wp-cron', '# AGFO Motor\n' + ''.join('*/5 * * * * %s cd %s && %s wp-cron.php >/dev/null 2>&1\n' % (
-        x['user'], x['root'], LSWS / ('lsphp' + x['php'].replace('.', '')) / 'bin/php') for x in records() if x['mode'] == 'wordpress' and not x.get('protected')), 0o644)
+    write_cron()
     return {'domain': r['domain'], 'ok': True, 'mode': 'wordpress', 'url': url(r['domain']), 'version': cli('core', 'version'), 'credentials': {'user': admin, 'password': password}}
 
 
