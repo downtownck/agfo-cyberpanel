@@ -77,7 +77,7 @@ def state():
     with concurrent.futures.ThreadPoolExecutor(6) as ex:
         codes = dict(zip(sites, ex.map(site_code, sites)))
     units = [x.split()[0] for x in out("systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--plain")[1].splitlines() if x.split()]
-    watch = re.compile(r"^(agfo-|lscpd|lsws|mariadb|mysql|pdns|postfix|dovecot|fail2ban|crowdsec|docker|tailscaled|ssh)")
+    watch = re.compile(r"^(agfo-(?!cp-)|lscpd|lsws|mariadb|mysql|pdns|postfix|dovecot|fail2ban|crowdsec|docker|tailscaled|ssh)")
     gate = out("agfo-ts-gate", "status")[1].splitlines() if shutil.which("agfo-ts-gate") else []
     cron = [x for x in out("crontab", "-l")[1].splitlines() if x.strip() and not x.startswith("#")]
     zones = out("mysql", "-N", "-e", "select name from cyberpanel.domains order by 1")[1].split()
@@ -102,7 +102,7 @@ def compare(old, new):
     info += ["%s: %s -> %s" % (p, old["php"].get(p, "yok"), v) for p, v in new["php"].items() if old["php"].get(p) != v]
     bad += ["PHP yok: " + p for p in old["php"] if p not in new["php"]]
     bad += ["site %s: %s -> %s" % (d, c, new["sites"].get(d, "ayar yok")) for d, c in old["sites"].items() if new["sites"].get(d) != c]
-    bad += ["hizmet durmus: " + s for s in old["services"] if s not in new["services"]]
+    bad += ["hizmet durmus: " + s for s in old["services"] if s not in new["services"] and not s.startswith("agfo-cp-")]
     bad += ["DNS %s: %s -> %s" % (z, v, new["dns"].get(z)) for z, v in old["dns"].items() if new["dns"].get(z) != v]
     bad += ["izin %s: %s -> %s" % (p, m, new["modes"][p]) for p, m in old["modes"].items() if p in new["modes"] and new["modes"][p] != m]
     if new["panel"] != old["panel"]:
