@@ -86,7 +86,7 @@ RSPAMD = {
     'worker-proxy.inc': 'milter = yes;\ntimeout = 120s;\nupstream "local" {\n  default = yes;\n  self_scan = yes;\n}\n',
     'worker-normal.inc': 'enabled = false;\n',
     'worker-controller.inc': 'enabled = false;\n',
-    'dkim_signing.conf': 'enabled = true;\npath = "/var/lib/rspamd/dkim/$domain.$selector.key";\nselector = "%s";\nsign_authenticated = true;\nsign_local = true;\nuse_domain = "header";\nallow_username_mismatch = true;\n' % SELECTOR,
+    'dkim_signing.conf': 'enabled = true;\npath = "/var/lib/rspamd/dkim/$domain.$selector.key";\nselector = "%s";\nsign_authenticated = true;\nsign_local = true;\nuse_domain = "header";\nuse_esld = false;\nallow_username_mismatch = true;\n' % SELECTOR,
     'milter_headers.conf': 'use = ["x-spam-status", "authentication-results"];\n',
     'actions.conf': 'reject = 15;\nadd_header = 6;\ngreylist = null;\n',
 }
@@ -165,6 +165,7 @@ def setup(name):
     for n, text in RSPAMD.items():
         core.write(Path('/etc/rspamd/local.d') / n, text, 0o644)
 
+    subprocess.run(['systemctl', 'stop', 'postfix'])  # dinleme ayari calisirken degismez
     main = {
         'myhostname': name, 'mydestination': 'localhost', 'mynetworks': '127.0.0.0/8 [::1]/128', 'inet_interfaces': 'all', 'inet_protocols': 'ipv4', 'biff': 'no',
         'smtpd_banner': '$myhostname ESMTP', 'recipient_delimiter': '+', 'mailbox_size_limit': '0', 'virtual_mailbox_limit': '0', 'message_size_limit': '52428800',

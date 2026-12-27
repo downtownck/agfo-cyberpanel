@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import motor_mail as mail
 
-VERSION = '0.3.0'
+VERSION = '0.3.1'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
