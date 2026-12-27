@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import motor_mail as mail
 
-VERSION = '0.4.0'
+VERSION = '0.5.0'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
@@ -810,7 +810,8 @@ class Handler(BaseHTTPRequestHandler):
                 d = json.loads(JOB.read_text()) if JOB.is_file() else {}
                 return self.send(200, dict(site(parse_qs(u.query).get('d', [''])[0]), job=dict(d, busy=LOCK.locked(), result=None)))
             if u.path == '/mail':
-                return self.send(200, mail.info())
+                d = json.loads(JOB.read_text()) if JOB.is_file() else {}
+                return self.send(200, dict(mail.info() if not LOCK.locked() else {'ready': False, 'suggest': {'host': '', 'webmail': ''}}, job=dict(d, busy=LOCK.locked(), result=None)))
             if u.path == '/':
                 return self.send(200, '<meta name="csrf" content="%s">' % s['csrf'])
             if u.path == '/inventory':
@@ -869,6 +870,10 @@ class Handler(BaseHTTPRequestHandler):
                     raise Blocked('Onay gerekli')
                 args = [{k: i.get(k) for k in ('mode', 'php', 'forward', 'status')} | {'name': domain(i.get('domain'))} for i in items]
                 return self.job('Site açma', lambda: [create(**a) for a in args])
+            if path == '/mail/install':
+                return self.job('Mail kurulumu', lambda: [mail.install(data)])
+            if path == '/mail/remove':
+                return self.job('Mail kaldırma', lambda: [mail.remove(data.get('confirm'))])
             if path == '/mail/do':
                 if not LOCK.acquire(blocking=False):
                     raise Blocked('Başka bir iş sürüyor')
@@ -952,6 +957,8 @@ def main():
             x.add_argument('version')
     x = sub.add_parser('mail-setup')
     x.add_argument('host')
+    x = sub.add_parser('mail-remove')
+    x.add_argument('host')
     x = sub.add_parser('webmail-setup')
     x.add_argument('host')
     d = sub.add_parser('delete')
@@ -966,8 +973,8 @@ def main():
         elif a.cmd == 'list':
             for r in inventory()['netcup']['rows']:
                 print('%-32s %-10s PHP %s%s' % (r['domain'], 'WordPress' if r['wordpress'] else r['kind'] or r['web_mode'] or 'site', r['php'], '' if r['deletable'] else '  korunan'))
-        elif a.cmd in ('mail-setup', 'webmail-setup'):
-            print(json.dumps((mail.setup if a.cmd == 'mail-setup' else mail.webmail_setup)(a.host), ensure_ascii=False))
+        elif a.cmd in ('mail-setup', 'webmail-setup', 'mail-remove'):
+            print(json.dumps({'mail-setup': mail.setup, 'webmail-setup': mail.webmail_setup, 'mail-remove': mail.remove}[a.cmd](a.host), ensure_ascii=False))
         elif a.cmd in ('php', 'ssl', 'show'):
             print(json.dumps({'php': lambda: set_php(a.domain, a.version), 'ssl': lambda: set_ssl(a.domain), 'show': lambda: site(a.domain)}[a.cmd](), ensure_ascii=False))
         elif a.cmd == 'create':

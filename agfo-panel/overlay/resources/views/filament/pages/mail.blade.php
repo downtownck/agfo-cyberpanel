@@ -1,8 +1,13 @@
 <x-filament-panels::page>
-    @if ($error !== '')
+    @if ($error !== '' && ! $wait)
         <x-filament::section><p style="margin:0">{{ $error }}</p></x-filament::section>
     @endif
-    @if (! empty($m['ready']))
+    @if ($wait)
+        <div wire:poll.2s="poll"><x-filament::section><p style="margin:0">Çalışıyor…</p></x-filament::section></div>
+    @elseif ($error === '' && empty($m['ready']))
+        <x-filament::section>{{ $this->installAction }}</x-filament::section>
+    @endif
+    @if (! $wait && ! empty($m['ready']))
         @php
             $size = fn (int $b): string => $b < 1000000 ? max(1, (int) round($b / 1000)).' KB' : number_format($b / 1000000, 1, ',', '.').' MB';
             $row = 'display:flex;gap:.75rem;flex-wrap:wrap;align-items:center';
@@ -14,11 +19,15 @@
                 <dt>SMTP</dt><dd style="margin:0">{{ $m['host'] }}:587 STARTTLS</dd>
                 <dt>Dışarıya gönderim</dt><dd style="margin:0">{{ $this->outLabel() }}</dd>
             </dl>
-            <div style="{{ $row }}">{{ $this->domainAddAction }}{{ $this->outAction }}</div>
+            <div style="{{ $row }}">{{ $m['free'] ? $this->providerAction : '' }}{{ $this->outAction }}{{ $this->removeAction }}</div>
         </x-filament::section>
 
+        @php($names = \App\Filament\Pages\MailPage::providers())
         @foreach ($m['domains'] as $x)
+            @php($self = $x['provider'] === 'self')
             <x-filament::section :heading="$x['domain']" wire:key="d-{{ $x['domain'] }}">
+                <p style="margin:0 0 .5rem;opacity:.7">{{ $names[$x['provider']] ?? $x['provider'] }}{{ $x['dns_here'] ? '' : ' · DNS başka yerde' }}</p>
+                @if ($self)
                 @forelse ($x['accounts'] as $a)
                     <div style="{{ $line }}" wire:key="a-{{ $a['email'] }}">
                         <span style="font-weight:600;overflow-wrap:anywhere">{{ $a['email'] }}</span>
@@ -36,16 +45,19 @@
                 @empty
                     <p style="margin:0">Adres yok.</p>
                 @endforelse
-                @foreach ($x['aliases'] as $a)
+                @endif
+                @foreach ($self ? $x['aliases'] : [] as $a)
                     <div style="{{ $line }}" wire:key="y-{{ $a['email'] }}">
                         <span style="overflow-wrap:anywhere">{{ $a['email'] }} → {{ implode(', ', $a['to']) }}</span>
                         <span style="margin-left:auto">{{ ($this->aliasDeleteAction)(['e' => $a['email']]) }}</span>
                     </div>
                 @endforeach
                 <div style="{{ $row }};margin-top:1.25rem">
-                    {{ ($this->accountAddAction)(['d' => $x['domain']]) }}
-                    {{ ($this->aliasAction)(['d' => $x['domain']]) }}
-                    {{ ($this->dnsAction)(['d' => $x['domain']]) }}
+                    @if ($self)
+                        {{ ($this->accountAddAction)(['d' => $x['domain']]) }}
+                        {{ ($this->aliasAction)(['d' => $x['domain']]) }}
+                    @endif
+                    {{ ($this->providerAction)(['d' => $x['domain']]) }}
                     @if (! $x['accounts'] && ! $x['aliases'])
                         {{ ($this->domainRemoveAction)(['d' => $x['domain']]) }}
                     @endif

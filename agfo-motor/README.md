@@ -14,3 +14,7 @@ Panelin ekranlarıyla Domain Manager'ın dilinde konuşur, yalnız `127.0.0.1` d
 - Ayar: `/etc/agfo/motor.json` (`token`, `port`, `preview_suffix`, `preview_port`), 0600.
 - Kayıt: `/var/lib/agfo/sites/<alan adı>.json`. Kaydı olmayan ya da `protected` işaretli siteye dokunulmaz.
 - Silinen sitenin yedeği: `/var/lib/agfo/site-archives/<alan adı>/`.
+
+## Mail kapısı (`kapi/`)
+
+Motor bir kutunun içindeyse DNS, gelen 25 ve çıkış izni ana makinededir. `agfo-mail-kapi` ana makinede çalışır; kutu ona yalnız `/var/lib/agfo/mail-kapi.sock` üzerinden ulaşır, ağ portu açmaz. Yalnız `/etc/agfo/mail-kapi.json` içindeki alan adlarının mail kayıtlarını değiştirir, önce bölgenin yedeğini alır. Kapı yoksa motor sunucunun doğrudan internette olduğunu varsayar.

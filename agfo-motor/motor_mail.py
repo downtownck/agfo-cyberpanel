@@ -1,12 +1,14 @@
 """AGFO Motor, mail: Postfix + Dovecot + Rspamd. Kayit /var/lib/agfo/mail.json; ayar dosyalari buradan uretilir."""
 import contextlib
 import hashlib
+import http.client
 import json
 import os
 import pwd
 import re
 import secrets
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -20,13 +22,16 @@ BOX = Path('/var/vmail')
 PF = Path('/etc/postfix/agfo')
 USERS = Path('/etc/dovecot/agfo-users')
 DKIM = Path('/var/lib/rspamd/dkim')
-SELECTOR = 'agfo'
+SELECTOR = 'default'
+GATE = Path('/var/lib/agfo/mail-kapi.sock')
+PROVIDERS = ('self', 'm365', 'google', 'purelymail', 'cybermail', 'mxroute', 'migadu', 'none')
+RELAYS = ('', 'ses', 'brevo', 'smtp2go', 'mailgun')
 LOCAL = re.compile(r'^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$')
 HOST = re.compile(r'^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$')
 MODES = ('off', 'direct', 'relay')
 MASTER = Path('/etc/dovecot/agfo-master')
 SNAPPY = ('3.3.3', 'fc94480050e3d8a4dea4911561444a09ca881f17a46e527fa75ff830217ab88d')
-PACKAGES = ['postfix', 'dovecot-imapd', 'dovecot-lmtpd', 'dovecot-sieve', 'rspamd']
+PACKAGES = ['postfix', 'dovecot-imapd', 'dovecot-lmtpd', 'dovecot-sieve', 'rspamd', 'nftables']
 
 DOVECOT = '''# AGFO Motor
 protocols = imap lmtp
@@ -130,9 +135,47 @@ def split(email):
 
 
 def owned(d, name):
-    if name not in d['domains']:
+    if d['domains'].get(name, {}).get('provider', 'self') != 'self' or name not in d['domains']:
         raise core.Blocked(name + ' için mail açık değil')
     return d['domains'][name]
+
+
+# --- Ana makine: kutudaysak DNS, gelen yol ve cikis izni oradan istenir ------------
+
+class Unix(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(90)
+        self.sock.connect(str(GATE))
+
+
+def gate(method, path, data=None):
+    c = Unix('kapi')
+    try:
+        c.request(method, path, json.dumps(data) if data is not None else None, {'Content-Type': 'application/json'})
+        r = c.getresponse()
+        out = json.loads(r.read())
+    except (OSError, ValueError, http.client.HTTPException):
+        raise core.Blocked('Ana makinenin mail kapısı yanıt vermedi') from None
+    finally:
+        c.close()
+    if r.status != 200:
+        raise core.Blocked(str(out.get('error') or 'Ana makine isteği reddetti'))
+    return out
+
+
+def net():
+    """Disaridan gorunen adres ve adlar. Kapi yoksa sunucu dogrudan internettedir."""
+    if GATE.exists():
+        i = gate('GET', '/info')
+        return {'gate': True, 'ip': i['ip'], 'mx': i['mx'], 'helo': i['mx'], 'relay_ip': i['relay_ip'], 'dns': i['domains']}
+    m = re.search(r'src (\S+)', core.run(['ip', '-4', 'route', 'get', '1.1.1.1'], 10))
+    ip, name = m.group(1) if m else '', host()
+    with contextlib.suppress(OSError):  # gonderirken kayitli adimizi soyleriz
+        ptr = socket.gethostbyaddr(ip)[0].lower()
+        if socket.gethostbyname(ptr) == ip:
+            name = ptr
+    return {'gate': False, 'ip': ip, 'mx': host(), 'helo': name, 'relay_ip': '', 'dns': []}
 
 
 # --- Kurulum (bir kez; yeniden calistirilabilir) --------------------------------
@@ -182,7 +225,17 @@ def setup(name):
         core.write(Path('/etc/rspamd/local.d') / n, text, 0o644)
 
     subprocess.run(['systemctl', 'stop', 'postfix'])  # dinleme ayari calisirken degismez
+    n = net()
+    core.write('/etc/rspamd/local.d/options.inc', 'local_addrs = ["127.0.0.0/8", "::1"];\n', 0o644)
+    core.write('/etc/rspamd/local.d/external_relay.conf', 'rules {\n  AGFO_ANA_MAKINE {\n    strategy = "ip_map";\n    ip_map = ["%s"];\n  }\n}\n' % n['relay_ip'] if n['relay_ip'] else 'enabled = false;\n', 0o644)
+    # Disariya 25'ten yalniz mail programi cikar; siteler cikamaz
+    core.write('/etc/agfo/mail-cikis.nft', 'table inet agfo_mail\ndelete table inet agfo_mail\ntable inet agfo_mail {\n  chain output {\n    type filter hook output priority 0;\n    oifname "lo" accept\n    tcp dport 25 meta skuid != %d reject\n  }\n}\n' % pwd.getpwnam('postfix').pw_uid)
+    core.write('/etc/systemd/system/agfo-mail-cikis.service', '[Unit]\nDescription=AGFO: 25 numarali porttan yalniz mail programi cikar\nAfter=network.target\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f /etc/agfo/mail-cikis.nft\n[Install]\nWantedBy=multi-user.target\n', 0o644)
+    core.run(['systemctl', 'daemon-reload'], 60)
+    core.run(['systemctl', 'enable', '--quiet', 'agfo-mail-cikis'], 60)
+    core.run(['systemctl', 'restart', 'agfo-mail-cikis'], 60)
     main = {
+        'smtp_helo_name': n['helo'], 'authorized_submit_users': 'root', 'smtp_address_preference': 'ipv4',
         'myhostname': name, 'mydestination': 'localhost', 'mynetworks': '127.0.0.0/8 [::1]/128', 'inet_interfaces': 'all', 'inet_protocols': 'ipv4', 'biff': 'no',
         'smtpd_banner': '$myhostname ESMTP', 'recipient_delimiter': '+', 'mailbox_size_limit': '0', 'virtual_mailbox_limit': '0', 'message_size_limit': '52428800',
         'virtual_mailbox_domains': 'texthash:%s/domains' % PF, 'virtual_mailbox_maps': 'texthash:%s/mailboxes' % PF, 'virtual_alias_maps': 'texthash:%s/aliases' % PF,
@@ -200,14 +253,19 @@ def setup(name):
                        'smtpd_sender_restrictions': 'reject_sender_login_mismatch', 'smtpd_relay_restrictions': 'permit_sasl_authenticated,reject'}.items():
             core.run(['postconf', '-P', '%s/inet/%s=%s' % (service, k, val)])
     d = state()
+    if not STATE.is_file():
+        d['out'] = {'mode': 'direct'}
     save(d)
     apply(d)
+    if n['gate']:
+        gate('POST', '/egress', {'on': d['out']['mode'] == 'direct'})
     hook = Path('/etc/letsencrypt/renewal-hooks/deploy/agfo-mail')
     if hook.parent.is_dir():  # yenilenen sertifikayi mail de alsin
         core.write(hook, '#!/bin/sh\nsystemctl reload postfix dovecot\n', 0o755)
     for s in ('rspamd', 'dovecot', 'postfix'):
         core.run(['systemctl', 'enable', '--quiet', s], 60)
         core.run(['systemctl', 'restart', s], 120)
+    sync(d)
     return {'ok': True, 'host': name}
 
 
@@ -324,6 +382,8 @@ def save(d):
 def apply(d):
     domains, boxes, users, aliases = [], [], [], []
     for name, x in sorted(d['domains'].items()):
+        if x.get('provider', 'self') != 'self':
+            continue
         domains.append(name + ' ok')
         for local, a in sorted(x['accounts'].items()):
             boxes.append('%s@%s %s@%s' % (local, name, local, name))
@@ -343,6 +403,17 @@ def apply(d):
               'smtp_sasl_security_options=noanonymous', 'smtp_tls_security_level=' + ('encrypt' if relay else 'may')])
     if subprocess.run(['systemctl', 'is-active', '--quiet', 'postfix']).returncode == 0:
         core.run(['postfix', 'reload'], 30)
+        sync(d)
+
+
+def sync(d):
+    """Kutudaysak ana makine gelen maili buraya aktarir; yalniz var olan adresleri kabul eder."""
+    if not GATE.exists():
+        return
+    for name in gate('GET', '/info')['domains']:
+        x = d['domains'].get(name)
+        on = bool(x) and x.get('provider', 'self') == 'self'
+        gate('POST', '/route', {'domain': name, 'on': on, 'recipients': sorted({*x['accounts'], *x['aliases']}) if on else []})
 
 
 def commit(change):
@@ -381,45 +452,123 @@ def dkim(name):
     return 'v=DKIM1; k=rsa; p=' + ''.join(x for x in der.splitlines() if not x.startswith('-'))
 
 
-def records(name):
-    return [{'type': 'MX', 'name': name, 'value': '10 ' + host()}, {'type': 'TXT', 'name': name, 'value': 'v=spf1 mx ~all'},
-            {'type': 'TXT', 'name': '%s._domainkey.%s' % (SELECTOR, name), 'value': dkim(name)}, {'type': 'TXT', 'name': '_dmarc.' + name, 'value': 'v=DMARC1; p=quarantine'}]
+def needed(name):
+    """Kendi sunucumuz icin yazilmasi gereken degerler (DNS'i baskasinda olan alan adina da gosterilir)."""
+    n = net()
+    return {'mx': n['mx'], 'ip': n['ip'], 'dkim': dkim(name)}
+
+
+def zone(data):
+    """Alan adinin simdiki kayitlari; DNS'i buradan yonetilmiyorsa records bos ve here False."""
+    name = core.domain(data.get('domain'))
+    here = name in net()['dns']
+    return {'domain': name, 'here': here, 'records': gate('GET', '/dns?d=' + name)['records'] if here else [], 'self': needed(name)}
 
 
 # --- Islemler ---------------------------------------------------------------------
 
 def info():
     if not ready():
-        return {'ready': False}
-    d = state()
-    rows = [{'domain': n, 'dns': records(n), 'accounts': [{'email': '%s@%s' % (a, n), 'size': core.size(BOX / n / a)} for a in sorted(x['accounts'])],
-             'aliases': [{'email': '%s@%s' % (a, n), 'to': to} for a, to in sorted(x['aliases'].items())]} for n, x in sorted(d['domains'].items())]
-    return {'ready': True, 'host': host(), 'webmail': bool(core.config().get('webmail')), 'out': {k: d['out'].get(k) for k in ('mode', 'host', 'port', 'user')}, 'domains': rows,
-            'free': [r['domain'] for r in core.records() if r['domain'] not in d['domains'] and r.get('kind') != 'Panel']}
+        suffix = core.config().get('preview_suffix') or ''
+        return {'ready': False, 'suggest': {'host': 'posta.' + suffix, 'webmail': 'webmail.' + suffix} if suffix else {'host': '', 'webmail': ''}}
+    d, n = state(), net()
+    rows = [{'domain': name, 'provider': x.get('provider', 'self'), 'relay': x.get('relay', ''), 'dns_here': name in n['dns'],
+             'accounts': [{'email': '%s@%s' % (a, name), 'size': core.size(BOX / name / a)} for a in sorted(x['accounts'])],
+             'aliases': [{'email': '%s@%s' % (a, name), 'to': to} for a, to in sorted(x['aliases'].items())]} for name, x in sorted(d['domains'].items())]
+    sites = {r['domain'] for r in core.records() if r.get('kind') not in ('Panel', 'Webmail')}
+    return {'ready': True, 'host': host(), 'webmail': bool(core.config().get('webmail')), 'ip': n['ip'], 'helo': n['helo'], 'out': {k: d['out'].get(k) for k in ('mode', 'host', 'port', 'user')}, 'domains': rows,
+            'free': sorted((sites | set(n['dns'])) - set(d['domains']))}
 
 
-def domain_add(data):
-    name = core.domain(data.get('domain'))
+def domain_set(data):
+    """Alan adinin mail saglayicisini secer; DNS'i bizdeyse kayitlari yazar."""
+    name, provider, relay = core.domain(data.get('domain')), data.get('provider'), data.get('relay') or ''
+    if provider not in PROVIDERS or relay not in RELAYS:
+        raise core.Blocked('Sağlayıcı geçersiz')
+    drop, add = data.get('remove') or [], data.get('add') or []
+    wrote = False
+    if provider == 'self':
+        dkim(name)
 
     def change(d):
-        if name in d['domains']:
-            raise core.Blocked(name + ' için mail zaten açık')
-        d['domains'][name] = {'accounts': {}, 'aliases': {}}
-    dkim(name)
+        x = d['domains'].setdefault(name, {'accounts': {}, 'aliases': {}})
+        x.update(provider=provider, relay=relay)
+    old = state()
     commit(change)
-    return {'ok': True, 'domain': name}
+    if (drop or add) and name in net()['dns']:
+        try:
+            gate('POST', '/dns', {'domain': name, 'remove': drop, 'add': add})
+            wrote = True
+        except core.Blocked:
+            save(old)
+            apply(old)
+            raise
+    return {'ok': True, 'domain': name, 'dns': wrote}
 
 
 def domain_remove(data):
     name = core.domain(data.get('domain'))
 
     def change(d):
-        x = owned(d, name)
+        x = d['domains'].get(name)
+        if not x:
+            raise core.Blocked(name + ' listede yok')
         if x['accounts'] or x['aliases']:
             raise core.Blocked('Önce adresleri ve yönlendirmeleri silin')
         del d['domains'][name]
     commit(change)
     return {'ok': True}
+
+
+def install(data):
+    """Tek dugme: mail sunucusu, cikis izni, dogrudan gonderim ve webmail."""
+    name, web = core.domain(data.get('host')), str(data.get('webmail') or '').strip()
+    if web and core.domain(web) == name:
+        raise core.Blocked('Webmail adı mail sunucusundan farklı olmalı')
+    out = setup(name)
+    if web:
+        webmail_setup(web)
+    return dict(out, domain=name)
+
+
+def remove(confirm):
+    """Maili sunucudan kaldirir; kutular ve ayarlar once arsivlenir."""
+    if not STATE.is_file() or confirm != host():
+        raise core.Blocked('Kaldırmak için mail sunucusunun adını aynen yazın')
+    folder = core.ARCHIVE / 'mail' / time.strftime('%Y%m%d-%H%M%S')
+    folder.mkdir(parents=True, mode=0o700)
+    web = core.record(core.config().get('webmail') or '-')
+    src = [p for p in (BOX, STATE, DKIM, *([Path(web['root']).parent / 'snappymail-data'] if web else [])) if p.exists()]
+    core.run(['tar', 'czf', str(folder / 'mail.tar.gz'), *map(str, src)], 1800)
+    os.chmod(str(folder / 'mail.tar.gz'), 0o600)
+    core.run(['tar', 'tzf', str(folder / 'mail.tar.gz')], 1800)
+    if GATE.exists():
+        for name in gate('GET', '/info')['domains']:
+            gate('POST', '/route', {'domain': name, 'on': False})
+        gate('POST', '/egress', {'on': False})
+    if web and web.get('kind') == 'Webmail':
+        (core.STATE / (web['domain'] + '.json')).unlink()
+        core.reload_web()
+        core.remove_files(web)
+    for u in ('postfix', 'dovecot', 'rspamd', 'agfo-mail-cikis'):
+        subprocess.run(['systemctl', 'disable', '--now', '--quiet', u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(['nft', 'delete', 'table', 'inet', 'agfo_mail'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    env = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
+    p = subprocess.run(['apt-get', 'purge', '-y', '-q', 'postfix', 'dovecot-core', 'dovecot-imapd', 'dovecot-lmtpd', 'dovecot-sieve', 'rspamd'], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if p.returncode:
+        raise core.Blocked('Paketler kaldırılamadı: ' + p.stdout.strip().splitlines()[-1][:200])
+    for t in (BOX, Path('/etc/dovecot'), Path('/etc/rspamd'), Path('/etc/postfix'), Path('/var/lib/rspamd')):
+        if t.is_dir() and not t.is_symlink():
+            shutil.rmtree(str(t))
+    for f in (STATE, Path('/etc/agfo/mail-cikis.nft'), Path('/etc/systemd/system/agfo-mail-cikis.service'), Path('/etc/letsencrypt/renewal-hooks/deploy/agfo-mail')):
+        with contextlib.suppress(FileNotFoundError):
+            f.unlink()
+    core.run(['systemctl', 'daemon-reload'], 60)
+    conf = json.loads(core.CONF.read_text())
+    conf.pop('mail_host', None)
+    conf.pop('webmail', None)
+    core.write(core.CONF, json.dumps(conf))
+    return {'ok': True, 'backup': str(folder)}
 
 
 def account(data, new):
@@ -493,6 +642,8 @@ def out_set(data):
             raise core.Blocked('Sunucu, kullanıcı ya da şifre geçersiz')
         new.update(host=h, port=port, user=user, password=word)
     commit(lambda d: d.__setitem__('out', new))
+    if GATE.exists():
+        gate('POST', '/egress', {'on': mode == 'direct'})
     return {'ok': True}
 
 
@@ -518,7 +669,7 @@ def probe(data):
     raise core.Blocked('Deneme maili 25 saniyede kutuya düşmedi')
 
 
-OPS = {'domain-add': domain_add, 'domain-remove': domain_remove, 'account-add': lambda d: account(d, True), 'account-password': lambda d: account(d, False), 'account-delete': account_delete,
+OPS = {'zone': zone, 'domain-set': domain_set, 'domain-remove': domain_remove, 'account-add': lambda d: account(d, True), 'account-password': lambda d: account(d, False), 'account-delete': account_delete,
        'alias-set': alias_set, 'alias-delete': alias_delete, 'out': out_set, 'probe': probe, 'webmail': webmail}
 
 
