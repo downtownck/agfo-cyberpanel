@@ -12,6 +12,11 @@ Laravel + Filament 5 üzerine kurulu yönetim paneli. Temeli App Store'daki
 - **AI Test Merkezi:** model testi, geçmiş ve metin düzenleme. Hepsi panelin kendi AI motoruyla (`AiClient`) çalışır; WordPress gerekmez.
 - Metin düzenleme istemleri depoda değildir. AI Manager'dan alınan JSON `php artisan ai-keys metin < dosya.json` ile yüklenir (`storage/app/ai-metin.json`).
 
+## Site yönetimi
+
+`/admin/site?d=<alan adı>` (Siteler › **Yönet**): PHP sürümü ve yeniden başlatma, SSL, veritabanları. Yalnız AGFO Motor 0.2.0+ olan sunucuda çalışır;
+panel sunucuda iş yapmaz, `127.0.0.1` üzerindeki motordan ister.
+
 ## Şifresiz giriş (Domain Center)
 
 Domain Center menüsündeki **AGFO Panel** bağlantısı `/agfo/go?t=…` ile açar. Anahtar yalnız Domain Center

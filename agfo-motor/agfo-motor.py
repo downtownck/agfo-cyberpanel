@@ -6,6 +6,7 @@ Panelin ekranlariyla Domain Manager'in dilinde konusur (127.0.0.1), ayni isleri 
 Kayit: /var/lib/agfo/sites/<alan adi>.json. Kaydi olmayan ya da "protected" isaretli siteye dokunmaz.
 """
 import argparse
+import calendar
 import contextlib
 import gzip
 import hashlib
@@ -25,7 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = '0.1.1'
+VERSION = '0.2.0'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
@@ -34,6 +35,7 @@ LSWS = Path('/usr/local/lsws')
 HTTPD = LSWS / 'conf/httpd_config.conf'
 VHOSTS = LSWS / 'conf/vhosts'
 WP = '/usr/local/bin/wp'
+ACME = Path('/var/www/agfo-acme')
 HOME = Path('/home')
 LABEL = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$')
 NAME = re.compile(r'^[a-z0-9_]{3,32}$')
@@ -139,9 +141,9 @@ def certificate(name):
 
 def vhost_text(r):
     root, user = r['root'], r['user']
-    rules = ''
+    rules = 'RewriteRule ^/?\\.well-known/acme-challenge/ - [L]\n'
     if r['mode'] == 'forward':
-        rules = 'RewriteRule .* %s [R=%d,L]\n' % (r['forward'], r['status'])
+        rules += 'RewriteRule .* %s [R=%d,L]\n' % (r['forward'], r['status'])
     deny = 'RewriteRule (^|/)\\.(env|git|ht|user\\.ini) - [F,L]\n'
     ssl = ''
     if r.get('cert'):
@@ -189,7 +191,14 @@ rewrite  {
   rules                   <<<END_rules
 %(rules)s  END_rules
 }
-%(ssl)s''' % {'user': user, 'php': r['php'].replace('.', ''), 'rules': deny + rules, 'ssl': ssl}
+context /.well-known/acme-challenge/ {
+  location                %(acme)s/.well-known/acme-challenge/
+  allowBrowse             1
+  rewrite  {
+    enable                0
+  }
+}
+%(ssl)s''' % {'user': user, 'php': r['php'].replace('.', ''), 'rules': deny + rules, 'ssl': ssl, 'acme': ACME}
 
 
 def block(text, tag, body, indent=''):
@@ -243,9 +252,9 @@ def web_ok():
     return True
 
 
-def reload_web():
+def reload_web(force=False, undo=None):
     old, new = server_config()
-    if new == old and not reload_web.force:
+    if new == old and not force:
         return
     write(HTTPD, new, 0o640)
     try:
@@ -255,11 +264,10 @@ def reload_web():
             raise Blocked('Yayındaki site yanıt vermedi')
     except Blocked:
         write(HTTPD, old, 0o640)
+        if undo:
+            undo()
         subprocess.run([str(LSWS / 'bin/lswsctrl'), 'restart'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         raise
-
-
-reload_web.force = False
 
 
 # --- Site islemleri -----------------------------------------------------------
@@ -376,11 +384,8 @@ def delete(name, confirm):
     for db in r['databases']:
         if not NAME.fullmatch(db):
             raise Blocked('Veritabanı adı beklenen biçimde değil')
-        p = subprocess.run(['mariadb-dump', '--single-transaction', '--routines', '--triggers', db], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1800)
-        if p.returncode or b'Dump completed' not in p.stdout[-200:]:
-            raise Blocked('Veritabanı yedeği alınamadı; silme yapılmadı')
-        with gzip.open(str(folder / (db + '.sql.gz')), 'wb') as f:
-            f.write(p.stdout)
+        with open(str(folder / (db + '.sql.gz')), 'wb') as f:
+            f.write(dump(db))
     write(folder / 'site.json', json.dumps(r, ensure_ascii=False, indent=1))
     for p in folder.iterdir():
         os.chmod(str(p), 0o600)
@@ -396,6 +401,8 @@ def delete(name, confirm):
     for db in r['databases']:
         sql("DROP DATABASE IF EXISTS `%s`; DROP USER IF EXISTS '%s'@'localhost';" % (db, db))
     remove_files(r)
+    if (Path('/etc/letsencrypt/renewal') / (r['domain'] + '.conf')).is_file():  # yenilenecek site kalmadi
+        subprocess.run(['certbot', 'delete', '--non-interactive', '--cert-name', r['domain']], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {'domain': r['domain'], 'ok': True, 'mode': 'delete', 'backup': str(folder), 'dumped': r['databases']}
 
 
@@ -408,6 +415,219 @@ def write_cron():
         return
     write(path, '# AGFO Motor\n' + ''.join('*/5 * * * * %s cd %s && %s wp-cron.php >/dev/null 2>&1\n' % (
         r['user'], r['root'], LSWS / ('lsphp' + r['php'].replace('.', '')) / 'bin/php') for r in rows), 0o644)
+
+
+# --- Site yonetimi: PHP, SSL, veritabani ----------------------------------------
+
+def known(name):
+    r = record(domain(name))
+    if not r:
+        raise Blocked('Site bulunamadı: ' + domain(name))
+    return r
+
+
+def save(r):
+    write(STATE / (r['domain'] + '.json'), json.dumps(r, ensure_ascii=False, indent=1))
+
+
+def answers(r):
+    """Sitenin bu sunucudaki yaniti (HTTP kodu)."""
+    ssl = r.get('cert') or r.get('protected')
+    p = subprocess.run(['curl', '-sk', '-m', '20', '-o', '/dev/null', '-w', '%{http_code}', '--resolve', '%s:%d:127.0.0.1' % (r['domain'], 443 if ssl else 80),
+                        '%s://%s/' % ('https' if ssl else 'http', r['domain'])], stdout=subprocess.PIPE, text=True)
+    return p.stdout
+
+
+def stop_php(r):
+    """Yalniz bu sitenin PHP islemleri; ilk istekte yenisi acilir."""
+    if not NAME.fullmatch(r['user']) or r['user'] == 'root':
+        raise Blocked('Site kullanıcısı beklenen biçimde değil')
+    subprocess.run(['pkill', '-TERM', '-u', r['user'], 'lsphp'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def not_panel(r):
+    if r.get('kind') == 'Panel':
+        raise Blocked('Panelin kendisi buradan değiştirilmez')
+
+
+def set_php(name, php):
+    r = known(name)
+    not_panel(r)
+    if php not in php_versions():
+        raise Blocked('PHP %s bu sunucuda kurulu değil' % php)
+    path = VHOSTS / r['user'] / 'vhconf.conf'
+    old, was = path.read_text(), r['php']
+    new, n = re.subn(r'/lsws/lsphp[0-9]{2}/bin/lsphp', '/lsws/lsphp%s/bin/lsphp' % php.replace('.', ''), old)
+    if n != 1:
+        raise Blocked('Sitenin PHP ayarı beklenen biçimde değil')
+    before = answers(r)
+
+    def undo():
+        write(path, old, 0o640)
+
+    write(path, new, 0o640)
+    reload_web(True, undo)
+    stop_php(r)
+    after = answers(r)
+    if before[:1] in ('2', '3') and after[:1] not in ('2', '3'):
+        undo()
+        reload_web(True)
+        stop_php(r)
+        raise Blocked('Site PHP %s ile açılmadı (HTTP %s); PHP %s geri kondu' % (php, after, was))
+    r['php'] = php
+    save(r)
+    write_cron()
+    return {'domain': r['domain'], 'ok': True, 'php': php}
+
+
+def restart_php(name):
+    r = known(name)
+    not_panel(r)
+    stop_php(r)
+    time.sleep(1)
+    code = answers(r)
+    if code[:1] not in ('2', '3', '4'):
+        raise Blocked('PHP yeniden başladı ama site yanıt vermiyor (HTTP %s)' % code)
+    return {'domain': r['domain'], 'ok': True}
+
+
+def ssl_info(r):
+    text = (VHOSTS / r['user'] / 'vhconf.conf').read_text()
+    m = re.search(r'(?m)^\s*certFile\s+(/etc/letsencrypt/live/([^/\s]+)/fullchain\.pem)', text)
+    if not m or not Path(m.group(1)).is_file():
+        return None
+    out = run(['openssl', 'x509', '-in', m.group(1), '-noout', '-ext', 'subjectAltName', '-enddate'], 10)
+    end = calendar.timegm(time.strptime(re.search(r'notAfter=(.+) GMT', out).group(1), '%b %d %H:%M:%S %Y'))
+    conf = Path('/etc/letsencrypt/renewal') / (m.group(2) + '.conf')
+    return {'names': re.findall(r'DNS:([^,\s]+)', out), 'expires': int(end), 'days': int((end - time.time()) // 86400),
+            'auto': conf.is_file() and 'authenticator = webroot' in conf.read_text()}
+
+
+def reaches(host):
+    """Alan adi disaridan bu sunucuya geliyor mu?"""
+    folder = ACME / '.well-known/acme-challenge'
+    folder.mkdir(parents=True, exist_ok=True)
+    for p in (ACME, ACME / '.well-known', folder):
+        os.chmod(str(p), 0o755)
+    probe, word = folder / ('agfo-' + secrets.token_hex(8)), secrets.token_hex(16)
+    write(probe, word, 0o644)
+    try:
+        p = subprocess.run(['curl', '-s', '-m', '10', '--max-filesize', '1000', 'http://%s/.well-known/acme-challenge/%s' % (host, probe.name)], stdout=subprocess.PIPE, text=True)
+        return p.stdout == word
+    finally:
+        probe.unlink()
+
+
+def set_ssl(name):
+    r = owned(name)
+    cert = certificate(r['domain'])
+    if not cert or cert.endswith('/' + r['domain']):
+        path = VHOSTS / r['user'] / 'vhconf.conf'
+        if str(ACME) not in path.read_text():  # 0.1.x ile acilan site
+            write(path, vhost_text(r), 0o640)
+            reload_web(True)
+        hosts = [h for h in (r['domain'], 'www.' + r['domain']) if reaches(h)]
+        if r['domain'] not in hosts:
+            raise Blocked(r['domain'] + ' henüz bu sunucuya yönelmiyor; SSL alınamaz')
+        mail = config().get('email') or ''
+        run(['certbot', 'certonly', '--non-interactive', '--agree-tos', *(['--email', mail] if mail else ['--register-unsafely-without-email']), '--webroot', '-w', str(ACME),
+             '--cert-name', r['domain'], '--keep-until-expiring', '--expand', *[x for h in hosts for x in ('-d', h)]], 300)
+        cert = '/etc/letsencrypt/live/' + r['domain']
+    path, was = VHOSTS / r['user'] / 'vhconf.conf', dict(r)
+    old = path.read_text()
+    r['cert'] = cert
+
+    def undo():
+        write(path, old, 0o640)
+        save(was)
+
+    write(path, vhost_text(r), 0o640)
+    save(r)
+    reload_web(True, undo)
+    return {'domain': r['domain'], 'ok': True, 'ssl': True}
+
+
+def main_db(r, db):
+    return r['mode'] == 'wordpress' and db == r['databases'][0]
+
+
+def databases(r):
+    names = [d for d in r['databases'] if NAME.fullmatch(d)]
+    rows = {}
+    if names:
+        for line in sql("SELECT table_schema, COUNT(*), COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema IN (%s) GROUP BY table_schema;"
+                        % ','.join("'%s'" % n for n in names)).splitlines():
+            n, tables, total = line.split('\t')
+            rows[n] = (int(tables), int(total))
+    return [{'name': n, 'tables': rows.get(n, (0, 0))[0], 'size': rows.get(n, (0, 0))[1], 'main': main_db(r, n), 'locked': bool(r.get('protected')) or main_db(r, n)} for n in names]
+
+
+def site_db(name, db, change=True):
+    r = known(name)
+    if db not in r['databases'] or not NAME.fullmatch(db):
+        raise Blocked('Veritabanı bu siteye ait değil')
+    if change and (r.get('protected') or main_db(r, db)):
+        raise Blocked('Sitenin kullandığı veritabanı buradan değiştirilmez')
+    return r
+
+
+def db_create(name, label):
+    r = owned(name)
+    label = str(label or '').strip().lower()
+    if not re.fullmatch(r'[a-z0-9]{1,10}', label):
+        raise Blocked('Ad 1-10 harf ya da rakam olmalı')
+    db = r['user'] + '_' + label
+    if not NAME.fullmatch(db) or db in r['databases'] or sql("SHOW DATABASES LIKE '%s';" % db.replace('_', '\\_')):
+        raise Blocked('Bu veritabanı zaten var: ' + db)
+    word = secrets.token_urlsafe(24)
+    r['databases'].append(db)
+    save(r)
+    try:
+        sql("CREATE DATABASE `%s` CHARACTER SET utf8mb4; CREATE USER '%s'@'localhost' IDENTIFIED BY '%s'; GRANT ALL ON `%s`.* TO '%s'@'localhost';" % (db, db, word, db, db))
+    except Blocked:
+        with contextlib.suppress(Blocked):
+            sql("DROP DATABASE IF EXISTS `%s`; DROP USER IF EXISTS '%s'@'localhost';" % (db, db))
+        r['databases'].remove(db)
+        save(r)
+        raise
+    return {'name': db, 'user': db, 'password': word}
+
+
+def db_password(name, db):
+    site_db(name, db)
+    word = secrets.token_urlsafe(24)
+    sql("ALTER USER '%s'@'localhost' IDENTIFIED BY '%s';" % (db, word))
+    return {'name': db, 'user': db, 'password': word}
+
+
+def dump(db):
+    p = subprocess.run(['mariadb-dump', '--single-transaction', '--routines', '--triggers', db], stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1800)
+    if p.returncode or b'Dump completed' not in p.stdout[-200:]:
+        raise Blocked('Veritabanı yedeği alınamadı')
+    return gzip.compress(p.stdout, 6)
+
+
+def db_delete(name, db, confirm):
+    r = site_db(name, db)
+    if confirm != db:
+        raise Blocked('Silmek için veritabanının adını aynen yazın')
+    folder = ARCHIVE / r['domain'] / time.strftime('%Y%m%d-%H%M%S-db')
+    folder.mkdir(parents=True, mode=0o700)
+    data = dump(db)
+    with open(str(folder / (db + '.sql.gz')), 'wb') as f:
+        f.write(data)
+    sql("DROP DATABASE IF EXISTS `%s`; DROP USER IF EXISTS '%s'@'localhost';" % (db, db))
+    r['databases'].remove(db)
+    save(r)
+    return {'name': db, 'backup': str(folder)}
+
+
+def site(name):
+    r = known(name)
+    keep, panel = bool(r.get('protected')), r.get('kind') == 'Panel'
+    return {'domain': r['domain'], 'url': r.get('url') or url(r['domain']), 'user': r['user'], 'root': r['root'], 'php': r['php'], 'php_versions': php_versions(),
+            'kind': r.get('kind') or {'wordpress': 'WordPress', 'forward': 'Yönlendirme'}.get(r['mode'], 'Site'), 'ssl': ssl_info(r), 'databases': databases(r),
+            'can': {'php': not panel, 'ssl': not keep, 'db': not keep}}
 
 
 # --- WordPress ----------------------------------------------------------------
@@ -494,7 +714,7 @@ def inventory():
     for r in records():
         wp = (Path(r['root']) / 'wp-config.php').is_file()
         rows.append({'domain': r['domain'], 'website': True, 'wordpress': wp, 'web_mode': 'forward' if r['mode'] == 'forward' else None, 'url': url(r['domain']) if not r.get('url') else r['url'],
-                     'php': r['php'], 'dns_authority': 'external', 'dns_provider': r.get('dns', 'Dış'), 'deletable': not r.get('protected'), 'kind': r.get('kind', '')})
+                     'php': r['php'], 'dns_authority': 'external', 'dns_provider': r.get('dns', 'Dış'), 'deletable': not r.get('protected'), 'manage': True, 'kind': r.get('kind', '')})
     return {'netcup': {'rows': rows}}
 
 
@@ -530,15 +750,20 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def send(self, code, obj, headers=()):
-        body = obj.encode() if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False).encode()
+        body = obj if isinstance(obj, bytes) else obj.encode() if isinstance(obj, str) else json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(code)
-        self.send_header('Content-Type', 'text/html; charset=utf-8' if isinstance(obj, str) else 'application/json')
+        self.send_header('Content-Type', 'application/gzip' if isinstance(obj, bytes) else 'text/html; charset=utf-8' if isinstance(obj, str) else 'application/json')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         for k, v in headers:
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def panel(self):
+        """Panelin dogrudan istegi: cerez yok, her istekte anahtar."""
+        t = self.headers.get('X-AGFO-Token', '')
+        return bool(t) and hmac.compare_digest(t.encode(), config()['token'].encode())
 
     def session(self):
         m = re.search(r'agfodm=([A-Za-z0-9_-]{20,})', self.headers.get('Cookie', ''))
@@ -563,9 +788,12 @@ class Handler(BaseHTTPRequestHandler):
                         del self.sessions[k]
                     self.sessions[key] = {'csrf': secrets.token_urlsafe(24), 'exp': now + 8 * 3600}
                 return self.send(302, '', [('Location', '/'), ('Set-Cookie', 'agfodm=%s; HttpOnly; SameSite=Strict; Path=/' % key)])
-            s = self.session()
+            s = {'csrf': ''} if self.panel() else self.session()
             if not s:
                 return self.send(401, {'error': 'Giriş gerekli'})
+            if u.path == '/site':
+                d = json.loads(JOB.read_text()) if JOB.is_file() else {}
+                return self.send(200, dict(site(parse_qs(u.query).get('d', [''])[0]), job=dict(d, busy=LOCK.locked(), result=None)))
             if u.path == '/':
                 return self.send(200, '<meta name="csrf" content="%s">' % s['csrf'])
             if u.path == '/inventory':
@@ -609,10 +837,11 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < n <= 200000 or self.headers.get('Content-Type') != 'application/json':
                 return self.send(400, {'error': 'Geçersiz istek'})
             data = json.loads(self.rfile.read(n))
-            s = self.session()
+            trusted = self.panel()
+            s = {'csrf': ''} if trusted else self.session()
             if not s:
                 return self.send(401, {'error': 'Giriş gerekli'})
-            if not hmac.compare_digest(self.headers.get('X-CSRF-Token', ''), s['csrf']) or not isinstance(data, dict):
+            if not isinstance(data, dict) or not (trusted or hmac.compare_digest(self.headers.get('X-CSRF-Token', ''), s['csrf'])):
                 return self.send(403, {'error': 'İstek reddedildi'})
             path = urlsplit(self.path).path
             if path == '/plan':
@@ -623,6 +852,27 @@ class Handler(BaseHTTPRequestHandler):
                     raise Blocked('Onay gerekli')
                 args = [{k: i.get(k) for k in ('mode', 'php', 'forward', 'status')} | {'name': domain(i.get('domain'))} for i in items]
                 return self.job('Site açma', lambda: [create(**a) for a in args])
+            if path.startswith('/site/'):
+                name = domain(data.get('domain'))
+                if path == '/site/php':
+                    return self.job('PHP sürümü', lambda: [set_php(name, str(data.get('php') or ''))])
+                if path == '/site/php-restart':
+                    return self.job('PHP yeniden başlatma', lambda: [restart_php(name)])
+                if path == '/site/ssl':
+                    return self.job('SSL', lambda: [set_ssl(name)])
+                db = str(data.get('db') or '')
+                if path == '/site/db/dump':
+                    site_db(name, db, False)
+                    return self.send(200, dump(db))
+                quick = {'/site/db/create': lambda: db_create(name, data.get('label')), '/site/db/password': lambda: db_password(name, db),
+                         '/site/db/delete': lambda: db_delete(name, db, data.get('confirm'))}.get(path)
+                if quick:
+                    if not LOCK.acquire(blocking=False):
+                        raise Blocked('Başka bir iş sürüyor')
+                    try:
+                        return self.send(200, quick())
+                    finally:
+                        LOCK.release()
             if path == '/wp/plan':
                 return self.send(200, wp_plan(data.get('domain')))
             if path == '/wp/apply':
@@ -668,6 +918,11 @@ def main():
     c.add_argument('--mode', choices=MODES, default='site')
     c.add_argument('--to', default='')
     c.add_argument('--php', default='8.4')
+    for n in ('php', 'ssl', 'show'):
+        x = sub.add_parser(n)
+        x.add_argument('domain')
+        if n == 'php':
+            x.add_argument('version')
     d = sub.add_parser('delete')
     d.add_argument('domain')
     d.add_argument('--yes', action='store_true')
@@ -680,6 +935,8 @@ def main():
         elif a.cmd == 'list':
             for r in inventory()['netcup']['rows']:
                 print('%-32s %-10s PHP %s%s' % (r['domain'], 'WordPress' if r['wordpress'] else r['kind'] or r['web_mode'] or 'site', r['php'], '' if r['deletable'] else '  korunan'))
+        elif a.cmd in ('php', 'ssl', 'show'):
+            print(json.dumps({'php': lambda: set_php(a.domain, a.version), 'ssl': lambda: set_ssl(a.domain), 'show': lambda: site(a.domain)}[a.cmd](), ensure_ascii=False))
         elif a.cmd == 'create':
             print(json.dumps(create(a.domain, a.mode, a.php, a.to), ensure_ascii=False))
         else:
