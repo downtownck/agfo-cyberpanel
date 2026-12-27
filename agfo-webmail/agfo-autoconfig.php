@@ -12,6 +12,9 @@ if ($mail === '' || !preg_match('/^(autodiscover|autoconfig)\.((?:[a-z0-9-]+\.)+
     exit;
 }
 [, $kind, $domain] = $m;
+if (in_array($domain, (array) ($cfg['own'] ?? []), true)) {
+    $mail = 'mail.' . $domain; // own name with its own certificate
+}
 $path = strtolower((string) parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_PATH));
 $x = fn(string $v): string => htmlspecialchars($v, ENT_XML1 | ENT_QUOTES, 'UTF-8');
 header('Cache-Control: no-store');

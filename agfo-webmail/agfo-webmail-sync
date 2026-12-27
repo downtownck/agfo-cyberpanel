@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""webmail.<domain>, autodiscover.<domain> and autoconfig.<domain> for every domain with mailboxes here.
+"""mail., webmail., autodiscover. and autoconfig.<domain> for every domain with mailboxes here.
 
 A domain is served when it has a CyberPanel mailbox and its public MX is this server. Missing DNS records
 are added to our zone (existing ones are never changed), the names are mapped to the webmail site and one
-certificate covers them all. Runs from a timer, so a newly opened mail domain is picked up by itself.
+certificate covers them all. Dovecot and Postfix answer mail.<domain> with it too; the server's own mail
+name keeps working. Runs from a timer, so a newly opened mail domain is picked up by itself.
 """
-import fcntl, json, os, re, shutil, subprocess, sys, time
+import fcntl, hashlib, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 CFG = json.loads(Path('/etc/agfo/webmail-sync.json').read_text())
@@ -15,6 +16,11 @@ CONF = LSWS / 'conf/httpd_config.conf'
 VHOST = LSWS / 'conf/vhosts' / BASE / 'vhost.conf'
 CERT = Path('/etc/agfo/webmail-cert')
 STATE = Path('/var/lib/agfo/webmail-sync.json')
+HOSTS = ('mail', 'webmail', 'autodiscover', 'autoconfig')
+DOVECOT = Path('/etc/dovecot/dovecot.conf')
+DOVE_NAMES = Path('/etc/dovecot/agfo-names.conf')
+SNI = Path('/etc/postfix/agfo_sni')
+AUTOCONFIG = Path('/home') / BASE / 'agfo-autoconfig.json'
 ACME = '/root/.acme.sh/acme.sh'
 NAME = re.compile(r'^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
 
@@ -48,17 +54,20 @@ def ours(domain):
 
 
 def resolver(domain):
-    """Ask our own name server for domains it serves: public resolvers remember "no such name" for an hour."""
-    return IP if any(ns.endswith('.' + MAIL) for ns in dig(domain, 'NS')) else '8.8.8.8'
+    """Ask the domain's own name server: public resolvers remember "no such name" for an hour."""
+    names = dig(domain, 'NS')
+    if any(ns.endswith('.' + MAIL) for ns in names):
+        return IP
+    return next((ns for ns in names if NAME.match(ns) and dig(domain, 'SOA', ns)), '8.8.8.8')
 
 
 def ensure_dns(domain, zones):
     """Add the missing names to the zone that holds them; leave whatever is already there."""
-    if domain not in zones:
+    if domain not in zones or not any(IP in dig(ns, 'A') for ns in dig(domain, 'NS')):
         return
     have = {row[0].lower() for row in sql("select name from records where domain_id=%d and type is not null" % zones[domain])}
     added = []
-    for host, kind, content in (('webmail', 'A', IP), ('autodiscover', 'CNAME', MAIL), ('autoconfig', 'CNAME', MAIL)):
+    for host, kind, content in (('mail', 'A', IP), ('webmail', 'A', IP), ('autodiscover', 'CNAME', MAIL), ('autoconfig', 'CNAME', MAIL)):
         if host + '.' + domain not in have and not dig(host + '.' + domain, 'A', resolver(domain)):
             if run('pdnsutil', 'add-record', domain, host, kind, '3600', content).returncode == 0:
                 added.append(host)
@@ -67,6 +76,75 @@ def ensure_dns(domain, zones):
         run('pdns_control', 'purge', domain + '$')
         run('pdns_control', 'notify', domain)
         print(domain, 'DNS eklendi:', ', '.join(added))
+
+
+def other_names():
+    """Names other sites already answer; they stay there."""
+    out = set()
+    for line in CONF.read_text().splitlines():
+        m = re.match(r'^\s+map\s+(\S+)\s+(.+)$', line)
+        if m and m.group(1) != BASE:
+            out |= {x.strip().lower() for x in m.group(2).split(',')}
+    return out
+
+
+def put(path, text, mode=0o644):
+    tmp = path.with_name(path.name + '.agfo-tmp')
+    tmp.write_text(text)
+    if path.exists():
+        shutil.copystat(path, tmp)
+        st = path.stat()
+        os.chown(tmp, st.st_uid, st.st_gid)
+    else:
+        tmp.chmod(mode)
+    tmp.replace(path)
+
+
+def presented(name):
+    """Names in the certificate the mail server shows for this name (IMAP)."""
+    pem = subprocess.run(['openssl', 's_client', '-connect', '127.0.0.1:993', '-servername', name], input='', capture_output=True, text=True, timeout=20).stdout
+    if 'BEGIN CERTIFICATE' not in pem:
+        return set()
+    out = subprocess.run(['openssl', 'x509', '-noout', '-ext', 'subjectAltName'], input=pem, capture_output=True, text=True, timeout=20).stdout
+    return set(re.findall(r'DNS:([^\s,]+)', out))
+
+
+def mail_names(served, state):
+    """mail.<domain> with its own certificate in Dovecot and Postfix. The settings already there are kept."""
+    pem = CERT / 'fullchain.pem'
+    have = set(re.findall(r'DNS:([^\s,]+)', run('openssl', 'x509', '-noout', '-ext', 'subjectAltName', '-in', str(pem)).stdout)) if pem.is_file() else set()
+    own = [d for d in served if 'mail.' + d in have and 'mail.' + d in state.get('names', [])]
+    if not own and not DOVE_NAMES.is_file():
+        return
+    dove = ''.join('local_name mail.%s {\n  ssl_cert = <%s\n  ssl_key = <%s\n}\n' % (d, pem, CERT / 'privkey.pem') for d in own)
+    sni = ''.join('mail.%s %s %s\n' % (d, CERT / 'privkey.pem', pem) for d in own)
+    line, ours_map = '!include_try %s' % DOVE_NAMES, 'hash:%s' % SNI
+    maps = [m for m in re.split(r'[,\s]+', run('postconf', '-hn', 'tls_server_sni_maps').stdout.strip()) if m]
+    print_ = hashlib.sha256((dove + sni).encode() + pem.read_bytes()).hexdigest()
+    text = DOVECOT.read_text()
+    if state.get('applied') == print_ and line in text and maps[:1] == [ours_map]:
+        return
+    before = DOVE_NAMES.read_text() if DOVE_NAMES.is_file() else ''
+    put(DOVE_NAMES, dove)
+    if line not in text:
+        shutil.copy2(DOVECOT, '/etc/agfo/dovecot.conf.webmail-bak')
+        put(DOVECOT, text.rstrip('\n') + '\n\n# AGFO Webmail\n' + line + '\n')
+    ok = run('doveconf', '-n').returncode == 0 and run('systemctl', 'reload', 'dovecot').returncode == 0
+    time.sleep(2)
+    if not ok or any('mail.' + d not in presented('mail.' + d) for d in own):
+        put(DOVE_NAMES, before)
+        run('systemctl', 'reload', 'dovecot')
+        raise SystemExit('Dovecot yeni mail adlarini kabul etmedi; onceki ayar geri yazildi.')
+    put(SNI, sni, 0o600)
+    if run('postmap', '-F', ours_map).returncode:
+        raise SystemExit('Postfix ad tablosu yazilamadi.')
+    if maps[:1] != [ours_map]:
+        run('postconf', '-e', 'tls_server_sni_maps=' + ', '.join([ours_map] + [m for m in maps if m != ours_map]))
+    run('postfix', 'reload')
+    cfg = json.loads(AUTOCONFIG.read_text()) if AUTOCONFIG.is_file() else {'mail_host': MAIL}
+    put(AUTOCONFIG, json.dumps(dict(cfg, own=own)) + '\n')
+    state['own'], state['applied'] = own, print_
+    print('Kendi mail adi:', ', '.join('mail.' + d for d in own))
 
 
 def map_names(names):
@@ -163,17 +241,18 @@ def main():
         raise SystemExit('Webmail sitesi yok: ' + BASE)
     STATE.parent.mkdir(parents=True, exist_ok=True)
     state = json.loads(STATE.read_text()) if STATE.is_file() else {}
-    zones = {row[0].lower(): int(row[1]) for row in sql('select name,id from domains')}
+    zones = {row[0].lower(): int(row[1]) for row in sql("select name,id from domains where type<>'SLAVE'")}
     boxes = sorted({row[0].lower() for row in sql("select distinct substring_index(email,'@',-1) from e_users")})
     served = [d for d in boxes if NAME.match(d) and ours(d)]
     for d in served:
         ensure_dns(d, zones)
+    taken = other_names()
     names = [BASE]
     for d in served:
         ns = resolver(d)
-        for host in ('webmail', 'autodiscover', 'autoconfig'):
+        for host in HOSTS:
             n = host + '.' + d
-            if n != BASE and resolves(n, ns):
+            if n != BASE and n not in taken and resolves(n, ns):
                 names.append(n)
     names = names[:100]
     # a failed lookup must not take a working name away: keep names served before while their domain still has mail here
@@ -194,6 +273,8 @@ def main():
     if use_cert():
         reload_web()
     state['names'] = names
+    STATE.write_text(json.dumps(state))
+    mail_names(served, state)
     STATE.write_text(json.dumps(state))
 
 
