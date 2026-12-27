@@ -6,7 +6,7 @@ are added to our zone (existing ones are never changed), the names are mapped to
 certificate covers them all. Dovecot and Postfix answer mail.<domain> with it too; the server's own mail
 name keeps working. Runs from a timer, so a newly opened mail domain is picked up by itself.
 """
-import fcntl, hashlib, json, os, re, shutil, subprocess, sys, time
+import fcntl, hashlib, json, os, re, shutil, subprocess, time
 from pathlib import Path
 
 CFG = json.loads(Path('/etc/agfo/webmail-sync.json').read_text())
@@ -274,7 +274,7 @@ def main():
         reload_web()
     state['names'] = names
     STATE.write_text(json.dumps(state))
-    mail_names(served, state)
+    mail_names(sorted(set(served) | {d for d in state.get('own', []) if d in boxes}), state)
     STATE.write_text(json.dumps(state))
 
 
