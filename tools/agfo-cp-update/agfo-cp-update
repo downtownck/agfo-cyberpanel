@@ -306,6 +306,14 @@ def park_plugins():
     return moved
 
 
+def unhook(s):
+    """settings.py without the add-ons: the upgrader keeps the old file in memory while their folders are already gone."""
+    s = re.sub(r"\n*^# (AGFO_\w+)_BEGIN\n.*?^# \1_END$", "", s, flags=re.S | re.M)
+    s = re.sub(r"\n*^# AGFO_FILE_MANAGER_APP_V1\n[^\n]*$", "", s, flags=re.M)
+    s = re.sub(r"""^\s*["']agfo\w+["'],?[ \t]*\n""", "", s, flags=re.M)
+    return re.sub(r""",\s*["']agfo\w+["']""", "", s)
+
+
 def update():
     n = names()
     if not n or datetime.datetime.now() - datetime.datetime.strptime(n[-1], "%Y%m%d-%H%M%S") > datetime.timedelta(hours=12):
@@ -319,6 +327,9 @@ def update():
     if code or not text(pre).startswith("#!"):
         raise SystemExit("yukseltme betigi indirilemedi: " + msg[-200:])
     say("CyberPanel yukseltiliyor (15-40 dk). Kayit: /var/log/agfo-cp-upgrade.out")
+    write(CP + "/CyberCP/settings.py", unhook(text(CP + "/CyberCP/settings.py")))
+    if out(CP + "/bin/python", "-m", "py_compile", CP + "/CyberCP/settings.py")[0]:
+        raise SystemExit("ayar dosyasi temizlenemedi; geri almak icin: agfo-cp-update reapply")
     aside = park_plugins()
     try:
         with open("/var/log/agfo-cp-upgrade.out", "ab") as fh:
