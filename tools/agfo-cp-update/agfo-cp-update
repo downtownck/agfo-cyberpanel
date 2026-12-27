@@ -237,7 +237,11 @@ def apply_addons(src, dst):
 
 
 def django_ok():
-    return out(CP + "/bin/python", CP + "/manage.py", "check", cwd=CP)
+    code, msg = out(CP + "/bin/python", CP + "/manage.py", "check", cwd=CP)
+    if code:
+        return code, msg
+    return out(CP + "/bin/python", CP + "/manage.py", "shell", "-c",
+               "from django.template.loader import get_template; get_template('baseTemplate/index.html')", cwd=CP)
 
 
 def reapply(name):
