@@ -1,11 +1,16 @@
 """AGFO Motor, mail: Postfix + Dovecot + Rspamd. Kayit /var/lib/agfo/mail.json; ayar dosyalari buradan uretilir."""
+import contextlib
+import hashlib
 import json
 import os
 import pwd
 import re
 import secrets
+import shutil
 import subprocess
+import tempfile
 import time
+import urllib.request
 from email.message import EmailMessage
 from pathlib import Path
 
@@ -19,6 +24,8 @@ SELECTOR = 'agfo'
 LOCAL = re.compile(r'^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$')
 HOST = re.compile(r'^(?=.{4,253}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,63}$')
 MODES = ('off', 'direct', 'relay')
+MASTER = Path('/etc/dovecot/agfo-master')
+SNAPPY = ('3.3.3', 'fc94480050e3d8a4dea4911561444a09ca881f17a46e527fa75ff830217ab88d')
 PACKAGES = ['postfix', 'dovecot-imapd', 'dovecot-lmtpd', 'dovecot-sieve', 'rspamd']
 
 DOVECOT = '''# AGFO Motor
@@ -26,6 +33,13 @@ protocols = imap lmtp
 mail_location = maildir:/var/vmail/%%d/%%n/Maildir
 auth_mechanisms = plain login
 disable_plaintext_auth = yes
+auth_master_user_separator = *
+passdb {
+  driver = passwd-file
+  master = yes
+  args = scheme=SHA512-CRYPT /etc/dovecot/agfo-master
+  result_success = continue
+}
 passdb {
   driver = passwd-file
   args = scheme=BLF-CRYPT username_format=%%u /etc/dovecot/agfo-users
@@ -153,6 +167,8 @@ def setup(name):
     auth = Path('/etc/dovecot/conf.d/10-auth.conf')
     core.write(auth, re.sub(r'(?m)^!include auth-system\.conf\.ext', '#!include auth-system.conf.ext', auth.read_text()), 0o644)
     core.write('/etc/dovecot/conf.d/99-agfo.conf', DOVECOT % {'cert': cert}, 0o644)
+    if not MASTER.is_file():
+        master_write('')
     sieve = Path('/etc/dovecot/agfo-before.sieve')
     core.write(sieve, 'require ["fileinto"];\nif header :is "X-Spam" "Yes" {\n  fileinto "Junk";\n  stop;\n}\n', 0o644)
     core.run(['sievec', str(sieve)])
@@ -193,6 +209,110 @@ def setup(name):
         core.run(['systemctl', 'enable', '--quiet', s], 60)
         core.run(['systemctl', 'restart', s], 120)
     return {'ok': True, 'host': name}
+
+
+# --- Webmail: SnappyMail, panelden tek tikla giris ---------------------------------
+
+INI = '''[webmail]
+title = "AGFO Webmail"
+loading_description = "AGFO Webmail"
+theme = "AGFO@custom"
+language = "tr"
+attachment_size_limit = 25
+
+[security]
+allow_admin_panel = Off
+cookie_samesite = "Strict"
+secfetch_allow = "mode=navigate,dest=document,site=cross-site;mode=navigate,dest=document,site=same-site"
+
+[plugins]
+enable = On
+enabled_list = "agfo-sso"
+
+[logs]
+enable = Off
+'''
+
+
+def master_write(text):
+    core.write(MASTER, text, 0o640)
+    os.chown(str(MASTER), 0, pwd.getpwnam('dovecot').pw_gid)
+
+
+def webmail_setup(name):
+    if not ready():
+        raise core.Blocked('Önce mail kurulmalı')
+    name, (version, digest) = core.domain(name), SNAPPY
+    r = core.record(name)
+    if r and r.get('kind') != 'Webmail':
+        raise core.Blocked(name + ' başka bir site')
+    if not r and not core.certificate(name):
+        raise core.Blocked(name + ' için sertifika yok')
+    with tempfile.TemporaryDirectory() as tmp:
+        tgz = Path(tmp) / 's.tgz'
+        with urllib.request.urlopen('https://github.com/the-djmaze/snappymail/releases/download/v%s/snappymail-%s.tar.gz' % (version, version), timeout=120) as q:
+            tgz.write_bytes(q.read(50000000))
+        if hashlib.sha256(tgz.read_bytes()).hexdigest() != digest:
+            raise core.Blocked('SnappyMail paketi doğrulanamadı')
+        src = Path(tmp) / 'x'
+        src.mkdir()
+        core.run(['tar', 'xzf', str(tgz), '-C', str(src), '--no-same-owner'])
+        if not r:
+            core.create(name, 'site', '8.3' if '8.3' in core.php_versions() else core.php_versions()[-1])
+            r = core.record(name)
+            r.update(kind='Webmail', protected=True)
+            core.save(r)
+        root, u = Path(r['root']), pwd.getpwnam(r['user'])
+        data = root.parent / 'snappymail-data'
+        base = data / '_data_/_default_'
+        with contextlib.suppress(FileNotFoundError):
+            (root / 'index.html').unlink()
+        shutil.copytree(str(src / 'snappymail'), str(root / 'snappymail'), dirs_exist_ok=True)
+        shutil.copy(str(src / 'index.php'), str(root / 'index.php'))
+        core.write(root / 'include.php', "<?php\ndefine('APP_DATA_FOLDER_PATH', dirname(__DIR__) . '/snappymail-data/');\n", 0o644)
+        here = Path(__file__).resolve().parent / 'webmail'
+        for p in (base / 'configs', base / 'domains', base / 'plugins/agfo-sso', root / 'themes/AGFO'):
+            p.mkdir(parents=True, exist_ok=True)
+        shutil.copy(str(here / 'agfo-theme.css'), str(root / 'themes/AGFO/styles.css'))
+        shutil.copy(str(here / 'agfo-sso-plugin.php'), str(base / 'plugins/agfo-sso/index.php'))
+        if not (base / 'configs/application.ini').is_file():
+            core.write(base / 'configs/application.ini', INI)
+        tls = {'verify_peer': False, 'verify_peer_name': False, 'allow_self_signed': False, 'SNI_enabled': True, 'disable_compression': True, 'security_level': 1}  # ayni makine
+        link = lambda port, kind: {'host': '127.0.0.1', 'port': port, 'type': kind, 'timeout': 60, 'shortLogin': False, 'lowerLogin': True, 'sasl': ['PLAIN', 'LOGIN'], 'ssl': tls}
+        core.write(base / 'domains/default.json', json.dumps({'IMAP': link(993, 1), 'SMTP': dict(link(587, 2), useAuth=True, setSender=False, usePhpMail=False), 'Sieve': dict(link(4190, 2), enabled=False), 'whiteList': ''}, indent=1))
+        if not (data / 'agfo-sso.json').is_file() or not MASTER.read_text().strip():
+            word = secrets.token_urlsafe(36)
+            h = core.run(['doveadm', 'pw', '-s', 'SHA512-CRYPT'], 30, word + '\n' + word + '\n').splitlines()[-1]
+            master_write('agfo_webmail:%s::::::allow_nets=127.0.0.1/32\n' % h)  # yalniz bu makineden
+            core.write(data / 'agfo-sso.json', json.dumps({'master_user': 'agfo_webmail', 'master_password': word}))
+        for top, folder, file in ((data, 0o700, 0o600), (root, 0o755, 0o644)):
+            for p in [top, *top.rglob('*')]:
+                os.chown(str(p), u.pw_uid, u.pw_gid)
+                os.chmod(str(p), folder if p.is_dir() else file)
+        os.chown(str(root), u.pw_uid, pwd.getpwnam('nobody').pw_gid)
+        os.chmod(str(root), 0o750)
+        sso = root.parent / 'agfo-sso.php'
+        shutil.copy(str(here / 'agfo-sso.php'), str(sso))
+        os.chown(str(sso), 0, u.pw_gid)
+        os.chmod(str(sso), 0o640)
+    conf = json.loads(core.CONF.read_text())
+    conf['webmail'] = name
+    core.write(core.CONF, json.dumps(conf))
+    return {'ok': True, 'url': core.url(name), 'version': version}
+
+
+def webmail(data):
+    """Var olan adres icin tek kullanimlik giris adresi (yaklasik 10 sn gecerli)."""
+    local, name = split(data.get('email'))
+    if local not in owned(state(), name)['accounts']:
+        raise core.Blocked('Adres bulunamadı')
+    r = core.record(core.config().get('webmail') or '-')
+    if not r:
+        raise core.Blocked('Webmail kurulu değil')
+    h = core.run([str(core.LSWS / ('lsphp%s/bin/php' % r['php'].replace('.', ''))), str(Path(r['root']).parent / 'agfo-sso.php'), '%s@%s' % (local, name)], 30, user=r['user'])
+    if not re.fullmatch(r'[0-9a-f]{20,128}', h):
+        raise core.Blocked('Webmail girişi hazırlanamadı')
+    return {'url': core.url(r['domain']) + '/?sso&hash=' + h}
 
 
 # --- Kayit ve ayar dosyalari ------------------------------------------------------
@@ -274,7 +394,7 @@ def info():
     d = state()
     rows = [{'domain': n, 'dns': records(n), 'accounts': [{'email': '%s@%s' % (a, n), 'size': core.size(BOX / n / a)} for a in sorted(x['accounts'])],
              'aliases': [{'email': '%s@%s' % (a, n), 'to': to} for a, to in sorted(x['aliases'].items())]} for n, x in sorted(d['domains'].items())]
-    return {'ready': True, 'host': host(), 'out': {k: d['out'].get(k) for k in ('mode', 'host', 'port', 'user')}, 'domains': rows,
+    return {'ready': True, 'host': host(), 'webmail': bool(core.config().get('webmail')), 'out': {k: d['out'].get(k) for k in ('mode', 'host', 'port', 'user')}, 'domains': rows,
             'free': [r['domain'] for r in core.records() if r['domain'] not in d['domains'] and r.get('kind') != 'Panel']}
 
 
@@ -399,7 +519,7 @@ def probe(data):
 
 
 OPS = {'domain-add': domain_add, 'domain-remove': domain_remove, 'account-add': lambda d: account(d, True), 'account-password': lambda d: account(d, False), 'account-delete': account_delete,
-       'alias-set': alias_set, 'alias-delete': alias_delete, 'out': out_set, 'probe': probe}
+       'alias-set': alias_set, 'alias-delete': alias_delete, 'out': out_set, 'probe': probe, 'webmail': webmail}
 
 
 def do(data):

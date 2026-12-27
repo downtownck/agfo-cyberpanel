@@ -71,6 +71,17 @@ class MailPage extends Page
         $this->load();
     }
 
+    /** Webmail'e tek kullanimlik giris adresi; dugmenin actigi sekmeye yazilir. */
+    public function webmail(string $email): ?string
+    {
+        $url = null;
+        $this->send('webmail', ['email' => $email], function (array $r) use (&$url): void {
+            $url = (string) $r['url'];
+        });
+
+        return $url !== null && str_starts_with($url, 'https://') ? $url : null;
+    }
+
     /** Uretilen sifre bir kez gosterilir. */
     private function saved(array $r): void
     {

@@ -9,6 +9,7 @@ Panelin ekranlarıyla Domain Manager'ın dilinde konuşur, yalnız `127.0.0.1` d
 - **Veritabanı:** siteye ek veritabanı, şifre yenileme, indirme, silme (önce yedek). WordPress'in kendi veritabanı değiştirilmez.
 
 - **Mail:** Postfix, Dovecot, Rspamd (spam denetimi, DKIM). Bir kez `agfo-motor mail-setup <mail sunucusu adı>`; adın sertifikası önceden alınmış olmalı. Alan adları, adresler ve yönlendirmeler `/var/lib/agfo/mail.json` içinde (şifreler bcrypt özeti); ayar dosyaları buradan üretilir. Dışarıya gönderim başlangıçta kapalıdır. Portlar bir vekilden geçirilecekse istemcinin gerçek adresi korunmalı; yoksa Postfix herkesi yerel sayar.
+- **Webmail:** `agfo-motor webmail-setup <ad>` SnappyMail'i korunan bir site olarak kurar; panelden tek kullanımlık bağlantıyla girilir. Ana giriş anahtarı yalnız aynı makineden geçerlidir.
 
 - Ayar: `/etc/agfo/motor.json` (`token`, `port`, `preview_suffix`, `preview_port`), 0600.
 - Kayıt: `/var/lib/agfo/sites/<alan adı>.json`. Kaydı olmayan ya da `protected` işaretli siteye dokunulmaz.

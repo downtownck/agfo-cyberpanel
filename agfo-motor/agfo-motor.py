@@ -29,7 +29,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import motor_mail as mail
 
-VERSION = '0.3.1'
+VERSION = '0.4.0'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
@@ -952,6 +952,8 @@ def main():
             x.add_argument('version')
     x = sub.add_parser('mail-setup')
     x.add_argument('host')
+    x = sub.add_parser('webmail-setup')
+    x.add_argument('host')
     d = sub.add_parser('delete')
     d.add_argument('domain')
     d.add_argument('--yes', action='store_true')
@@ -964,8 +966,8 @@ def main():
         elif a.cmd == 'list':
             for r in inventory()['netcup']['rows']:
                 print('%-32s %-10s PHP %s%s' % (r['domain'], 'WordPress' if r['wordpress'] else r['kind'] or r['web_mode'] or 'site', r['php'], '' if r['deletable'] else '  korunan'))
-        elif a.cmd == 'mail-setup':
-            print(json.dumps(mail.setup(a.host), ensure_ascii=False))
+        elif a.cmd in ('mail-setup', 'webmail-setup'):
+            print(json.dumps((mail.setup if a.cmd == 'mail-setup' else mail.webmail_setup)(a.host), ensure_ascii=False))
         elif a.cmd in ('php', 'ssl', 'show'):
             print(json.dumps({'php': lambda: set_php(a.domain, a.version), 'ssl': lambda: set_ssl(a.domain), 'show': lambda: site(a.domain)}[a.cmd](), ensure_ascii=False))
         elif a.cmd == 'create':

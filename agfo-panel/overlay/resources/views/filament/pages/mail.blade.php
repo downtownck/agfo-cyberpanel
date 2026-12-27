@@ -24,6 +24,10 @@
                         <span style="font-weight:600;overflow-wrap:anywhere">{{ $a['email'] }}</span>
                         <span style="opacity:.7">{{ $size($a['size']) }}</span>
                         <span style="{{ $row }};margin-left:auto">
+                            @if (! empty($m['webmail']))
+                                <x-filament::button size="sm" icon="heroicon-o-envelope-open" x-data="{}" data-email="{{ $a['email'] }}"
+                                    x-on:click="const w = window.open('about:blank', '_blank'); if (w) w.opener = null; $wire.webmail($el.dataset.email).then(u => { if (! w) return; u ? w.location.replace(u) : w.close() }, () => w && w.close())">Webmail</x-filament::button>
+                            @endif
                             {{ ($this->probeAction)(['e' => $a['email']]) }}
                             {{ ($this->accountPasswordAction)(['e' => $a['email']]) }}
                             {{ ($this->accountDeleteAction)(['e' => $a['email']]) }}
