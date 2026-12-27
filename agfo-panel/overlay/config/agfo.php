@@ -12,4 +12,6 @@ return [
     'ts_deny' => env('AGFO_TS_DENY', ''),
     // Hazir ekranlar, virgulle; bos ise her sey acik (App\Support\Ready).
     'ready' => env('AGFO_READY', ''),
+    // Mail bu sunucuda AGFO Motor ile yonetiliyorsa 1 (Domain Center'in mail ekrani yerine /admin/mail).
+    'mail_local' => (bool) env('AGFO_MAIL_LOCAL', false),
 ];
