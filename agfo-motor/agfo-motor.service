@@ -1,0 +1,13 @@
+[Unit]
+Description=AGFO Motor (yalniz yerel)
+After=network.target mariadb.service
+
+[Service]
+ExecStart=/usr/bin/python3 -B /opt/agfo-motor/agfo-motor.py serve
+Restart=on-failure
+RestartSec=3
+PrivateTmp=no
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
