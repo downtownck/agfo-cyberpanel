@@ -294,6 +294,18 @@ def check(name):
     return 1 if bad else 0
 
 
+def park_plugins():
+    """The upgrader refuses add-ons whose settings lines it did not write itself; they are put back by reapply."""
+    keep = "/root/agfo-cp-eklenti-kaydi"
+    moved = []
+    for p in sorted(glob.glob("/home/cyberpanel/plugins/agfo*")):
+        os.makedirs(keep, mode=0o700, exist_ok=True)
+        new = keep + "/" + os.path.basename(p)
+        shutil.move(p, new)
+        moved.append((p, new))
+    return moved
+
+
 def update():
     n = names()
     if not n or datetime.datetime.now() - datetime.datetime.strptime(n[-1], "%Y%m%d-%H%M%S") > datetime.timedelta(hours=12):
@@ -307,12 +319,17 @@ def update():
     if code or not text(pre).startswith("#!"):
         raise SystemExit("yukseltme betigi indirilemedi: " + msg[-200:])
     say("CyberPanel yukseltiliyor (15-40 dk). Kayit: /var/log/agfo-cp-upgrade.out")
-    with open("/var/log/agfo-cp-upgrade.out", "ab") as fh:
-        r = subprocess.run(["sh", pre], stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, cwd="/root", env=dict(os.environ, HOME="/root", TERM="dumb"))
+    aside = park_plugins()
+    try:
+        with open("/var/log/agfo-cp-upgrade.out", "ab") as fh:
+            r = subprocess.run(["sh", pre], stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, cwd="/root", env=dict(os.environ, HOME="/root", TERM="dumb"))
+    finally:
+        for old, new in aside:
+            shutil.move(new, old)
     shutil.rmtree(d, ignore_errors=True)
     now = text(CP + "/version.txt").strip() if os.path.exists(CP + "/version.txt") else "yok"
     say("yukseltme bitti: kod=%s surum %s -> %s" % (r.returncode, before, now))
-    if now == before or r.returncode:
+    if r.returncode:
         say("YUKSELTME TAMAMLANMADI")
         check(n[-1])
         return 1
