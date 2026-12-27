@@ -1,0 +1,373 @@
+#!/usr/bin/env python3
+"""agfo-cp-update: updates CyberPanel on this server without losing the AGFO add-ons.
+
+  agfo-cp-update backup            copy CyberPanel, web server, settings and its database; note today's state
+  agfo-cp-update update --yes      official upgrade, then reapply + check (needs a backup younger than 12 hours)
+  agfo-cp-update reapply [name]    put the AGFO add-ons back into CyberPanel
+  agfo-cp-update check [name]      compare the server with the state noted in the backup
+  agfo-cp-update rollback NAME --yes   CyberPanel, web server and panel database back to the copy
+  agfo-cp-update list
+"""
+import concurrent.futures
+import datetime
+import fcntl
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+STORE = "/var/backups/agfo-cp"
+CP = os.environ.get("AGFO_CP_ROOT", "/usr/local/CyberCP")
+OLS = "/usr/local/lsws"
+LOG = "/var/log/agfo-cp-update.log"
+TPL = "baseTemplate/templates/baseTemplate/index.html"
+MARK, END = "<!-- agfo-menu-place -->", "<!-- agfo-menu-place:end -->"
+KEEP = 3
+
+
+def say(*a):
+    line = " ".join(str(x) for x in a)
+    print(line, flush=True)
+    if os.geteuid() == 0:
+        with open(LOG, "a", encoding="utf-8") as fh:
+            fh.write(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S ") + line + "\n")
+
+
+def out(*a, **k):
+    r = subprocess.run(a, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **k)
+    return r.returncode, r.stdout.decode("utf-8", "replace")
+
+
+def text(p):
+    with open(p, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def write(p, s):
+    st = os.stat(p)
+    with open(p, "w", encoding="utf-8") as fh:
+        fh.write(s)
+    os.chown(p, st.st_uid, st.st_gid)
+    os.chmod(p, st.st_mode & 0o7777)
+
+
+# ---------- state ----------
+
+def site_code(d):
+    r = subprocess.run(["curl", "-skL", "-m", "20", "-o", "/dev/null", "-w", "%{http_code}", "--resolve", d + ":443:127.0.0.1", "https://%s/" % d],
+                       stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    return r.stdout.decode()
+
+
+def firewall():
+    if out("systemctl", "is-active", "--quiet", "firewalld")[0] == 0:
+        return sorted(x.strip() for x in out("firewall-cmd", "--list-all")[1].splitlines() if x.strip())
+    if shutil.which("ufw"):
+        return sorted(re.sub(r"\s+", " ", x).strip() for x in out("ufw", "status")[1].splitlines() if x.strip())
+    return []
+
+
+def state():
+    sites = sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(OLS + "/conf/vhosts/*/vhost.conf"))
+    with concurrent.futures.ThreadPoolExecutor(6) as ex:
+        codes = dict(zip(sites, ex.map(site_code, sites)))
+    units = [x.split()[0] for x in out("systemctl", "list-units", "--type=service", "--state=running", "--no-legend", "--plain")[1].splitlines() if x.split()]
+    watch = re.compile(r"^(agfo-|lscpd|lsws|mariadb|mysql|pdns|postfix|dovecot|fail2ban|crowdsec|docker|tailscaled|ssh)")
+    gate = out("agfo-ts-gate", "status")[1].splitlines() if shutil.which("agfo-ts-gate") else []
+    cron = [x for x in out("crontab", "-l")[1].splitlines() if x.strip() and not x.startswith("#")]
+    zones = out("mysql", "-N", "-e", "select name from cyberpanel.domains order by 1")[1].split()
+    dns = {z: out("dig", "+short", "+time=2", "+tries=1", "SOA", z, "@127.0.0.1")[1].split(" ")[0] for z in zones}
+    modes = {p: oct(os.stat(p).st_mode & 0o777) for p in glob.glob("/home/*/public_html/wp-config.php") + glob.glob("/home/*/public_html")}
+    mounts = [re.sub(r"\s+", " ", x).strip() for x in text("/etc/fstab").splitlines() if x.strip() and not x.startswith("#")]
+    php = {os.path.basename(p): out(p + "/bin/php", "-n", "-r", "echo PHP_VERSION;")[1] for p in sorted(glob.glob(OLS + "/lsphp[0-9]*")) if os.path.exists(p + "/bin/php")}
+    return {"sites": codes, "services": sorted(u for u in units if watch.match(u)), "firewall": firewall(), "gate": gate, "cron": cron, "dns": dns,
+            "modes": modes, "fstab": mounts, "php": php, "ols": (out(OLS + "/bin/lshttpd", "-v")[1].splitlines() or [""])[0],
+            "nft": sorted(out("nft", "list", "tables")[1].splitlines()), "panel": panel_code("/"), "cyberpanel": text(CP + "/version.txt").strip()}
+
+
+def panel_code(path):
+    return subprocess.run(["curl", "-sk", "-m", "20", "-o", "/dev/null", "-w", "%{http_code}", "https://127.0.0.1:8090" + path],
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode()
+
+
+def compare(old, new):
+    bad, info = [], []
+    for k in ("cyberpanel", "ols"):
+        info.append("%s: %s -> %s" % (k, old[k], new[k]) if old[k] != new[k] else "%s: %s" % (k, new[k]))
+    info += ["%s: %s -> %s" % (p, old["php"].get(p, "yok"), v) for p, v in new["php"].items() if old["php"].get(p) != v]
+    bad += ["PHP yok: " + p for p in old["php"] if p not in new["php"]]
+    bad += ["site %s: %s -> %s" % (d, c, new["sites"].get(d, "ayar yok")) for d, c in old["sites"].items() if new["sites"].get(d) != c]
+    bad += ["hizmet durmus: " + s for s in old["services"] if s not in new["services"]]
+    bad += ["DNS %s: %s -> %s" % (z, v, new["dns"].get(z)) for z, v in old["dns"].items() if new["dns"].get(z) != v]
+    bad += ["izin %s: %s -> %s" % (p, m, new["modes"][p]) for p, m in old["modes"].items() if p in new["modes"] and new["modes"][p] != m]
+    if new["panel"] != old["panel"]:
+        bad.append("CyberPanel girisi: %s -> %s" % (old["panel"], new["panel"]))
+    for k, name in (("firewall", "guvenlik duvari"), ("gate", "Tailscale kapisi"), ("cron", "zamanlanmis is"), ("fstab", "disk ayari"), ("nft", "nft tablosu")):
+        bad += ["%s kalkmis: %s" % (name, x) for x in old[k] if x not in new[k]]
+        bad += ["%s eklenmis: %s" % (name, x) for x in new[k] if x not in old[k]]
+    return bad, info
+
+
+# ---------- backup ----------
+
+def names():
+    return sorted(os.path.basename(os.path.dirname(p)) for p in glob.glob(STORE + "/2*/state.json"))
+
+
+def backup():
+    free = shutil.disk_usage("/var").free
+    if free < 8 * 1024 ** 3:
+        raise SystemExit("yer az: %d GB" % (free // 1024 ** 3))
+    os.makedirs(STORE, mode=0o700, exist_ok=True)
+    os.chmod(STORE, 0o700)
+    name = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    tmp = STORE + "/.yeni-" + name
+    os.makedirs(tmp, mode=0o700)
+    try:
+        for part, paths in (("cybercp", [CP]), ("ols", [OLS + "/bin", OLS + "/conf", OLS + "/modules", "/usr/local/lscp"]),
+                            ("ayar", ["/etc", "/usr/local/sbin", "/var/spool/cron"])):
+            say("- " + part)
+            code, msg = out("tar", "--zstd", "--one-file-system", "--warning=no-file-ignored", "-cpf", "%s/%s.tar.zst" % (tmp, part), "-C", "/",
+                            *[p.lstrip("/") for p in paths if os.path.exists(p)])
+            if code > 1:
+                raise SystemExit("kopya alinamadi: " + msg[-300:])
+            if out("zstd", "-tq", "%s/%s.tar.zst" % (tmp, part))[0]:
+                raise SystemExit("kopya bozuk: " + part)
+        say("- veritabani")
+        with open(tmp + "/cyberpanel.sql", "wb") as fh:
+            r = subprocess.run(["mysqldump", "--single-transaction", "--quick", "--routines", "--triggers", "cyberpanel"], stdout=fh, stderr=subprocess.PIPE)
+        if r.returncode:
+            raise SystemExit("veritabani kopyasi alinamadi: " + r.stderr.decode()[-200:])
+        out("zstd", "-q", "--rm", tmp + "/cyberpanel.sql")
+        say("- bugunku durum")
+        with open(tmp + "/state.json", "w", encoding="utf-8") as fh:
+            json.dump(state(), fh, indent=1, ensure_ascii=False)
+        os.replace(tmp, STORE + "/" + name)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    for n in names()[:-KEEP]:
+        shutil.rmtree(STORE + "/" + n)
+    say("yedek alindi: " + name)
+    return name
+
+
+# ---------- add-ons ----------
+
+def blocks(s):
+    return [m.group(0) for m in re.finditer(r"^# (AGFO_\w+)_BEGIN\n.*?^# \1_END$", s, re.S | re.M)]
+
+
+def add_settings(old, new):
+    here = set(re.findall(r"""["'](agfo\w+)["']""", new))  # the upgrade itself carries registered plugins over
+    keep = [b for b in blocks(old) if b.split("\n", 1)[0] not in new and not here & set(re.findall(r"""["'](agfo\w+)["']""", b))]
+    known = set(re.findall(r"""["'](agfo\w+)["']""", "\n".join(keep) + new))
+    apps = [a for a in dict.fromkeys(re.findall(r"""^\s*["'](agfo\w+)["'],?\s*$""", old, re.M)) if a not in known]
+    if apps:
+        new, n = re.subn(r"(^INSTALLED_APPS\s*=\s*[\[(].*?)(^[\])])", lambda m: m.group(1) + "".join("    '%s',\n" % a for a in apps) + m.group(2), new, count=1, flags=re.S | re.M)
+        if not n:
+            raise ValueError("INSTALLED_APPS bulunamadi")
+    return new.rstrip("\n") + "\n" + "".join("\n" + b + "\n" for b in keep)
+
+
+def add_urls(old, new):
+    here = set(re.findall(r"""["'](agfo\w+\.urls)["']""", new))
+    keep = [b for b in blocks(old) if b.split("\n", 1)[0] not in new and not here & set(re.findall(r"""["'](agfo\w+\.urls)["']""", b))]
+    body = re.sub(r"^# (AGFO_\w+)_BEGIN\n.*?^# \1_END$", "", old, flags=re.S | re.M)
+    lines = [x.strip().rstrip(",") for x in body.splitlines() if re.match(r"""^\s*path\([^#]*include\(["']agfo\w+\.urls["']\)\),?\s*$""", x)]
+    lines = [x for x in lines if not here & set(re.findall(r"""["'](agfo\w+\.urls)["']""", x))]
+    if lines:
+        new, n = re.subn(r"^urlpatterns\s*=\s*\[\n", lambda m: m.group(0) + "".join("    %s,\n" % x for x in lines), new, count=1, flags=re.M)
+        if not n:
+            raise ValueError("urlpatterns bulunamadi")
+    return new.rstrip("\n") + "\n" + "".join("\n" + b + "\n" for b in keep)
+
+
+def add_middleware(old, new):
+    """Package Runner's own signed addresses, exactly as they were allowed before."""
+    m = re.search(r"pathActual in (\((?:'/package-runner/mesh/api/[a-z]+/',? ?)+\)) or ", old)
+    if not m or m.group(1) in new:
+        return new
+    new, n = re.subn(r'if (?=(?:serverLogin or )?pathActual == "/backup/localInitiate")', lambda _: "if pathActual in %s or " % m.group(1), new, count=1)
+    if not n:
+        raise ValueError("oturum denetimi satiri bulunamadi")
+    return new
+
+
+def add_menu(old, new):
+    if MARK in new or MARK not in old or END not in old:
+        return new
+    a, b = old.index(MARK), old.index(END) + len(END)
+    rest = old[:a] + old[b:]
+    extra = "".join("\n" + m.group(0) for m in re.finditer(r"[ \t]*<!-- (agfo-menu:[\w:-]+):start -->.*?<!-- \1:end -->", rest, re.S))
+    dash = re.search(r"[ \t]*<a href=\"\{% url 'index' %\}\"[^>]*class=\"menu-item.*?</a>\n", new, re.S)
+    if not dash:
+        raise ValueError("menude Dashboard bulunamadi")
+    return new[:dash.end()] + old[a:b] + extra + "\n" + new[dash.end():]
+
+
+EDITS = (("CyberCP/settings.py", add_settings), ("CyberCP/urls.py", add_urls), ("CyberCP/secMiddleware.py", add_middleware), (TPL, add_menu))
+
+
+def apply_addons(src, dst):
+    """src: old CyberCP tree; dst: new one. Returns what was put back."""
+    done = []
+    dirs = [os.path.relpath(p, src) for p in glob.glob(src + "/agfo*") + glob.glob(src + "/baseTemplate/templates/agfo*") if os.path.isdir(p)]
+    files = [os.path.relpath(p, src) for p in glob.glob(src + "/baseTemplate/templatetags/*.py")] + [x for x in ("terminal_jwt_secret",) if os.path.exists(src + "/" + x)]
+    for d in dirs:
+        if not os.path.exists(dst + "/" + d):
+            out("cp", "-a", src + "/" + d, dst + "/" + d)
+            done.append(d)
+    for f in files:
+        if not os.path.exists(dst + "/" + f):
+            os.makedirs(os.path.dirname(dst + "/" + f), exist_ok=True)
+            out("cp", "-a", src + "/" + f, dst + "/" + f)
+            done.append(f)
+    for f, fn in EDITS:
+        new = text(dst + "/" + f)
+        res = fn(text(src + "/" + f), new)
+        if res != new:
+            write(dst + "/" + f, res)
+            done.append(f)
+    return done
+
+
+def django_ok():
+    return out(CP + "/bin/python", CP + "/manage.py", "check", cwd=CP)
+
+
+def reapply(name):
+    tmp = tempfile.mkdtemp(prefix="agfo-cp-", dir="/root")
+    stock = tempfile.mkdtemp(prefix="agfo-cp-stok-", dir="/root")
+    try:
+        rel = CP.lstrip("/")
+        want = [rel + "/" + f for f, _ in EDITS]
+        listing = out("tar", "--zstd", "-tf", "%s/%s/cybercp.tar.zst" % (STORE, name))[1].splitlines()
+        want += [x for x in listing if re.match(re.escape(rel) + r"/(agfo[^/]*/|baseTemplate/templates/agfo[^/]*/|baseTemplate/templatetags/|terminal_jwt_secret$)", x) and not x.endswith("/")]
+        with open(tmp + "/liste", "w", encoding="utf-8") as fh:
+            fh.write("\n".join(want))
+        code, msg = out("tar", "--zstd", "-xpf", "%s/%s/cybercp.tar.zst" % (STORE, name), "-C", tmp, "-T", tmp + "/liste")
+        if code:
+            raise SystemExit("yedek acilamadi: " + msg[-200:])
+        for f, _ in EDITS:
+            os.makedirs(os.path.dirname(stock + "/" + f), exist_ok=True)
+            shutil.copy2(CP + "/" + f, stock + "/" + f)
+        try:
+            done = apply_addons(tmp + "/" + rel, CP)
+            code, msg = django_ok()
+        except ValueError as e:
+            done, code, msg = [], 1, str(e)
+        if code:
+            for f, _ in EDITS:
+                write(CP + "/" + f, text(stock + "/" + f))
+            say("EKLER BAGLANAMADI, CyberPanel ekler olmadan birakildi:\n" + msg[-900:])
+            out("systemctl", "restart", "lscpd")
+            return 1
+        say("ekler geri kondu: " + (", ".join(done) or "zaten yerinde"))
+        if shutil.which("agfo-menu-place"):
+            say(out("agfo-menu-place")[1].strip())
+        out("systemctl", "restart", "lscpd")
+        time.sleep(8)
+        return 0
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+        shutil.rmtree(stock, ignore_errors=True)
+
+
+def check(name):
+    old = json.loads(text("%s/%s/state.json" % (STORE, name)))
+    bad, info = compare(old, state())
+    for p in ("/package-runner/",):
+        if os.path.isdir(CP + "/agfoPackageRunner") and panel_code(p) not in ("200", "302"):
+            bad.append("CyberPanel eki %s: %s" % (p, panel_code(p)))
+    for x in info:
+        say("  " + x)
+    say("denetim: sorun yok" if not bad else "FARKLAR:\n  " + "\n  ".join(bad))
+    return 1 if bad else 0
+
+
+def update():
+    n = names()
+    if not n or datetime.datetime.now() - datetime.datetime.strptime(n[-1], "%Y%m%d-%H%M%S") > datetime.timedelta(hours=12):
+        raise SystemExit("once yedek: agfo-cp-update backup")
+    if shutil.disk_usage("/").free < 10 * 1024 ** 3:
+        raise SystemExit("yer az")
+    before = text(CP + "/version.txt").strip()
+    d = tempfile.mkdtemp(prefix="agfo-cp-", dir="/root")
+    pre = d + "/preUpgrade.sh"
+    code, msg = out("curl", "-fsSL", "--retry", "5", "-o", pre, "https://raw.githubusercontent.com/usmannasir/cyberpanel/stable/preUpgrade.sh")
+    if code or not text(pre).startswith("#!"):
+        raise SystemExit("yukseltme betigi indirilemedi: " + msg[-200:])
+    say("CyberPanel yukseltiliyor (15-40 dk). Kayit: /var/log/agfo-cp-upgrade.out")
+    with open("/var/log/agfo-cp-upgrade.out", "ab") as fh:
+        r = subprocess.run(["sh", pre], stdin=subprocess.DEVNULL, stdout=fh, stderr=subprocess.STDOUT, cwd="/root", env=dict(os.environ, HOME="/root", TERM="dumb"))
+    shutil.rmtree(d, ignore_errors=True)
+    now = text(CP + "/version.txt").strip() if os.path.exists(CP + "/version.txt") else "yok"
+    say("yukseltme bitti: kod=%s surum %s -> %s" % (r.returncode, before, now))
+    if now == before or r.returncode:
+        say("YUKSELTME TAMAMLANMADI")
+        check(n[-1])
+        return 1
+    bad = reapply(n[-1])
+    if shutil.which("agfo-ts-gate"):
+        out("agfo-ts-gate", "check")
+        time.sleep(5)
+    return check(n[-1]) or bad
+
+
+def rollback(name):
+    src = STORE + "/" + name
+    say("geri aliniyor: " + name)
+    out("systemctl", "stop", "lscpd")
+    out("systemctl", "stop", "lsws")
+    old = CP + ".bozuk-" + datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    os.rename(CP, old)
+    for part in ("cybercp", "ols"):
+        code, msg = out("tar", "--zstd", "-xpf", "%s/%s.tar.zst" % (src, part), "-C", "/", "--unlink-first")
+        if code:
+            say("uyari %s: %s" % (part, msg[-300:]))
+    p = subprocess.Popen(["zstd", "-dc", src + "/cyberpanel.sql.zst"], stdout=subprocess.PIPE)
+    r = subprocess.run(["mysql", "cyberpanel"], stdin=p.stdout, stderr=subprocess.PIPE)
+    if r.returncode:
+        say("veritabani geri yuklenemedi: " + r.stderr.decode()[-200:])
+    out("systemctl", "start", "lsws")
+    out("systemctl", "start", "lscpd")
+    time.sleep(8)
+    say("yeni surumun klasoru burada duruyor: " + old)
+    return check(name)
+
+
+def main(argv):
+    cmd = argv[0] if argv else ""
+    rest = [a for a in argv[1:] if not a.startswith("--")]
+    if cmd not in ("backup", "update", "reapply", "check", "rollback", "list"):
+        print(__doc__)
+        return 2
+    if os.geteuid():
+        raise SystemExit("root gerekir")
+    if cmd == "list":
+        print("\n".join(names()))
+        return 0
+    if cmd in ("update", "rollback") and "--yes" not in argv:
+        raise SystemExit("onay icin --yes ekleyin")
+    with open("/run/agfo-cp-update.lock", "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise SystemExit("baska bir islem suruyor")
+        if cmd == "backup":
+            return 0 if backup() else 1
+        if cmd == "update":
+            return update()
+        name = rest[0] if rest else ("" if cmd == "rollback" else (names() or [""])[-1])
+        if name not in names():
+            raise SystemExit("yedek yok: " + (name or "-"))
+        return {"reapply": reapply, "check": check, "rollback": rollback}[cmd](name)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
