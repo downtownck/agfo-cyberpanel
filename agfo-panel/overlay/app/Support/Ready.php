@@ -24,7 +24,7 @@ class Ready
             return '';
         }
         $menu = implode('', array_map(fn (string $p): string => ':not([href$="'.$p.'"])', $paths));
-        $page = implode('', array_map(fn (string $p): string => ':not([href*="'.$p.'"])', $paths));
+        $page = implode('', array_map(fn (string $p): string => ':not([href*="'.$p.'"])', array_diff($paths, ['/admin'])));
         $off = '{opacity:.36;filter:grayscale(1);pointer-events:none}';
 
         return '<style>.fi-main-sidebar .fi-sidebar-item a'.$menu.$off
