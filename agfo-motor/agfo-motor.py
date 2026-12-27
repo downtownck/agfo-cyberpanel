@@ -19,6 +19,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import tarfile
 import threading
 import time
@@ -26,7 +27,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-VERSION = '0.2.1'
+import motor_mail as mail
+
+VERSION = '0.3.0'
 CONF = Path('/etc/agfo/motor.json')
 STATE = Path('/var/lib/agfo/sites')
 ARCHIVE = Path('/var/lib/agfo/site-archives')
@@ -379,7 +382,7 @@ def delete_plan(name):
     r = owned(name)
     root = Path(r['root'])
     return {'domain': r['domain'], 'active': True, 'file_count': sum(1 for _ in root.iterdir()), 'size': size(root), 'wordpress': (root / 'wp-config.php').is_file(),
-            'databases': r['databases'], 'mailboxes': []}
+            'databases': r['databases'], 'mailboxes': ['%s@%s' % (a, r['domain']) for a in mail.state()['domains'].get(r['domain'], {}).get('accounts', {})]}
 
 
 def delete(name, confirm):
@@ -806,6 +809,8 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == '/site':
                 d = json.loads(JOB.read_text()) if JOB.is_file() else {}
                 return self.send(200, dict(site(parse_qs(u.query).get('d', [''])[0]), job=dict(d, busy=LOCK.locked(), result=None)))
+            if u.path == '/mail':
+                return self.send(200, mail.info())
             if u.path == '/':
                 return self.send(200, '<meta name="csrf" content="%s">' % s['csrf'])
             if u.path == '/inventory':
@@ -864,6 +869,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise Blocked('Onay gerekli')
                 args = [{k: i.get(k) for k in ('mode', 'php', 'forward', 'status')} | {'name': domain(i.get('domain'))} for i in items]
                 return self.job('Site açma', lambda: [create(**a) for a in args])
+            if path == '/mail/do':
+                if not LOCK.acquire(blocking=False):
+                    raise Blocked('Başka bir iş sürüyor')
+                try:
+                    return self.send(200, mail.do(data))
+                finally:
+                    LOCK.release()
             if path.startswith('/site/'):
                 name = domain(data.get('domain'))
                 if path == '/site/php':
@@ -919,6 +931,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(500, {'error': type(e).__name__})
 
 
+mail.core = sys.modules[__name__]
+
+
 def main():
     ap = argparse.ArgumentParser(prog='agfo-motor')
     ap.add_argument('--version', action='version', version=VERSION)
@@ -935,6 +950,8 @@ def main():
         x.add_argument('domain')
         if n == 'php':
             x.add_argument('version')
+    x = sub.add_parser('mail-setup')
+    x.add_argument('host')
     d = sub.add_parser('delete')
     d.add_argument('domain')
     d.add_argument('--yes', action='store_true')
@@ -947,6 +964,8 @@ def main():
         elif a.cmd == 'list':
             for r in inventory()['netcup']['rows']:
                 print('%-32s %-10s PHP %s%s' % (r['domain'], 'WordPress' if r['wordpress'] else r['kind'] or r['web_mode'] or 'site', r['php'], '' if r['deletable'] else '  korunan'))
+        elif a.cmd == 'mail-setup':
+            print(json.dumps(mail.setup(a.host), ensure_ascii=False))
         elif a.cmd in ('php', 'ssl', 'show'):
             print(json.dumps({'php': lambda: set_php(a.domain, a.version), 'ssl': lambda: set_ssl(a.domain), 'show': lambda: site(a.domain)}[a.cmd](), ensure_ascii=False))
         elif a.cmd == 'create':
