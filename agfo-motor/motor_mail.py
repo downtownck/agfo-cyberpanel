@@ -513,7 +513,10 @@ def acme_hook(op):
         return
     servers = core.run(['dig', '+short', 'NS', name], 30).split()
     for _ in range(60):
-        if servers and all(word in subprocess.run(['dig', '+short', '+time=3', '+tries=1', '@' + s, rec['name'], 'TXT'], stdout=subprocess.PIPE, text=True).stdout for s in servers):
+        seen = [subprocess.run(['dig', '+short', '+time=3', '+tries=1', '@' + s, rec['name'], 'TXT'], stdout=subprocess.PIPE, text=True) for s in servers]
+        seen = [word in p.stdout for p in seen if p.returncode == 0]  # kutudan ulasilamayan ad sunucusu (ana makinenin kendisi) sayilmaz
+        if seen and all(seen):
+            time.sleep(3)
             return
         time.sleep(2)
     raise core.Blocked('Doğrulama kaydı ad sunucularında görünmedi')
