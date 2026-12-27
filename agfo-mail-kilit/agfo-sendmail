@@ -1,0 +1,101 @@
+#!/usr/bin/python3 -I
+"""PHP mail() gate: only the addresses in the allowed list are delivered.
+
+Used as sendmail_path. Any other recipient makes mail() return false,
+so WordPress reports the failure instead of a silent loss.
+"""
+import subprocess
+import sys
+import syslog
+from email.parser import BytesHeaderParser
+from email.policy import compat32
+from email.utils import getaddresses
+
+LIST = "/etc/postfix/agfo_izinli_alici"
+SENDMAIL = "/usr/sbin/sendmail"
+EX_USAGE, EX_UNAVAILABLE, EX_NOPERM = 64, 69, 77
+# sendmail options that take a value (possibly as the next argument)
+WITH_VALUE = "bBCdfFhLNoOpRrVX"
+
+
+def allowed():
+    with open(LIST, encoding="ascii", errors="ignore") as fh:
+        rows = (line.split() for line in fh if not line.lstrip().startswith("#"))
+        return {r[0].lower() for r in rows if len(r) > 1 and r[1] == "OK"}
+
+
+def parse_args(argv):
+    sender, name, from_headers, rcpt = None, None, False, []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        i += 1
+        if arg == "--":
+            rcpt += argv[i:]
+            break
+        if not arg.startswith("-") or arg == "-":
+            rcpt.append(arg)
+            continue
+        letter, value = arg[1], arg[2:]
+        if letter == "t":
+            from_headers = True
+        elif letter in WITH_VALUE:
+            if not value and letter not in "bdo" and i < len(argv):
+                value = argv[i]
+                i += 1
+            if letter in "fr":
+                sender = value
+            elif letter == "F":
+                name = value
+    return sender, name, from_headers, rcpt
+
+
+def recipients(message, from_headers, rcpt):
+    found = [a for _, a in getaddresses(rcpt) if a]
+    if from_headers:
+        head = BytesHeaderParser(policy=compat32).parsebytes(message)
+        fields = []
+        for key in ("To", "Cc", "Bcc"):
+            fields += [str(v) for v in head.get_all(key, [])]
+        found += [a for _, a in getaddresses(fields) if a]
+    seen, out = set(), []
+    for addr in found:
+        if addr.lower() not in seen:
+            seen.add(addr.lower())
+            out.append(addr)
+    return out
+
+
+def main():
+    syslog.openlog("agfo-sendmail", 0, syslog.LOG_MAIL)
+    sender, name, from_headers, rcpt = parse_args(sys.argv[1:])
+    message = sys.stdin.buffer.read()
+    try:
+        ok_list = allowed()
+    except OSError:
+        syslog.syslog("izinli liste okunamadi, gonderilmedi")
+        return EX_UNAVAILABLE
+    everyone = recipients(message, from_headers, rcpt)
+    good = [a for a in everyone if a.lower() in ok_list]
+    bad = [a for a in everyone if a.lower() not in ok_list]
+    if not everyone:
+        return EX_USAGE
+    if good:
+        cmd = [SENDMAIL, "-i"]
+        if sender:
+            cmd += ["-f", sender]
+        if name:
+            cmd += ["-F", name]
+        code = subprocess.run(cmd + ["--"] + good, input=message).returncode
+        if code:
+            return code
+    if bad:
+        shown = ", ".join(bad)[:300].replace("\n", " ")
+        syslog.syslog("REDDEDILDI uid=%d alici=%s" % (__import__("os").getuid(), shown))
+        sys.stderr.write("agfo: mail() bu aliciya gonderemez: %s\n" % shown)
+        return EX_NOPERM
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
