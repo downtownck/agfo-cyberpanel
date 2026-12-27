@@ -48,6 +48,21 @@ class MailboxTests(unittest.TestCase):
             self.accounts.remove(argv[3])
         return json.dumps({'success': 1, 'errorMessage': 'None'})
 
+    def test_purelymail_webmail_passes_the_password_on_stdin(self):
+        config = Path(self.temporary.name) / 'webmail.json'
+        config.write_text(json.dumps({'url': 'https://webmail.test/', 'sso_script': '/s.php', 'user': 'web', 'php': '/php'}))
+        mailboxes.subprocess.run.return_value.returncode = 0
+        mailboxes.subprocess.run.return_value.stdout = 'ab' * 20
+        with patch.object(mailboxes, 'WEBMAIL_CONFIG', config):
+            result = mailboxes.run({'op': 'webmail-purelymail', 'email': 'x@outside.test', 'password': 'gizli', 'domain': '1'})
+            with self.assertRaises(mail_template.MailError):
+                mailboxes.run({'op': 'webmail-purelymail', 'email': 'x@outside.test'})
+        argv, options = mailboxes.subprocess.run.call_args
+        self.assertEqual(argv[0][-2:], ['x@outside.test', '--dis'])
+        self.assertNotIn('gizli', ' '.join(argv[0]))
+        self.assertEqual(json.loads(options['input']), {'password': 'gizli', 'domain': True})
+        self.assertTrue(result['url'].endswith('?sso&hash=' + 'ab' * 20))
+
     def test_all_lists_every_domain(self):
         def db(sql):
             return 'a@one.test\nb@two.test\n' if 'e_users' in sql else 'two.test\none.test\n'

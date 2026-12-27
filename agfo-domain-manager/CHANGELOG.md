@@ -1,3 +1,9 @@
+## 0.8.7 — 2026-12-27
+
+- `POST /mail/accounts` `op=webmail-purelymail`: Purelymail'deki kutu için tek kullanımlık SnappyMail giriş bağlantısı. Şifre stdin ile gider; komut satırına, kayda yazılmaz.
+- AGFO SSO eklentisi 1.1: Purelymail kutularını imap/smtp.purelymail.com'a bağlar; sertifika doğrulanır. Kendi kutularımız değişmez.
+- 0.8.6'nın tüm işlevleri korunur.
+
 ## 0.8.6 — 2026-12-27
 
 - `POST /mail/accounts` `op=all`: sunucudaki bütün adresler (boyutla) ve adres açılabilecek alan adları tek yanıtta.

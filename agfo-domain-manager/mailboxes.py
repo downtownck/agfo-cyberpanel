@@ -25,7 +25,7 @@ from mail_template import MailError, domain
 LOCAL_PART = re.compile(r'^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$')
 VMAIL = Path('/home/vmail')
 MIN_PASSWORD = 12
-OPS = ('list', 'all', 'create', 'password', 'delete', 'webmail', 'probe')
+OPS = ('list', 'all', 'create', 'password', 'delete', 'webmail', 'webmail-purelymail', 'probe')
 OWN_NAMES = Path('/var/lib/agfo/webmail-sync.json')
 WEBMAIL_CONFIG = Path('/etc/agfo/webmail.json')
 CONFIRM = {'create': 'CREATE-MAILBOX', 'password': 'CHANGE-MAILBOX-PASSWORD', 'delete': 'DELETE-MAILBOX'}
@@ -171,6 +171,8 @@ def run(data):
         return everything()
     if op == 'webmail':
         return webmail_link(data.get('email'))
+    if op == 'webmail-purelymail':
+        return webmail_link(data.get('email'), str(data.get('password') or ''), bool(data.get('domain')))
     if op == 'probe':
         return probe(data.get('email'))
     if data.get('confirm') != CONFIRM[op]:
@@ -204,10 +206,16 @@ def run(data):
     return result
 
 
-def webmail_link(value):
-    """One-time SnappyMail sign-in link (valid about 10 s) for an existing mailbox on this server."""
+def webmail_link(value, secret=None, whole=False):
+    """One-time SnappyMail sign-in link (valid about 10 s) for an existing mailbox on this server.
+
+    With a secret: a mailbox kept at Purelymail, opened with that password (passed on stdin, never stored here);
+    whole says that the domain's mail lives there, so its users may also sign in on the webmail page.
+    """
     email, user, name = address(value)
-    if email not in mail_template.mailbox_list(name):
+    if secret is not None and not 1 <= len(secret) <= 200:
+        raise MailError('Kutu şifresi gerekli')
+    if secret is None and email not in mail_template.mailbox_list(name):
         raise MailError('Adres bu sunucuda yok')
     if not WEBMAIL_CONFIG.is_file() or WEBMAIL_CONFIG.is_symlink():
         raise MailError('Bu sunucuda webmail kurulu değil')
@@ -215,7 +223,9 @@ def webmail_link(value):
     url, script, run_as, php = (str(cfg.get(key) or '') for key in ('url', 'sso_script', 'user', 'php'))
     if not url.startswith('https://') or not script or not run_as or not php:
         raise MailError('Webmail ayarı eksik')
-    result = subprocess.run(['runuser', '-u', run_as, '--', php, script, email], capture_output=True, text=True, timeout=30)
+    result = subprocess.run(['runuser', '-u', run_as, '--', php, script, email] + ([] if secret is None else ['--dis']),
+                            input='' if secret is None else json.dumps({'password': secret, 'domain': whole}),
+                            capture_output=True, text=True, timeout=30)
     link = result.stdout.strip()
     if result.returncode or not re.fullmatch(r'[0-9a-f]{20,128}', link):
         raise MailError('Webmail giriş bağlantısı üretilemedi')
