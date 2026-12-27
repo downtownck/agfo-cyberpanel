@@ -142,6 +142,11 @@ def owned(d, name):
 
 # --- Ana makine: kutudaysak DNS, gelen yol ve cikis izni oradan istenir ------------
 
+# Kutunun kendi duvarinda gelen 25 yalniz ana makineden acilir (tablo varsa)
+GELEN = '''ExecStart=/bin/sh -c 'nft list chain inet agfo input >/dev/null 2>&1 || exit 0; nft list chain inet agfo input | grep -q agfo-mail || nft add rule inet agfo input ip saddr %s tcp dport 25 accept comment agfo-mail'
+'''
+
+
 class Unix(http.client.HTTPConnection):
     def connect(self):
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -230,7 +235,7 @@ def setup(name):
     core.write('/etc/rspamd/local.d/external_relay.conf', 'rules {\n  AGFO_ANA_MAKINE {\n    strategy = "ip_map";\n    ip_map = ["%s"];\n  }\n}\n' % n['relay_ip'] if n['relay_ip'] else 'enabled = false;\n', 0o644)
     # Disariya 25'ten yalniz mail programi cikar; siteler cikamaz
     core.write('/etc/agfo/mail-cikis.nft', 'table inet agfo_mail\ndelete table inet agfo_mail\ntable inet agfo_mail {\n  chain output {\n    type filter hook output priority 0;\n    oifname "lo" accept\n    tcp dport 25 meta skuid != %d reject\n  }\n}\n' % pwd.getpwnam('postfix').pw_uid)
-    core.write('/etc/systemd/system/agfo-mail-cikis.service', '[Unit]\nDescription=AGFO: 25 numarali porttan yalniz mail programi cikar\nAfter=network.target\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f /etc/agfo/mail-cikis.nft\n[Install]\nWantedBy=multi-user.target\n', 0o644)
+    core.write('/etc/systemd/system/agfo-mail-cikis.service', '[Unit]\nDescription=AGFO: 25 numarali porttan yalniz mail programi cikar\nAfter=network.target nftables.service\n[Service]\nType=oneshot\nRemainAfterExit=yes\nExecStart=/usr/sbin/nft -f /etc/agfo/mail-cikis.nft\n%s[Install]\nWantedBy=multi-user.target\n' % (GELEN % n['relay_ip'] if n['relay_ip'] else ''), 0o644)
     core.run(['systemctl', 'daemon-reload'], 60)
     core.run(['systemctl', 'enable', '--quiet', 'agfo-mail-cikis'], 60)
     core.run(['systemctl', 'restart', 'agfo-mail-cikis'], 60)
@@ -553,6 +558,9 @@ def remove(confirm):
     for u in ('postfix', 'dovecot', 'rspamd', 'agfo-mail-cikis'):
         subprocess.run(['systemctl', 'disable', '--now', '--quiet', u], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(['nft', 'delete', 'table', 'inet', 'agfo_mail'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    rules = subprocess.run(['nft', '-a', 'list', 'chain', 'inet', 'agfo', 'input'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True).stdout
+    for h in re.findall(r'agfo-mail\"?.*# handle (\d+)', rules):
+        subprocess.run(['nft', 'delete', 'rule', 'inet', 'agfo', 'input', 'handle', h])
     env = dict(os.environ, DEBIAN_FRONTEND='noninteractive')
     p = subprocess.run(['apt-get', 'purge', '-y', '-q', 'postfix', 'dovecot-core', 'dovecot-imapd', 'dovecot-lmtpd', 'dovecot-sieve', 'rspamd'], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if p.returncode:
