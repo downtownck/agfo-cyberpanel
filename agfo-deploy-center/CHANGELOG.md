@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.19.0 — 2026-12-29
+
+- Üyelikler: kişi, izinli siteler ve her sitede izinli eklentiler tek yerden belirlenir; yerel API `/api/uye`.
+- Yetkisi kısılan yönetici tek işlemle eski yetkisine döner. Son yönetici ve site sahibi kısıtlanamaz.
+
 ## 2.18.1 — 2026-12-26
 
 - Site yedeği, arşivleme sırasında bir dosya değişince yarıda kalmıyor; önceden veritabanı hiç alınmadan "olmadı" sayılıyordu.

@@ -443,6 +443,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(200, dc.rec_sites(refresh=q.get("refresh") == "1", wait=q.get("wait") == "1"))
             if u.path == "/api/rec/status":
                 return self.send_json(200, dc.rec(q.get("server", ""), "rec_status", site=q.get("site", ""), **({"probe": False} if q.get("probe") == "0" else {})))
+            if u.path == "/api/uye" and isinstance(self, LocalH):
+                return self.send_json(200, dc.uye_state())
             if u.path == "/api/lib" and isinstance(self, LocalH):
                 return self.send_json(200, dc.lib_get(q["id"]) if q.get("id") else {"rows": dc.lib_list()})
             if u.path == "/api/snip" and isinstance(self, LocalH):
@@ -650,6 +652,8 @@ class H(BaseHTTPRequestHandler):
                     if slugs:
                         done += len(dc.set_archived(slugs, kind, data.get("archived", True) is not False))
                 return self.send_json(200, {"ok": True, "count": done})
+            if path == "/api/uye" and isinstance(self, LocalH):
+                return self.send_json(200, dc.uye_do(data, actor))
             if path == "/api/lib" and isinstance(self, LocalH):
                 return self.send_json(200, dc.lib_delete(data.get("id"), actor) if data.get("op") == "delete" else dc.lib_put(data, actor))
             if path == "/api/snip" and isinstance(self, LocalH):
@@ -688,10 +692,10 @@ class PanelServer(ThreadingHTTPServer):
 class LocalH(H):
     """2.6.0: loopback API for AGFO Panel (Filament). Bearer key instead of a browser session; listed paths only."""
     GET_OK = {"/api/guard", "/api/health", "/api/rec/sites", "/api/rec/status", "/api/jobs", "/api/job",
-              "/api/overview", "/api/plan", "/api/backups", "/api/snip", "/api/lib",
+              "/api/overview", "/api/plan", "/api/backups", "/api/snip", "/api/lib", "/api/uye",
               "/api/template", "/api/wp/free", "/api/wpb/sites", "/api/wpb/list", "/api/wpb/job"}
     POST_OK = {"/api/guard/set", "/api/rec/action", "/api/health/refresh", "/api/scan",
-               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip", "/api/lib", "/api/update", "/api/mesh-auto",
+               "/api/deploy", "/api/bulk", "/api/remove", "/api/rollback", "/api/status", "/api/main-sites", "/api/snip", "/api/lib", "/api/uye", "/api/update", "/api/mesh-auto",
                "/api/upload", "/api/archive", "/api/template/apply", "/api/mesh/install", "/api/wpb/create", "/api/wpb/restore"}
 
     def ip(self):

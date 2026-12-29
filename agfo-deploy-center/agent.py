@@ -1858,7 +1858,192 @@ def act_snip(req):
     return {"ok": True, "id": res["id"], "base": res["base"], "engine": True}
 
 
-ACTIONS = {"pro": act_pro, "mesh_auto": act_mesh_auto, "snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
+# ------------------------------------------------------------------ 2.19.0: memberships (per person plugin rights)
+UYE_FILE = "agfo-uyelik.php"
+UYE_ROLE = "agfo_staff"
+# WordPress without plugins or theme, as the site user: a plugin fault cannot stop a right from being taken back.
+UYE_PHP = r"""<?php
+$P = json_decode(base64_decode('__P__'), true);
+$out = function ($a) { echo "\nAGFOUYE" . base64_encode(json_encode($a, JSON_INVALID_UTF8_SUBSTITUTE)) . "\n"; };
+$fail = function ($m) use ($out) { $out(array('ok' => false, 'error' => $m)); exit; };
+$low = function ($a) { return array_values(array_unique(array_map('strtolower', array_map('trim', (array) $a)))); };
+$file = WP_CONTENT_DIR . '/agfo-uyelik/kurallar.php';
+$rules = is_file($file) ? include $file : array();
+if (!is_array($rules)) $rules = array();
+$row = function ($u) use (&$rules) {
+    return array('id' => $u->ID, 'login' => $u->user_login, 'email' => strtolower($u->user_email), 'name' => $u->display_name, 'roles' => array_values($u->roles),
+        'rule' => isset($rules[$u->ID]) ? $rules[$u->ID] : null, 'prev' => get_user_meta($u->ID, '_agfo_uyelik_prev', true) ?: null);
+};
+$find = function () use ($P, $low) {
+    foreach ($low($P['emails']) as $m) { $u = $m !== '' ? get_user_by('email', $m) : false; if ($u) return $u; }
+    return false;
+};
+$save = function () use (&$rules, $file, $fail) {
+    $d = dirname($file);
+    if (!is_dir($d) && !wp_mkdir_p($d)) $fail('Klasör açılamadı');
+    if (!is_file("$d/index.php")) file_put_contents("$d/index.php", "<?php\n// Silence is golden.\n");
+    $t = $file . '.new';
+    if (file_put_contents($t, "<?php\nif (!defined('ABSPATH')) exit;\nreturn " . var_export($rules, true) . ";\n") === false || !rename($t, $file)) $fail('İzinler yazılamadı');
+};
+$op = $P['op'];
+if ($op === 'state') {
+    require_once ABSPATH . 'wp-admin/includes/plugin.php';
+    $rows = array(); $seen = array();
+    $list = get_users(array('role__in' => array('administrator', 'editor', '__ROLE__')));
+    foreach ($low($P['emails']) as $m) { $u = $m !== '' ? get_user_by('email', $m) : false; if ($u) $list[] = $u; }
+    foreach ($list as $u) { if (!isset($seen[$u->ID])) { $seen[$u->ID] = 1; $rows[] = $row($u); } }
+    $act = (array) get_option('active_plugins', array()); $pl = array();
+    foreach (get_plugins() as $f => $h) if (in_array($f, $act, true) && strpos($f, '/')) $pl[] = array('slug' => dirname($f), 'name' => $h['Name']);
+    $out(array('ok' => true, 'users' => $rows, 'plugins' => $pl)); exit;
+}
+$u = $find();
+$owners = $low($P['owners']);
+$isowner = $u && in_array(strtolower($u->user_email), $owners, true);
+if ($isowner) $fail('Bu hesap site sahibidir, kısıtlanmaz');
+if ($op === 'set') {
+    $new = false;
+    if (!$u) {
+        if (empty($P['on'])) { $out(array('ok' => true, 'user' => null)); exit; }
+        $base = sanitize_user(strtok($P['emails'][0], '@'), true); $login = $base; $n = 1;
+        while (username_exists($login)) $login = $base . (++$n);
+    }
+    if (!empty($P['on'])) {
+        $left = 0;
+        foreach (get_users(array('role' => 'administrator')) as $a) if ((!$u || $a->ID !== $u->ID) && !isset($rules[$a->ID])) $left++;
+        if (!$left) $fail('Sitede başka yönetici kalmıyor');
+        if (!get_role('__ROLE__')) add_role('__ROLE__', 'AGFO', array('read' => true));
+        if (!$u) {
+            $id = wp_insert_user(array('user_login' => $login, 'user_email' => $P['emails'][0], 'display_name' => $P['name'], 'user_pass' => wp_generate_password(32), 'role' => '__ROLE__'));
+            if (is_wp_error($id)) $fail($id->get_error_message());
+            $u = get_userdata($id); $new = true;
+        } elseif (!get_user_meta($u->ID, '_agfo_uyelik_prev', true) && !in_array('__ROLE__', $u->roles, true)) {
+            update_user_meta($u->ID, '_agfo_uyelik_prev', array_values($u->roles));
+        }
+        // The rule is in force before the role changes, so there is no moment with more rights than before.
+        $rules[$u->ID] = array('plugins' => array_values($P['plugins']), 'features' => array_values($P['features']), 'until' => (int) $P['until']);
+        $save();
+        if (!in_array('__ROLE__', $u->roles, true)) $u->add_role('__ROLE__');
+        foreach (array('administrator', 'editor') as $r) if (in_array($r, $u->roles, true)) $u->remove_role($r);
+    } else {
+        // Closed: nothing is given back; Academy and customer roles stay.
+        foreach (array('administrator', 'editor', '__ROLE__') as $r) if (in_array($r, $u->roles, true)) $u->remove_role($r);
+        if (!$u->roles) $u->set_role('subscriber');
+        unset($rules[$u->ID]);
+        $save();
+        WP_Session_Tokens::get_instance($u->ID)->destroy_all();
+    }
+    $out(array('ok' => true, 'new' => $new, 'user' => $row(get_userdata($u->ID)))); exit;
+}
+if (!$u) $fail('Sitede hesabı yok');
+if ($op === 'undo') {
+    $prev = get_user_meta($u->ID, '_agfo_uyelik_prev', true);
+    if (!is_array($prev) || !$prev) $fail('Önceki yetki kayıtlı değil');
+    foreach ($prev as $r) if (get_role($r) && !in_array($r, $u->roles, true)) $u->add_role($r);
+    $u->remove_role('__ROLE__');
+    unset($rules[$u->ID]);
+    $save();
+    delete_user_meta($u->ID, '_agfo_uyelik_prev');
+    $out(array('ok' => true, 'user' => $row(get_userdata($u->ID)))); exit;
+}
+if ($op === 'link') {
+    if (!isset($rules[$u->ID]) || in_array('administrator', $u->roles, true)) $fail('Bu hesap için bağlantı verilmez');
+    $k = get_password_reset_key($u);
+    if (is_wp_error($k)) $fail($k->get_error_message());
+    $out(array('ok' => true, 'url' => network_site_url('wp-login.php?action=rp&key=' . $k . '&login=' . rawurlencode($u->user_login), 'login'))); exit;
+}
+$fail('Bilinmeyen işlem');
+"""
+
+
+def _uye(s, **p):
+    php = next((c for c in PHP_CANDIDATES if os.path.isfile(c)), None)
+    if not php or not os.path.isfile("/usr/bin/wp") or not s.get("user") or s["user"] == "root":
+        raise RuntimeError("wp-cli ya da site kullanıcısı yok")
+    code = UYE_PHP.replace("__P__", base64.b64encode(json.dumps(p).encode()).decode()).replace("__ROLE__", UYE_ROLE)
+    r = subprocess.run(["sudo", "-u", s["user"], php, "/usr/bin/wp", "--skip-plugins", "--skip-themes", "--path=" + s["root"], "eval-file", "-"],
+                       input=code.encode(), capture_output=True, timeout=90)
+    m = re.findall(r"^AGFOUYE([A-Za-z0-9+/=]+)$", r.stdout.decode("utf-8", "replace"), re.M)
+    if not m:
+        raise RuntimeError("Site yanıt vermedi: " + (r.stderr.decode("utf-8", "replace").strip()[-200:] or "kod %s" % r.returncode))
+    res = json.loads(base64.b64decode(m[-1]))
+    if not res.get("ok"):
+        raise ValueError(res.get("error") or "Olmadı")
+    return res
+
+
+def _uye_path(s):
+    return os.path.join(s["root"], "wp-content", "mu-plugins", UYE_FILE)
+
+
+def _uye_guard(s):
+    try:
+        with open(_uye_path(s), "rb") as fh:
+            return hashlib.sha256(fh.read(1024 * 1024)).hexdigest()
+    except OSError:
+        return ""
+
+
+def _uye_state(domain, s, emails):
+    r = _uye(s, op="state", emails=emails)
+    for p in r["plugins"]:
+        d = os.path.join(s["root"], "wp-content", "plugins", p["slug"])
+        g = subprocess.run(["grep", "-rlE", "-m1", "--include=*.php", r"add_(menu|submenu|management|options)_page *\(", d], capture_output=True, timeout=60)
+        p["screen"] = bool(g.stdout.strip())
+    return {"domain": domain, "users": r["users"], "plugins": r["plugins"], "guard": _uye_guard(s)}
+
+
+def act_uye(req):
+    op = str(req.get("op") or "")
+    emails = [str(e) for e in req.get("emails") or []]
+    if op == "state":
+        want = str(req.get("site") or "")
+        rows = []
+        for d, s in ([site_of(want)] if want else sorted(discover_sites().items())):
+            try:
+                rows.append(_uye_state(d, s, emails))
+            except Exception as exc:
+                rows.append({"domain": d, "error": str(exc)[:200], "users": [], "plugins": [], "guard": ""})
+        return {"ok": True, "sites": rows}
+    domain, s = site_of(req.get("site"))
+    if op not in ("set", "undo", "link") or not emails:
+        raise ValueError("Bilinmeyen işlem")
+    p = {"op": op, "emails": emails, "owners": [str(e) for e in req.get("owners") or []]}
+    if op == "set":
+        p.update(on=bool(req.get("on")), name=str(req.get("name") or emails[0])[:80], until=int(req.get("until") or 0),
+                 plugins=[x for x in req.get("plugins") or [] if SLUG_RE.match(str(x))], features=[x for x in req.get("features") or [] if x in ("yazi", "sayfa", "medya")])
+        if p["on"]:
+            data = sys.stdin.buffer.read(1024 * 1024)
+            if not data.startswith(b"<?php") or b"AGFO Uyelik" not in data[:300]:
+                raise ValueError("Üyelik dosyası geçersiz")
+            if _uye_guard(s) != hashlib.sha256(data).hexdigest():
+                _uye_install(domain, s, data)
+    res = _uye(s, **p)
+    if op != "link":
+        purge_cache(domain, s["user"])
+    return dict(res, ok=True, site=domain)
+
+
+def _uye_install(domain, s, data):
+    """The file goes in first and the site is checked; no right changes when the site does not take it."""
+    path = _uye_path(s)
+    php = next((c for c in PHP_CANDIDATES if os.path.isfile(c)), None)
+    if not php or subprocess.run([php, "-l"], input=data, capture_output=True, timeout=30).returncode != 0:
+        raise ValueError("Üyelik dosyasında PHP hatası")
+    old = None
+    if os.path.isfile(path):
+        with open(path, "rb") as fh:
+            old = fh.read(1024 * 1024)
+    before = _snip_probe(domain)
+    put = lambda b: _as_user(s, 'mkdir -p "$(dirname "$1")" && cat > "$1.new" && chmod 644 "$1.new" && mv -f "$1.new" "$1"', [path], b)
+    put(data)
+    time.sleep(3)
+    why = _snip_broken(before, _snip_probe(domain))
+    if why:
+        put(old) if old is not None else _as_user(s, 'rm -f "$1"', [path])
+        raise RuntimeError(why + ". Hiçbir şey değiştirilmedi.")
+
+
+ACTIONS = {"uye": act_uye, "pro": act_pro, "mesh_auto": act_mesh_auto, "snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,

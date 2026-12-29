@@ -340,6 +340,20 @@ class WpEngine
         self::call('POST', '/api/lib', ['op' => 'delete', 'id' => $id]);
     }
 
+    /** Kisiler, siteler ve izinler. @return array<string, mixed> */
+    public static function members(): array
+    {
+        return self::$memo['uye'] ??= self::call('GET', '/api/uye');
+    }
+
+    /** @return array<string, mixed> */
+    public static function memberDo(string $op, array $data = []): array
+    {
+        unset(self::$memo['uye']);
+
+        return self::call('POST', '/api/uye', ['op' => $op] + $data);
+    }
+
     /** @return array<int, array<string, mixed>> */
     public static function jobs(): array
     {

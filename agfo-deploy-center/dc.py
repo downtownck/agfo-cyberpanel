@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.18.1"
+APP_VERSION = "2.19.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -1550,6 +1550,148 @@ def lib_delete(i, actor="cli"):
 
 
 # ---------------------------------------------------------------------- CLI
+# ---------------------------------------------------------------------- 2.19.0: memberships
+# People and rights live here; the site keeps its own copy, so it works while the panel is down.
+UYE = os.path.join(STATE, "uyelik.json")            # {"owners": [], "locked": {site: [emails]}, "main": [], "people": {email: {...}}}
+UYE_SITES = os.path.join(STATE, "uyelik-sites.json")
+UYE_GUARD = os.path.join(STATE, "agfo-uyelik.php")
+UYE_FEATURES = {"yazi": "Yazılar", "sayfa": "Sayfalar", "medya": "Ortam"}
+EMAIL_RE = re.compile(r"^[a-z0-9][a-z0-9._%+-]{0,62}@[a-z0-9.-]+\.[a-z]{2,}$")
+_UYE_LOCK = threading.RLock()
+
+
+def _uye_closed():
+    """The closed list has one home: the file that enforces it."""
+    try:
+        with open(UYE_GUARD, encoding="utf-8") as fh:
+            m = re.search(r"const CLOSED = array\((.*?)\);", fh.read(), re.S)
+    except OSError:
+        return []
+    return re.findall(r"'([a-z0-9-]+)'", m.group(1)) if m else []
+
+
+def _uye_db():
+    d = jload(UYE, {})
+    for k, v in (("owners", []), ("locked", {}), ("main", []), ("people", {})):
+        d.setdefault(k, v)
+    return d
+
+
+def _uye_mails(p, email):
+    return [email] + [a for a in p.get("aliases") or [] if a != email]
+
+
+def uye_state(refresh=False):
+    db = _uye_db()
+    cache = jload(UYE_SITES, {})
+    if refresh or not cache.get("rows"):
+        emails = sorted({m for e, p in db["people"].items() for m in _uye_mails(p, e)} | set(db["owners"]))
+        for srv in config()["servers"]:
+            push_agent(srv)
+        r = _rows({"action": "uye", "op": "state", "emails": emails}, "sites", timeout=300)
+        cache = {"at": now(), "rows": r["rows"], "errors": r.get("errors") or {}}
+        jsave(UYE_SITES, cache)
+    main = db["main"]
+    rows = sorted(cache["rows"], key=lambda r: (main.index(r["domain"]) if r["domain"] in main else 99, r["domain"]))
+    return {"at": cache.get("at"), "errors": cache.get("errors") or {}, "sites": rows, "people": db["people"], "owners": db["owners"],
+            "locked": db["locked"], "main": main, "closed": _uye_closed(), "features": UYE_FEATURES}
+
+
+def _uye_server(site):
+    for r in jload(UYE_SITES, {}).get("rows") or []:
+        if r["domain"] == site:
+            return r["server"]
+    raise ValueError("site bilinmiyor")
+
+
+def _uye_store_user(site, user, guard=None):
+    """The list shows the change without asking fifteen sites again."""
+    c = jload(UYE_SITES, {})
+    for r in c.get("rows") or []:
+        if r["domain"] == site:
+            if user:
+                r["users"] = [u for u in r["users"] if u["id"] != user["id"]] + [user]
+            if guard:
+                r["guard"] = guard
+    jsave(UYE_SITES, c)
+
+
+def uye_do(data, actor="cli"):
+    op = str(data.get("op") or "")
+    if op == "refresh":
+        return uye_state(True)
+    email = str(data.get("email") or "").strip().lower()
+    if not EMAIL_RE.match(email):
+        raise ValueError("E-posta geçersiz")
+    with _UYE_LOCK:
+        db = _uye_db()
+        if email in db["owners"]:
+            raise ValueError("Bu hesap site sahibidir, kısıtlanmaz")
+        p = db["people"].get(email)
+        if op == "person":
+            al = sorted({str(a).strip().lower() for a in data.get("aliases") or [] if str(a).strip()} - {email})
+            taken = {m for e, q in db["people"].items() if e != email for m in _uye_mails(q, e)} | set(db["owners"])
+            if any(not EMAIL_RE.match(a) for a in al):
+                raise ValueError("Diğer e-posta geçersiz")
+            if taken & set([email] + al):
+                raise ValueError("Bu e-posta başka bir kişide kayıtlı")
+            if data.get("new") and p:
+                raise ValueError("Bu kişi zaten var")
+            name = re.sub(r"\s+", " ", str(data.get("name") or "")).strip()[:80]
+            if not name:
+                raise ValueError("Ad gerekli")
+            db["people"][email] = dict(p or {"sites": {}}, name=name, aliases=al)
+            jsave(UYE, db)
+            audit("uyelik", op=op, email=email, actor=actor)
+            return {"ok": True}
+        if not p:
+            raise ValueError("Kişi bulunamadı")
+        if op == "forget":
+            if any(x.get("on") for x in p["sites"].values()):
+                raise ValueError("Önce bütün siteleri kapatın")
+            del db["people"][email]
+            jsave(UYE, db)
+            audit("uyelik", op=op, email=email, actor=actor)
+            return {"ok": True}
+        site = str(data.get("site") or "")
+        srv = _uye_server(site)
+        mails = _uye_mails(p, email)
+        if op in ("set", "undo") and site in db["locked"] and data.get("on", True) and not set(mails) & set(db["locked"][site]):
+            raise ValueError("%s kişisel sitedir, başkasına açılmaz" % site)
+        req = {"action": "uye", "op": op, "site": site, "emails": mails, "owners": db["owners"]}
+        body = None
+        if op == "set":
+            closed = set(_uye_closed())
+            pl = sorted({str(x) for x in data.get("plugins") or []})
+            if closed & set(pl):
+                raise ValueError("Bu eklenti kimseye açılmaz: %s" % ", ".join(sorted(closed & set(pl))))
+            until = int(data.get("until") or 0)
+            req.update(on=bool(data.get("on")), name=p["name"], plugins=pl, features=[f for f in data.get("features") or [] if f in UYE_FEATURES], until=until)
+            if req["on"]:
+                try:
+                    with open(UYE_GUARD, "rb") as fh:
+                        body = fh.read()
+                except OSError:
+                    raise RuntimeError("Üyelik dosyası sunucuda yok: %s" % UYE_GUARD)
+        elif op not in ("undo", "link"):
+            raise ValueError("işlem geçersiz")
+        push_agent(srv)
+        r = agent(srv, req, data=body, timeout=180)
+        audit("uyelik", op=op, email=email, site=site, on=req.get("on"), plugins=req.get("plugins"), features=req.get("features"), until=req.get("until"),
+              ok=bool(r.get("ok")), error=r.get("error", ""), actor=actor)
+        if not r.get("ok"):
+            raise ValueError(re.sub(r"^(ValueError|RuntimeError): ", "", str(r.get("error") or "ajan hatası")))
+        if op == "link":
+            return {"ok": True, "url": r["url"]}
+        if op == "set":
+            p["sites"][site] = {k: req[k] for k in ("on", "plugins", "features", "until")}
+        else:
+            p["sites"].pop(site, None)
+        jsave(UYE, db)
+        _uye_store_user(site, r.get("user"), hashlib.sha256(body).hexdigest() if body else None)
+        return {"ok": True, "new": bool(r.get("new"))}
+
+
 def cli(argv=None):
     ap = argparse.ArgumentParser(prog="agfo-deploy", description="AGFO Deploy Center")
     sub = ap.add_subparsers(dest="cmd")
