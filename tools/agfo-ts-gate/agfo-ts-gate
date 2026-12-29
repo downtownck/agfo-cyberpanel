@@ -81,9 +81,9 @@ def login_block(files, deny, servers):
     if php:
         what.append([r"RewriteCond %%{REQUEST_URI} ^/+(.*/)?(%s)\.php(/|$) [NC]" % "|".join(php)])
     if len(php) < len(files):
-        # Anchored at the root: "/wp-admin/index.php/wp-admin/css/" must not count as a style.
+        # Anchored at the root: "/wp-admin/index.php/wp-admin/css/" must not count as a style, nor "css/../index.php".
         what.append([r"RewriteCond %{REQUEST_URI} ^/+wp-admin(/|$) [NC]",
-                     r"RewriteCond %{REQUEST_URI} !^/+wp-admin/((admin-ajax|admin-post|load-styles|load-scripts)\.php|(css|images|js)/)"])
+                     r"RewriteCond %{REQUEST_URI} !^/+wp-admin/((admin-ajax|admin-post|load-styles|load-scripts)\.php|(css|images|js)/([A-Za-z0-9_-]+/)*[A-Za-z0-9_.-]+)$"])
         if "wp-admin-guest" in files:
             what[-1].append("RewriteCond %{HTTP_COOKIE} !wordpress_logged_in_")  # after sign-in the site itself decides
     out = []
