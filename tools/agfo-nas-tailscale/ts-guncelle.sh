@@ -3,11 +3,12 @@ K=/volume1/AGFO/nas-agent; N=agfo-tailscale; I=tailscale/tailscale:stable
 D=$K/tailscale-state; Y=$D-yedek-$(date +%Y%m%d-%H%M%S)
 exec >$K/ts-guncelle.log 2>&1
 dur(){ echo "DURDU: $1 (hicbir sey degismedi)"; exit 1; }
-[ -n "$(find $D/tailscaled.state -size +0 -mtime -1 2>/dev/null)" ] || dur "kimlik dosyasi klasorde degil"
+[ -s $D/tailscaled.state ] || dur "kimlik dosyasi klasorde degil"
 docker inspect $N-eski >/dev/null 2>&1 && dur "$N-eski zaten var"
 E=$(docker inspect -f '{{range .Config.Entrypoint}}{{printf "%q " .}}{{end}}' $N) || dur "kap okunamadi"
 C=$(docker inspect -f '{{range .Config.Cmd}}{{printf "%q " .}}{{end}}' $N) || dur "kap okunamadi"
 case "$E$C" in *'$'*|*'`'*) dur "komut elle bakilmali";; esac
+case "$C" in *--state=/var/lib/tailscale/tailscaled.state*) ;; *) dur "kap kimligi baska yerde tutuyor";; esac
 docker pull -q $I || dur "yeni surum indirilemedi"
 eval "set -- $E"; F=$1; [ $# -gt 0 ] && shift
 R=; for a in "$@"; do R="$R \"$a\""; done
