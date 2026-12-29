@@ -30,6 +30,7 @@ OWN_NAMES = Path('/var/lib/agfo/webmail-sync.json')
 WEBMAIL_CONFIG = Path('/etc/agfo/webmail.json')
 POSTFIX = Path('/etc/postfix')
 SENT_MAP = POSTFIX / 'agfo_gizli_kopya'
+INCOMING = 'agfo-gelen'
 MAX_TARGETS = 20
 ROUTE_CONFIRM = 'CHANGE-MAIL-ROUTE'
 CONFIRM = {'create': 'CREATE-MAILBOX', 'password': 'CHANGE-MAILBOX-PASSWORD', 'delete': 'DELETE-MAILBOX'}
@@ -254,6 +255,18 @@ def _reload():
     mail_template.command(['systemctl', 'reload', 'postfix'], 60)
 
 
+def _copy_only_when_sent():
+    """Port 25 receives other servers' mail: a forwarder may put our own address in the sender, and
+    that must not count as sent. Real sending comes through 587/465 and keeps the normal cleanup."""
+    listed = mail_template.command(['postconf', '-M'], 15).split('\n')
+    if not any(line.split()[:2] == [INCOMING, 'unix'] for line in listed):
+        mail_template.command(['postconf', '-M', INCOMING + '/unix=' + INCOMING + ' unix n - n - 0 cleanup'], 15)
+    mail_template.command(['postconf', '-P', INCOMING + '/unix/sender_bcc_maps='], 15)
+    services = mail_template.command(['postconf', '-P'], 15)
+    if 'smtp/inet/cleanup_service_name' not in services:
+        mail_template.command(['postconf', '-P', 'smtp/inet/cleanup_service_name=' + INCOMING], 15)
+
+
 def _targets(value):
     """Comma or space separated addresses; empty means: remove the route."""
     out = []
@@ -411,6 +424,8 @@ def route_out(value, target):
     _file_set(SENT_MAP, email, targets)
     if current != want:
         mail_template.command(['postconf', '-e', 'sender_bcc_maps = ' + want], 15)
+    if targets:
+        _copy_only_when_sent()
     _reload()
     if _file_rows(SENT_MAP).get(email, []) != targets:
         raise MailError('Giden kopya yazılamadı')

@@ -278,6 +278,8 @@ class RouteTests(unittest.TestCase):
     def test_sent_copy(self):
         self.change('route-out', 'info@ornek.test', 'a@baska.test')
         self.assertEqual(self.conf['sender_bcc_maps'], 'hash:' + str(self.base / 'agfo_gizli_kopya'))
+        self.assertIn(['postconf', '-P', 'agfo-gelen/unix/sender_bcc_maps='], self.commands)
+        self.assertIn(['postconf', '-P', 'smtp/inet/cleanup_service_name=agfo-gelen'], self.commands)
         self.assertEqual(mailboxes.run({'op': 'routes'})['sent'], [{'email': 'info@ornek.test', 'targets': ['a@baska.test']}])
         for email, target in (('info@ornek.test', 'a@b.test,c@d.test'), ('yok@ornek.test', 'a@baska.test')):
             with self.assertRaises(mail_template.MailError):

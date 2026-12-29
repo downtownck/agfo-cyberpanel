@@ -1,3 +1,8 @@
+## 0.8.10 — 2026-12-29
+
+- Giden kopya: 25. porttan gelen mail, göndereni bizim adresimiz görünse de kopyalanmaz (yönlendiren sunucular göndereni değiştirebiliyor). 587 ve 465'ten gönderilenler önceki gibi kopyalanır.
+- 0.8.9'un tüm işlevleri korunur.
+
 ## 0.8.9 — 2026-12-29
 
 - `POST /mail/accounts` `op=sent-copy`: Purelymail'de duran bir kutudan gönderilen maillerin kopyası tek adrese gider; hedef boşsa durur. `op=sent-copies` kayıtları listeler.
