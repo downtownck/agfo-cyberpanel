@@ -1467,7 +1467,9 @@ namespace AgfoRemote
             panoBtn.Click += delegate { SnapshotToPano(); };
             Pill adminBtn = BarIcon("\uE7EF", "Yönetici PowerShell");
             adminBtn.Click += delegate { hub.SendJson(Json.Make("t", "in", "e", "adminps", "x", 0, "y", 0, "b", 0, "d", 0, "vk", 0)); SetStatus("Yönetici PowerShell açılıyor…", true); };
-            r.Children.Add(filesBtn); r.Children.Add(shellBtn); r.Children.Add(adminBtn); r.Children.Add(panoBtn);
+            Pill cadBtn = BarIcon("\uE72E", "Ctrl+Alt+Del");
+            cadBtn.Click += delegate { hub.SendJson(Json.Make("t", "in", "e", "cad", "x", 0, "y", 0, "b", 0, "d", 0, "vk", 0)); SetStatus("Ctrl+Alt+Del gönderiliyor…", true); };
+            r.Children.Add(filesBtn); r.Children.Add(shellBtn); r.Children.Add(adminBtn); r.Children.Add(cadBtn); r.Children.Add(panoBtn);
 
             // pano ve kontrol anahtarlari
             Toggle clipT = new Toggle(clipOn); clipT.VerticalAlignment = VerticalAlignment.Center; clipT.Margin = new Thickness(12, 0, 0, 0);
@@ -1666,7 +1668,7 @@ namespace AgfoRemote
             if (e == "lan") { TryLan(m); return; }
             if (vclip == null) return;
             if (e == "clip") vclip.SetText(Json.Str(m, "s"));
-            else if (e == "clipnote") { string cn = Json.Str(m, "s"); SetStatus(cn, cn.EndsWith("açıldı")); }
+            else if (e == "clipnote") { string cn = Json.Str(m, "s"); SetStatus(cn, cn.EndsWith("açıldı") || cn.EndsWith("gönderildi")); }
             else if (e == "clipbegin" && clipOn)
             {
                 List<string> nm = new List<string>();

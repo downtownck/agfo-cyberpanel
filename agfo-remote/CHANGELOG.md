@@ -15,6 +15,9 @@
 
 
 
+## 2.25.0 — 2026-12-29
+- Kilit ekranı desteği (güvenilir bilgisayarlar, yönetici modu): Windows kilit ekranı ve yönetici onay (UAC) penceresi uzaktan görülür, şifre yazılabilir. Bilgisayar açılışında SYSTEM hesabıyla çalışan "AGFO Remote Sistem" görevi ve oturumdaki ekran yardımcısı ile; sistem kopyası Program Files altında tutulur.
+- Oturum çubuğuna Ctrl+Alt+Del düğmesi.
 ## 2.24.2 — 2026-12-26
 - Panel adresinde canlı bağlantı, Tailscale kuralından geçen giriş sayfasının verdiği imzalı izinle açılır (adres başlığına güvenilmez).
 ## 2.24.1 — 2026-12-26

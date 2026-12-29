@@ -1,4 +1,4 @@
-// AGFO Remote istemcisi - ekran paylasan taraf: ekran karesi gonderme, girdi uygulama, bilgi cubugu
+﻿// AGFO Remote istemcisi - ekran paylasan taraf: ekran karesi gonderme, girdi uygulama, bilgi cubugu
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -156,6 +156,19 @@ namespace AgfoRemote
             string t = Json.Str(m, "t");
             if (t == "ack") { lock (gate) { credit = Math.Min(MaxCredit, credit + 1); Monitor.PulseAll(gate); } return; }
             if (t == "in" && Json.Str(m, "e") == "full") { ForceFull(); return; }
+            if (t == "in" && Json.Str(m, "e") == "cad")
+            {
+                string note;
+                if (!trusted) note = "Ctrl+Alt+Del yalnızca güvenilir bilgisayardan gönderilebilir";
+                else
+                {
+                    bool? r = SecureDesktop.Sas();
+                    note = r == null ? "Kilit ekranı desteği bu bilgisayarda kurulu değil (yönetici modu gerekiyor)"
+                        : r == true ? "Ctrl+Alt+Del gönderildi" : "Ctrl+Alt+Del gönderilemedi";
+                }
+                hub.SendJson(Json.Make("t", "info", "e", "clipnote", "s", note));
+                return;
+            }
             if (t == "in" && Json.Str(m, "e") == "adminps")
             {
                 string note;
@@ -204,6 +217,9 @@ namespace AgfoRemote
         {
             if (!running) return;
             string e = Json.Str(m, "e");
+            // kilit ekrani / yonetici onayi acikken klavye-fare sistem yardimcisi uzerinden (guvenilir bilgisayar)
+            if (trusted && SecureDesktop.Foreign &&
+                SecureDesktop.Input(e, Json.Int(m, "x"), Json.Int(m, "y"), Json.Int(m, "b"), Json.Int(m, "d"), Json.Int(m, "vk"))) return;
             switch (e)
             {
                 case "mm": Native.MouseMove(Json.Int(m, "x"), Json.Int(m, "y")); break;
@@ -365,6 +381,13 @@ namespace AgfoRemote
 
         Bitmap Grab(Rectangle b, int w, int h)
         {
+            if (trusted && SecureDesktop.Foreign)
+            {
+                int sw, sh;
+                Bitmap sb = SecureDesktop.Grab(w, h, out sw, out sh);
+                if (sb != null && sb.Width == w && sb.Height == h) return sb;
+                if (sb != null) sb.Dispose();
+            }
             Bitmap full = new Bitmap(b.Width, b.Height, PixelFormat.Format24bppRgb);
             using (Graphics g = Graphics.FromImage(full))
             {

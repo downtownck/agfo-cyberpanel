@@ -1,4 +1,4 @@
-// AGFO Remote istemcisi - giris noktasi
+﻿// AGFO Remote istemcisi - giris noktasi
 // Yeni arayuz (WPF) acilir; acilamazsa klasik pencereye (WinForms) gecer ve bunu klasik.txt ile hatirlar.
 using System;
 using System.IO;
@@ -10,7 +10,7 @@ namespace AgfoRemote
 {
     internal static class Program
     {
-        public const string Version = "2.8.1";
+        public const string Version = "2.9.0";
 
         // ikinci kez acilinca calisan programin penceresi one gelir (arka plan is parcacigindan cagrilir)
         public static event Action ShowRequested;
@@ -21,6 +21,9 @@ namespace AgfoRemote
         [STAThread]
         static void Main(string[] args)
         {
+            // kilit ekrani destegi: SYSTEM gozetici ve oturumdaki ekran yardimcisi (pencere acmaz)
+            if (Array.IndexOf(args, "/sistem") >= 0) { SecureDesktop.RunSupervisor(); return; }
+            if (Array.IndexOf(args, "/ekran-yardimcisi") >= 0) { SecureDesktop.RunHelper(args); return; }
             bool test = Array.IndexOf(args, "/deneme") >= 0;
             string mutexName = test ? "AGFORemoteClientDeneme" : "AGFORemoteClient";
             {
@@ -91,6 +94,10 @@ namespace AgfoRemote
                     return;
                 }
                 bool hidden = Array.IndexOf(args, "/gizli") >= 0;
+                if (!test && Elevation.IsAdmin && Trust.Any())
+                {
+                    Thread sd = new Thread(SecureDesktop.Ensure); sd.IsBackground = true; sd.Start();
+                }
                 string classic = Path.Combine(Config.Dir, "klasik.txt");
                 if (!File.Exists(classic) && Array.IndexOf(args, "/klasik") < 0)
                 {
