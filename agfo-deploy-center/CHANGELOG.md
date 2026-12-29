@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.21.0 — 2026-12-29
+
+- WordPress girişi yalnız AGFO Remote yüklü bilgisayarlardan açılır: bağlı bilgisayarların IP adresi iki sunucuya kendiliğinden yazılır, bağlantı kesilince 15 dakika sonra silinir.
+- Tek bir bilgisayar panelden engellenebilir.
+
 ## 2.20.0 — 2026-12-29
 
 - Üyelikler: yönetici gücü veren eklentiler de kişiye açılabilir; açılırken onay istenir.

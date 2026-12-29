@@ -258,6 +258,30 @@ class Uyelikler extends Page
             });
     }
 
+    /** @return array{rows: array<int, array<string, mixed>>, error: string} */
+    public function computers(): array
+    {
+        try {
+            return WpEngine::computers();
+        } catch (Throwable $e) {
+            return ['rows' => [], 'error' => $e->getMessage()];
+        }
+    }
+
+    public function blockAction(): Action
+    {
+        return Action::make('block')->label('Engelle')->color('danger')->size('sm')
+            ->requiresConfirmation()->modalHeading(fn (array $arguments): string => ($arguments['name'] ?? '').' engellensin mi?')
+            ->modalDescription('Bu bilgisayardan sitelere giriş yapılamaz.')->modalSubmitActionLabel('Engelle')
+            ->action(fn (array $arguments) => $this->attempt('Engellendi', fn () => WpEngine::computerBlock((string) $arguments['id'], true)));
+    }
+
+    public function unblockAction(): Action
+    {
+        return Action::make('unblock')->label('İzin ver')->color('gray')->size('sm')
+            ->action(fn (array $arguments) => $this->attempt('İzin verildi', fn () => WpEngine::computerBlock((string) $arguments['id'], false)));
+    }
+
     /** @return array<int, mixed> */
     private function personFields(bool $new): array
     {

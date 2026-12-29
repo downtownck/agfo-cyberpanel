@@ -86,6 +86,19 @@
             @endif
         @endif
     </div>
+    @php($pc = $this->computers())
+    <x-filament::section heading="Giriş yapabilen bilgisayarlar">
+        @if (! empty($pc['error']))
+            <p style="margin:0 0 .75rem;color:rgb(185 28 28)">{{ $pc['error'] }}</p>
+        @endif
+        @foreach ($pc['rows'] as $m)
+            <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.5rem 0" wire:key="pc-{{ $m['id'] }}">
+                <span style="min-width:0;flex:1 1 14rem"><span style="display:block">{{ $m['name'] }}</span><span style="display:block;font-size:.8rem;opacity:.7;overflow-wrap:anywhere">{{ $m['host'] }} · {{ $m['ip'] }}</span></span>
+                <x-filament::badge :color="$m['blocked'] ? 'danger' : ($m['online'] ? 'success' : 'gray')">{{ $m['blocked'] ? 'Engelli' : ($m['online'] ? 'Bağlı' : 'Bağlı değil') }}</x-filament::badge>
+                {{ $m['blocked'] ? ($this->unblockAction)(['id' => $m['id']]) : ($this->blockAction)(['id' => $m['id'], 'name' => $m['name']]) }}
+            </div>
+        @endforeach
+    </x-filament::section>
     @if (! empty($d['at']))
         <p style="margin:0;font-size:.85rem;opacity:.65">Son kontrol {{ \App\Support\WpEngine::local($d['at']) }}</p>
     @endif

@@ -8,6 +8,7 @@ import argparse
 import base64
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import re
@@ -18,9 +19,10 @@ import sys
 import tempfile
 import threading
 import time
+import urllib.request
 import zipfile
 
-APP_VERSION = "2.20.0"
+APP_VERSION = "2.21.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -1690,6 +1692,85 @@ def uye_do(data, actor="cli"):
         jsave(UYE, db)
         _uye_store_user(site, r.get("user"), hashlib.sha256(body).hexdigest() if body else None)
         return {"ok": True, "new": bool(r.get("new"))}
+
+
+# ---------------------------------------------------------------------- 2.21.0: sign-in only from AGFO Remote computers
+PASS_DB = os.path.join(STATE, "erisim.json")          # {"blocked": [machine id]}
+RMT_GATE = "/opt/agfo-remote/gate/gate.json"
+PASS_KEEP = 15 * 60                                    # a short disconnection does not close the door
+_PASS = {"sent": {}, "at": {}, "error": "", "seen": 0}
+
+
+def pass_machines():
+    """Computers known to AGFO Remote. They proved the team key; the address is that of their connection."""
+    with open(RMT_GATE, encoding="utf-8") as fh:
+        g = json.load(fh)
+    rq = urllib.request.Request("http://127.0.0.1:%d/hub/internal/list" % int(g.get("hub_port") or 18132), headers={"X-AGFO-Internal": g["token"]})
+    with urllib.request.urlopen(rq, timeout=5) as r:
+        rows = json.load(r)
+    blocked = set(jload(PASS_DB, {}).get("blocked") or [])
+    out = []
+    for m in rows:
+        fresh = bool(m.get("online")) or time.time() - float(m.get("last") or 0) / 1000 < PASS_KEEP
+        out.append({"id": m["id"], "name": m.get("name") or "", "host": m.get("host") or "", "ip": m.get("ip") or "", "online": bool(m.get("online")),
+                    "last": int(float(m.get("last") or 0) / 1000), "blocked": m["id"] in blocked, "open": fresh and m["id"] not in blocked and pass_ip(m.get("ip")) != ""})
+    return out
+
+
+def pass_ip(v):
+    """A public IPv4 address that is not one of our servers, or ''. Tailscale and local addresses have their own rule."""
+    try:
+        a = ipaddress.ip_address(str(v or "").replace("::ffff:", ""))
+    except ValueError:
+        return ""
+    if a.version != 4 or not a.is_global or str(a) in (config().get("own_ips") or []):
+        return ""
+    return str(a)
+
+
+def pass_tick():
+    rows = pass_machines()
+    _PASS["seen"] = time.time()
+    ips = sorted({pass_ip(m["ip"]) for m in rows if m["open"]})
+    err = ""
+    for server in config()["servers"]:
+        if _PASS["sent"].get(server) == ips and time.time() - _PASS["at"].get(server, 0) < 300:
+            continue
+        try:
+            push_agent(server)
+            r = agent(server, {"action": "pass", "ips": ips}, timeout=40)
+            if not r.get("ok"):
+                raise AgentError(r.get("error") or "ajan hatası")
+            if _PASS["sent"].get(server) != ips:
+                audit("erisim", server=server, ips=ips, names=[m["name"] for m in rows if m["open"]])
+            _PASS["sent"][server], _PASS["at"][server] = ips, time.time()
+        except Exception as exc:
+            err = "%s: %s" % (server, str(exc)[:200])
+    _PASS["error"] = err
+
+
+def pass_loop():
+    while True:
+        try:
+            if os.path.isfile(RMT_GATE):
+                pass_tick()
+        except Exception as exc:
+            _PASS["error"] = str(exc)[:200]
+        time.sleep(5)
+
+
+def pass_state():
+    return {"rows": sorted(pass_machines(), key=lambda m: (not m["online"], m["blocked"], m["name"].lower())), "error": _PASS["error"]}
+
+
+def pass_block(mid, on, actor="cli"):
+    if mid not in [m["id"] for m in pass_machines()]:
+        raise ValueError("Bilgisayar bulunamadı")
+    d = jload(PASS_DB, {})
+    d["blocked"] = sorted((set(d.get("blocked") or []) | {mid}) if on else set(d.get("blocked") or []) - {mid})
+    jsave(PASS_DB, d)
+    audit("erisim_engel", id=mid, on=bool(on), actor=actor)
+    return {"ok": True}
 
 
 def cli(argv=None):

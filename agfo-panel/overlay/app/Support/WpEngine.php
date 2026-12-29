@@ -340,6 +340,17 @@ class WpEngine
         self::call('POST', '/api/lib', ['op' => 'delete', 'id' => $id]);
     }
 
+    /** AGFO Remote yuklu bilgisayarlar. @return array<string, mixed> */
+    public static function computers(): array
+    {
+        return self::call('GET', '/api/erisim');
+    }
+
+    public static function computerBlock(string $id, bool $on): void
+    {
+        self::call('POST', '/api/erisim', compact('id', 'on'));
+    }
+
     /** Kisiler, siteler ve izinler. @return array<string, mixed> */
     public static function members(): array
     {

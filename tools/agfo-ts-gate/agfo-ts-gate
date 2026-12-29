@@ -5,6 +5,7 @@
   agfo-ts-gate on  <domain> [...]
   agfo-ts-gate off <domain> [...] | all
   agfo-ts-gate login-on  <domain> [...] [--xmlrpc]   (only the WordPress sign-in; --xmlrpc: only xmlrpc.php)
+  agfo-ts-gate login-on  <domain> [...] --students   (sign-in stays public; xmlrpc and wp-admin before sign-in are refused)
   agfo-ts-gate login-off <domain> [...] | all
   agfo-ts-gate check          (hourly: puts a rule back when CyberPanel rewrote the file)
 
@@ -13,6 +14,8 @@ addresses are refused; they are read from /etc/agfo/ts-gate.json: {"deny": [...]
 HTTP/3 is off on a gated address (also where wp-login is gated, not with --xmlrpc): such a connection survives switching Tailscale on, so the browser
 would keep arriving from its old address and keep getting the 404.
 Sign-in gates also let the servers in "login_from" through (update checks open the sign-in page).
+Sign-in gates also cover /wp-admin (not admin-ajax, admin-post and its styles) and let through every address that has a
+file in PASS: the WP Control Center keeps one for each connected AGFO Remote computer.
 Exact addresses can stay open to named servers: "open": {"<domain>": [{"path": "/x", "from": ["ip"]}]}.
 """
 import ipaddress
@@ -30,7 +33,8 @@ BLOCK = re.compile(re.escape(START) + r".*?" + re.escape(END) + r"\n", re.S)
 RULES = re.compile(r"(^rewrite\s*\{.*?^\s*rules\s+<<<(\w+)\n)", re.M | re.S)
 VHSSL = re.compile(r"^vhssl\s*\{[^\n]*\n", re.M)
 REWRITE = re.compile(r"^rewrite\s*\{[^\n]*\n", re.M)
-LOGIN = ("wp-login", "xmlrpc")
+LOGIN = ("wp-login", "xmlrpc", "wp-admin", "wp-admin-guest")
+PASS = "/var/lib/agfo-erisim/ip/"
 OPEN_PATH = re.compile(r"^/[A-Za-z0-9/_-]{8,200}$")
 DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$")
 
@@ -72,14 +76,25 @@ def block(deny, doors=None):
 
 def login_block(files, deny, servers):
     """Refuses only the named WordPress files; the rest of the site stays public."""
-    only = r"RewriteCond %%{REQUEST_URI} ^/+(.*/)?(%s)\.php(/|$) [NC]" % "|".join(files)
-    out = [only, r"RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$",
-           r"RewriteCond %{REMOTE_ADDR} !^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\."]
-    if servers:
-        out.append("RewriteCond %%{REMOTE_ADDR} !^(%s)$" % "|".join(re.escape(x) for x in servers))
-    out.append("RewriteRule .* - [R=404,L]")
-    if deny:
-        out += [only, "RewriteCond %%{REMOTE_ADDR} ^(%s)$" % "|".join(re.escape(d) for d in deny), "RewriteRule .* - [R=404,L]"]
+    php = [x for x in files if not x.startswith("wp-admin")]
+    what = []
+    if php:
+        what.append([r"RewriteCond %%{REQUEST_URI} ^/+(.*/)?(%s)\.php(/|$) [NC]" % "|".join(php)])
+    if len(php) < len(files):
+        # Anchored at the root: "/wp-admin/index.php/wp-admin/css/" must not count as a style.
+        what.append([r"RewriteCond %{REQUEST_URI} ^/+wp-admin(/|$) [NC]",
+                     r"RewriteCond %{REQUEST_URI} !^/+wp-admin/((admin-ajax|admin-post|load-styles|load-scripts)\.php|(css|images|js)/)"])
+        if "wp-admin-guest" in files:
+            what[-1].append("RewriteCond %{HTTP_COOKIE} !wordpress_logged_in_")  # after sign-in the site itself decides
+    out = []
+    for only in what:
+        out += only + [r"RewriteCond %{REMOTE_ADDR} !^(127\.0\.0\.1|::1)$",
+                       r"RewriteCond %{REMOTE_ADDR} !^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\."]
+        if servers:
+            out.append("RewriteCond %%{REMOTE_ADDR} !^(%s)$" % "|".join(re.escape(x) for x in servers))
+        out += ["RewriteCond %s%%{REMOTE_ADDR} !-f" % PASS, "RewriteRule .* - [R=404,L]"]
+        if deny:
+            out += only + ["RewriteCond %%{REMOTE_ADDR} ^(%s)$" % "|".join(re.escape(d) for d in deny), "RewriteRule .* - [R=404,L]"]
     return "\n".join(out) + "\n"
 
 
@@ -152,8 +167,8 @@ def main(argv):
         changed = [apply(d, None) for d in names]
         c["sites"] = [d for d in c["sites"] if d not in names]
     elif cmd == "login-on" and names:
-        files = ["xmlrpc"] if "--xmlrpc" in names else list(LOGIN)
-        names = [d for d in names if d != "--xmlrpc"]
+        files = ["xmlrpc"] if "--xmlrpc" in names else ["xmlrpc", "wp-admin-guest"] if "--students" in names else ["wp-login", "xmlrpc", "wp-admin"]
+        names = [d for d in names if not d.startswith("--")]
         if set(names) & set(c["sites"]):
             raise SystemExit("bu adres zaten tamamen kapali")
         [path(d) for d in names]

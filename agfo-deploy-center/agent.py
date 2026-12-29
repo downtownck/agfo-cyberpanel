@@ -20,6 +20,7 @@ import base64
 import calendar
 import hashlib
 import io
+import ipaddress
 import json
 import os
 import pwd
@@ -2043,7 +2044,39 @@ def _uye_install(domain, s, data):
         raise RuntimeError(why + ". Hiçbir şey değiştirilmedi.")
 
 
-ACTIONS = {"uye": act_uye, "pro": act_pro, "mesh_auto": act_mesh_auto, "snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
+# ------------------------------------------------------------------ 2.21.0: computers that may open the WordPress sign-in
+PASS_DIR = "/var/lib/agfo-erisim/ip"
+PASS_CRON = "/etc/cron.d/agfo-erisim"
+
+
+def pass_write(ips):
+    """One empty file for each address. The web server and the sites only look whether it is there."""
+    os.makedirs(PASS_DIR, mode=0o755, exist_ok=True)
+    for d in (os.path.dirname(PASS_DIR), PASS_DIR):
+        os.chmod(d, 0o755)
+    ips = {str(ipaddress.IPv4Address(x)) for x in ips}
+    for f in os.listdir(PASS_DIR):
+        if f not in ips:
+            os.unlink(os.path.join(PASS_DIR, f))
+    for ip in ips:
+        p = os.path.join(PASS_DIR, ip)
+        with open(p, "w"):
+            pass
+        os.chmod(p, 0o644)
+        os.utime(p)
+    if not os.path.exists(PASS_CRON):
+        # When the list is no longer refreshed it empties itself: the sign-in closes, it never stays open.
+        with open(PASS_CRON, "w") as fh:
+            fh.write("*/5 * * * * root find %s -type f -mmin +20 -delete\n" % PASS_DIR)
+        os.chmod(PASS_CRON, 0o644)
+
+
+def act_pass(req):
+    pass_write(req.get("ips") or [])
+    return {"ok": True}
+
+
+ACTIONS = {"pass": act_pass, "uye": act_uye, "pro": act_pro, "mesh_auto": act_mesh_auto, "snip": act_snip, "scan": act_scan, "pack": act_pack, "deploy": act_deploy, "rollback": act_rollback, "backups": act_backups, "removed": act_removed, "remove": act_remove,
            "tools": act_tools, "health": act_health, "wpb_sites": act_wpb_sites, "wpb_list": act_wpb_list,
            "wpb_job": act_wpb_job, "wpb_create": act_wpb_create, "wpb_restore": act_wpb_restore, "wp_free": act_wp_free,
            "tpl_export": act_tpl_export, "tpl_import": act_tpl_import,

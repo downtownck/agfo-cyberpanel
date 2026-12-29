@@ -11,6 +11,7 @@ agfo-ts-gate on ornek.com
 agfo-ts-gate off all      # acil durumda geri aç
 agfo-ts-gate login-on ornek.com            # yalnız WordPress girişi (wp-login + xmlrpc)
 agfo-ts-gate login-on --xmlrpc ornek.com   # yalnız xmlrpc
+agfo-ts-gate login-on --students ornek.com # giriş sayfası açık kalır, yönetim ekranı kapanır
 agfo-ts-gate login-off all
 ```
 
