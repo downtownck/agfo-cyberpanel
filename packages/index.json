@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-29",
+  "generated_at": "2026-12-29T23:20:20",
   "tools": {
     "agfo-domain-manager": {
       "latest": "0.8.10",
@@ -1200,6 +1200,18 @@
           "sha256": "3a5a4a21fdc3e15342383635150beaf5ef86f9cc46e5b338a2fce91e5fd0cdd3",
           "size": 7393,
           "date": "2026-12-16"
+        }
+      }
+    },
+    "agfo-uptime": {
+      "latest": "1.0.0",
+      "versions": {
+        "1.0.0": {
+          "file": "agfo-uptime/agfo-uptime-1.0.0.zip",
+          "version": "1.0.0",
+          "sha256": "ffcc10f710a18b6283a23eb504329d5220b6f162a6f001957e2eb013cb9ae1f9",
+          "size": 6835,
+          "date": "2026-12-29"
         }
       }
     }

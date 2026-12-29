@@ -1,0 +1,28 @@
+[Unit]
+Description=AGFO Uptime - Uptime Kuma (Tailscale only)
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agfo-uptime
+Group=agfo-uptime
+WorkingDirectory=/opt/agfo-uptime/kuma
+Environment=NODE_ENV=production
+Environment=HOME=/var/lib/agfo-uptime
+Environment=DATA_DIR=/var/lib/agfo-uptime/
+Environment=UPTIME_KUMA_HOST=127.0.0.1
+Environment=UPTIME_KUMA_PORT=@PORT@
+ExecStart=/opt/agfo-uptime/node/bin/node --max-old-space-size=256 server/server.js
+Restart=always
+RestartSec=5
+TimeoutStopSec=45
+MemoryMax=450M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/agfo-uptime
+
+[Install]
+WantedBy=multi-user.target
