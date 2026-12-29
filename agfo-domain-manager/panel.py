@@ -219,6 +219,9 @@ class Handler(BaseHTTPRequestHandler):
                 if server not in ('netcup','hetzner'):raise ValueError('Sunucu seçimi geçersiz')
                 request={k:data.get(k) for k in ('op','domain','email','password','confirm','target','keep') if data.get(k) is not None}
                 with maintenance_gate():
+                    if request.get('op') in ('sent-copies','sent-copy'):
+                        import sent_copy
+                        return self.send(200,sent_copy.run(request))
                     if server=='hetzner':
                         import mail_remote
                         return self.send(200,mail_remote.call('mailbox',request,root=ROOT))
@@ -403,6 +406,8 @@ def serve(cfg):
         try:mail_jobs.recover(ROOT)
         except (mail_jobs.JobError,OSError,ValueError) as exc:print('Mail kuyruğu denetlenemedi: '+mail_jobs._safe_error(exc),flush=True)
     threading.Thread(target=recover_mail,daemon=True).start()
+    import sent_copy
+    threading.Thread(target=sent_copy.loop,daemon=True).start()
     try:
         access=menu_integration.sync_mirror(cfg)
         if not access.get('ok'):print('Menu token refresh unavailable: worker or file validation',flush=True)

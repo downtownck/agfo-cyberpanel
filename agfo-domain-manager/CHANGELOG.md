@@ -1,3 +1,10 @@
+## 0.8.9 — 2026-12-29
+
+- `POST /mail/accounts` `op=sent-copy`: Purelymail'de duran bir kutudan gönderilen maillerin kopyası tek adrese gider; hedef boşsa durur. `op=sent-copies` kayıtları listeler.
+- Gönderilmiş klasörü dakikada bir, salt okunur açılır. Yalnız kayıttan sonra gönderilenler, birer kez gider; Bcc satırı çıkarılır; hedef zaten alıcıysa yeniden gitmez.
+- Uygulama şifreleri yalnız root'un okuduğu dosyada durur; listelenmez, kayda yazılmaz.
+- 0.8.8'in tüm işlevleri korunur.
+
 ## 0.8.8 — 2026-12-29
 
 - `POST /mail/accounts` `op=routes`: sunucudaki gelen yönlendirmeler ve giden kopyalar.
