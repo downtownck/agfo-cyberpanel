@@ -1,5 +1,8 @@
 # Changelog — agfo-mail-gate
 
+## 1.3.1 — 2026-12-29
+- `rule_create` catch-all: kural Purelymail'de boş bir "tam adres" olarak açılıyor ve hiçbir maili yakalamıyordu; artık kutusu olmayan bütün adresleri yakalar.
+
 ## 1.3.0 — 2026-12-27
 - Purelymail kullanıcı ayrıntıları: `user` (ayarlar ve sıfırlama yöntemleri), `user_set` (2FA, şifre sıfırlama, arama dizini), `rename`, `reset_add`, `reset_delete`.
 - `app_password` / `app_password_delete`: uygulama şifresi (bir kez döner, saklanmaz ve kayda yazılmaz).

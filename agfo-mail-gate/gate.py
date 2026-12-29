@@ -26,7 +26,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 STATE_DIR = os.environ.get("AGFO_MAILGATE_STATE", "/var/lib/agfo/mail-gate")
 CONFIG = os.path.join(STATE_DIR, "config.json")
 AUDIT = os.path.join(STATE_DIR, "audit.log")
@@ -299,7 +299,8 @@ EMAIL_RE = re.compile(r"^[^@\s]{1,64}@[a-z0-9.-]{3,253}$", re.I)
 def op_rule_create(token, client, body):
     domain = _domain_arg(token, client, body)
     catchall = bool(body.get("catchall"))
-    prefix = bool(body.get("prefix")) and not catchall
+    # Purelymail reads an empty name without "prefix" as an exact (and so never matching) address
+    prefix = catchall or bool(body.get("prefix"))
     match = "" if catchall else (body.get("matchUser") or "").strip().lower()
     if not catchall and not LOCAL_RE.match(match):
         raise GateError("Geçersiz adres adı.")
