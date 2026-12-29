@@ -112,3 +112,11 @@ a { text-decoration: none !important; }
 .agfo-tema-liste i { width: 1.5rem; height: 1.5rem; border-radius: .4rem; box-shadow: inset 0 0 0 1px rgb(128 128 128 / .5); }
 .agfo-tema :focus-visible { outline: 2px solid var(--t-p); outline-offset: 1px; }
 .dark .agfo-tema :focus-visible { outline-color: var(--t-pl); }
+
+/* Filament'in soluk yazilari */
+.fi-select-input-placeholder { color: #5f6473 !important; }
+.dark .fi-select-input-placeholder { color: #a9adb9 !important; }
+.fi-input::placeholder, .fi-fo-textarea textarea::placeholder { color: #5f6473; opacity: 1; }
+.dark .fi-input::placeholder, .dark .fi-fo-textarea textarea::placeholder { color: #a9adb9; }
+html[data-tema=sade] .fi-tabs-item.fi-active .fi-badge { background: var(--t-p); }
+html[data-tema=sade] .fi-tabs-item.fi-active .fi-badge-label { color: #fff; }
