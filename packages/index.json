@@ -196,7 +196,7 @@
       }
     },
     "agfo-mail-gate": {
-      "latest": "1.3.0",
+      "latest": "1.3.1",
       "versions": {
         "1.0.0": {
           "file": "agfo-mail-gate/agfo-mail-gate-1.0.0.zip",
@@ -225,6 +225,13 @@
           "sha256": "cbec5245047a559e5fe8eb6ec07c5fc6e3fda7d8e8d0d4f77b49466783608722",
           "size": 18184,
           "date": "2026-12-27"
+        },
+        "1.3.1": {
+          "file": "agfo-mail-gate/agfo-mail-gate-1.3.1.zip",
+          "version": "1.3.1",
+          "sha256": "49b4336910aaa141920ddfe463bb9ba4feb5316e2fe07cc46afcda9259445e86",
+          "size": 18314,
+          "date": "2026-12-29"
         }
       }
     },
