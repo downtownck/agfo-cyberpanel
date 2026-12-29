@@ -1,3 +1,8 @@
+## 0.8.11 — 2026-12-30
+
+- Korunan kutular: `/etc/agfo/korunan-kutular.json` listesindeki adresler silinemez; listelerde `protected` alanı döner. Liste okunamazsa silme durur.
+- 0.8.10'un tüm işlevleri korunur.
+
 ## 0.8.10 — 2026-12-29
 
 - Giden kopya: 25. porttan gelen mail, göndereni bizim adresimiz görünse de kopyalanmaz (yönlendiren sunucular göndereni değiştirebiliyor). 587 ve 465'ten gönderilenler önceki gibi kopyalanır.

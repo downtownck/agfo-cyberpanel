@@ -73,7 +73,7 @@ class MailboxTests(unittest.TestCase):
 
     def test_list_reports_accounts(self):
         result = mailboxes.run({'op': 'list', 'domain': 'Example.Test'})
-        self.assertEqual(result['accounts'], [{'email': 'info@example.test', 'size': 0}])
+        self.assertEqual(result['accounts'], [{'email': 'info@example.test', 'size': 0, 'protected': False}])
 
     def test_list_reports_own_mail_name_only_when_ready(self):
         path = Path(self.temporary.name) / 'own.json'
@@ -133,6 +133,17 @@ class MailboxTests(unittest.TestCase):
         result = mailboxes.run({'op': 'delete', 'email': 'info@example.test', 'confirm': 'DELETE-MAILBOX'})
         self.assertNotIn('info@example.test', self.accounts)
         self.assertTrue(result['maildir_kept'].endswith('/example.test/info'))
+
+    def test_protected_mailbox_stays(self):
+        path = Path(self.temporary.name) / 'korunan.json'
+        path.write_text('["Info@example.test"]')
+        with patch.object(mailboxes, 'PROTECTED', path):
+            self.assertEqual([r['protected'] for r in mailboxes.run({'op': 'list', 'domain': 'example.test'})['accounts'] if r['email'] == 'info@example.test'], [True])
+            for text in ('["Info@example.test"]', '{bozuk'):
+                path.write_text(text)
+                with self.assertRaises(mail_template.MailError):
+                    mailboxes.run({'op': 'delete', 'email': 'info@example.test', 'confirm': 'DELETE-MAILBOX'})
+        self.assertIn('info@example.test', self.accounts)
 
     def test_unknown_address_not_changed(self):
         with self.assertRaises(mail_template.MailError):

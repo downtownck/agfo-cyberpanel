@@ -31,6 +31,7 @@ WEBMAIL_CONFIG = Path('/etc/agfo/webmail.json')
 POSTFIX = Path('/etc/postfix')
 SENT_MAP = POSTFIX / 'agfo_gizli_kopya'
 INCOMING = 'agfo-gelen'
+PROTECTED = Path('/etc/agfo/korunan-kutular.json')
 MAX_TARGETS = 20
 ROUTE_CONFIRM = 'CHANGE-MAIL-ROUTE'
 CONFIRM = {'create': 'CREATE-MAILBOX', 'password': 'CHANGE-MAILBOX-PASSWORD', 'delete': 'DELETE-MAILBOX'}
@@ -141,27 +142,40 @@ def probe(value):
     raise MailError('Deneme maili 25 saniyede kutuya düşmedi')
 
 
+def protected():
+    """Mailboxes that must not be deleted; an unreadable list stops deletion instead of allowing it."""
+    try:
+        rows = json.loads(PROTECTED.read_text(encoding='utf-8'))
+    except FileNotFoundError:
+        return set()
+    except (OSError, ValueError):
+        raise MailError('Korunan kutu listesi okunamadı')
+    return {str(row).strip().lower() for row in rows}
+
+
 def listing(name):
     name = domain(name)
     state = mail_template.cyberpanel_domain(name)
-    rows = []
+    rows, kept = [], protected()
     for email in state['accounts']:
         user = email.split('@', 1)[0]
         folder = VMAIL / name / user
-        rows.append({'email': email, 'size': _size(folder) if folder.is_dir() and not folder.is_symlink() else 0})
+        rows.append({'email': email, 'size': _size(folder) if folder.is_dir() and not folder.is_symlink() else 0,
+                     'protected': email in kept})
     return {'domain': name, 'registered': bool(state['registered']), 'accounts': rows, 'mail_host': own_host(name)}
 
 
 def everything():
     """All mailboxes on this server, and the site domains an address can be opened on."""
-    rows = []
+    rows, kept = [], protected()
     for line in dns_sync.db('SELECT email FROM e_users ORDER BY email').splitlines():
         email = line.strip().lower()
         if email.count('@') != 1 or '/' in email:
             continue
         user, name = email.split('@')
         folder = VMAIL / name / user
-        rows.append({'email': email, 'size': _size(folder) if folder.is_dir() and not folder.is_symlink() else 0})
+        rows.append({'email': email, 'size': _size(folder) if folder.is_dir() and not folder.is_symlink() else 0,
+                     'protected': email in kept})
     names = {line.strip().lower() for line in dns_sync.db('SELECT domain FROM websiteFunctions_websites').splitlines() if line.strip()}
     return {'accounts': rows, 'domains': sorted(names)}
 
@@ -212,6 +226,8 @@ def run(data):
     else:
         if email not in current['accounts']:
             raise MailError('Adres bulunamadı')
+        if email in protected():
+            raise MailError('Bu kutu korumalı; silinemez')
         result['signer_restored'] = _cli(['deleteEmail', '--email', email])
         if email in mail_template.mailbox_list(name):
             raise MailError('CyberPanel adresi silmedi')
