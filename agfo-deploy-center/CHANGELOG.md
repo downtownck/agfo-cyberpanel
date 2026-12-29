@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.20.0 — 2026-12-29
+
+- Üyelikler: yönetici gücü veren eklentiler de kişiye açılabilir; açılırken onay istenir.
+
 ## 2.19.0 — 2026-12-29
 
 - Üyelikler: kişi, izinli siteler ve her sitede izinli eklentiler tek yerden belirlenir; yerel API `/api/uye`.

@@ -72,7 +72,7 @@ class Uyelikler extends Page
                 $this->error = implode(' · ', array_map(fn ($k, $v): string => $k.': '.$v, array_keys($this->data['errors'] ?? []), $this->data['errors'] ?? []));
             } catch (Throwable $e) {
                 $this->error = $e->getMessage();
-                $this->data = ['sites' => [], 'people' => [], 'owners' => [], 'locked' => [], 'main' => [], 'closed' => [], 'features' => []];
+                $this->data = ['sites' => [], 'people' => [], 'owners' => [], 'locked' => [], 'main' => [], 'power' => [], 'features' => []];
             }
         }
 
@@ -158,12 +158,12 @@ class Uyelikler extends Page
         $this->until = empty($r['until']) ? '' : Carbon::createFromTimestamp($r['until'], 'Europe/Istanbul')->format('Y-m-d');
     }
 
-    /** @return array<int, array<string, mixed>> Ekrani olan eklentiler; kimseye acilmayanlar ayri. */
-    public function pluginRows(bool $closed): array
+    /** @return array<int, array<string, mixed>> Ekrani olan eklentiler; yonetici gucu verenler ayri. */
+    public function pluginRows(bool $power): array
     {
         $row = collect($this->data()['sites'])->firstWhere('domain', $this->site);
-        $deny = $this->data()['closed'] ?? [];
-        $out = array_filter($row['plugins'] ?? [], fn (array $p): bool => $p['screen'] && in_array($p['slug'], $deny, true) === $closed);
+        $list = $this->data()['power'] ?? [];
+        $out = array_filter($row['plugins'] ?? [], fn (array $p): bool => $p['screen'] && in_array($p['slug'], $list, true) === $power);
         usort($out, fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
 
         return $out;
@@ -187,9 +187,18 @@ class Uyelikler extends Page
             $until = Carbon::createFromFormat('Y-m-d', $this->until, 'Europe/Istanbul')->endOfDay()->getTimestamp();
         }
         // Artik kurulu olmayan eklenti kuralda kalmaz.
-        $known = array_column($this->pluginRows(false), 'slug');
+        $known = array_column(array_merge($this->pluginRows(false), $this->pluginRows(true)), 'slug');
         WpEngine::memberDo('set', ['email' => $this->person, 'site' => $this->site, 'on' => $on,
-            'plugins' => array_values(array_intersect($this->plugins, $known)), 'features' => array_values($this->features), 'until' => $until]);
+            'plugins' => array_values(array_intersect($this->plugins, $known)), 'features' => array_values($this->features), 'until' => $until, 'confirm' => true]);
+    }
+
+    /** Yeni isaretlenen, yonetici gucu veren eklentiler. @return array<int, string> */
+    private function newPower(): array
+    {
+        $had = $this->account($this->site)['rule']['plugins'] ?? [];
+        $new = array_filter($this->pluginRows(true), fn (array $p): bool => in_array($p['slug'], $this->plugins, true) && ! in_array($p['slug'], $had, true));
+
+        return array_values(array_column($new, 'name'));
     }
 
     private function isAdmin(): bool
@@ -202,9 +211,10 @@ class Uyelikler extends Page
     public function saveAction(): Action
     {
         return Action::make('save')->label('Kaydet')->icon('heroicon-o-check')
-            ->requiresConfirmation()->modalHidden(fn (): bool => ! $this->isAdmin())
-            ->modalHeading(fn (): string => $this->site.' yöneticiliği kaldırılsın mı?')
-            ->modalDescription('Yalnız seçtiğiniz eklentiler açık kalır.')->modalSubmitActionLabel('Kaldır ve kaydet')
+            ->requiresConfirmation()->modalHidden(fn (): bool => ! $this->isAdmin() && ! $this->newPower())
+            ->modalHeading(fn (): string => $this->isAdmin() ? $this->site.' yöneticiliği kaldırılsın mı?' : 'Güçlü eklenti açılsın mı?')
+            ->modalDescription(fn (): string => trim(($this->isAdmin() ? 'Yalnız seçtiğiniz eklentiler açık kalır. ' : '').(($n = $this->newPower()) ? implode(', ', $n).' ile sitenin tamamı değiştirilebilir.' : '')))
+            ->modalSubmitActionLabel('Kaydet')
             ->action(fn () => $this->attempt($this->site.' kaydedildi', fn () => $this->send(true)));
     }
 

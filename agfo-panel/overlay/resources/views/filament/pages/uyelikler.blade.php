@@ -68,10 +68,13 @@
                                 <span>{{ $label }}</span>
                             </label>
                         @endforeach
-                        @if ($closed = $this->pluginRows(true))
-                            <p style="{{ $head }}">Kimseye açılmaz</p>
-                            @foreach ($closed as $p)
-                                <p style="margin:0;padding:.25rem 0;opacity:.6" wire:key="k-{{ $p['slug'] }}">{{ $p['name'] }}</p>
+                        @if ($power = $this->pluginRows(true))
+                            <p style="{{ $head }}">Güçlü eklentiler</p>
+                            @foreach ($power as $p)
+                                <label style="{{ $check }}" wire:key="g-{{ $p['slug'] }}">
+                                    <x-filament::input.checkbox wire:model="plugins" value="{{ $p['slug'] }}" />
+                                    <span>{{ $p['name'] }}</span>
+                                </label>
                             @endforeach
                         @endif
                         <label style="display:block;margin:1rem 0"><span style="{{ $head }};display:block;margin-top:0">Bitiş tarihi (boşsa süresiz)</span>

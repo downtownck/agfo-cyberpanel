@@ -20,7 +20,7 @@ import threading
 import time
 import zipfile
 
-APP_VERSION = "2.19.0"
+APP_VERSION = "2.20.0"
 APP = os.environ.get("AGFO_DC_APP", "/opt/agfo-deploy-center")
 STATE = os.environ.get("AGFO_DC_STATE", "/var/lib/agfo/deploy-center")
 CONFIG = os.path.join(STATE, "config.json")
@@ -1560,11 +1560,11 @@ EMAIL_RE = re.compile(r"^[a-z0-9][a-z0-9._%+-]{0,62}@[a-z0-9.-]+\.[a-z]{2,}$")
 _UYE_LOCK = threading.RLock()
 
 
-def _uye_closed():
-    """The closed list has one home: the file that enforces it."""
+def _uye_power():
+    """Plugins that amount to full control; the list has one home: the file that enforces it."""
     try:
         with open(UYE_GUARD, encoding="utf-8") as fh:
-            m = re.search(r"const CLOSED = array\((.*?)\);", fh.read(), re.S)
+            m = re.search(r"const POWER = array\((.*?)\);", fh.read(), re.S)
     except OSError:
         return []
     return re.findall(r"'([a-z0-9-]+)'", m.group(1)) if m else []
@@ -1594,7 +1594,7 @@ def uye_state(refresh=False):
     main = db["main"]
     rows = sorted(cache["rows"], key=lambda r: (main.index(r["domain"]) if r["domain"] in main else 99, r["domain"]))
     return {"at": cache.get("at"), "errors": cache.get("errors") or {}, "sites": rows, "people": db["people"], "owners": db["owners"],
-            "locked": db["locked"], "main": main, "closed": _uye_closed(), "features": UYE_FEATURES}
+            "locked": db["locked"], "main": main, "power": _uye_power(), "features": UYE_FEATURES}
 
 
 def _uye_server(site):
@@ -1661,10 +1661,10 @@ def uye_do(data, actor="cli"):
         req = {"action": "uye", "op": op, "site": site, "emails": mails, "owners": db["owners"]}
         body = None
         if op == "set":
-            closed = set(_uye_closed())
             pl = sorted({str(x) for x in data.get("plugins") or []})
-            if closed & set(pl):
-                raise ValueError("Bu eklenti kimseye açılmaz: %s" % ", ".join(sorted(closed & set(pl))))
+            power = sorted(set(_uye_power()) & set(pl) - set((p["sites"].get(site) or {}).get("plugins") or []))
+            if data.get("on") and power and data.get("confirm") is not True:
+                raise ValueError("Onay gerekli: %s" % ", ".join(power))
             until = int(data.get("until") or 0)
             req.update(on=bool(data.get("on")), name=p["name"], plugins=pl, features=[f for f in data.get("features") or [] if f in UYE_FEATURES], until=until)
             if req["on"]:
