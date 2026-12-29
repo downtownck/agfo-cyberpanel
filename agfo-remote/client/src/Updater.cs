@@ -1,4 +1,4 @@
-// AGFO Remote istemcisi - otomatik guncelleme
+﻿// AGFO Remote istemcisi - otomatik guncelleme
 // Hub "welcome" iletisinde sunucudaki surumu (cv) bildirir. Daha yeniyse kaynak kod
 // https://<sunucu>/k/<token>/guncelle.json adresinden alinir, bu bilgisayarda csc.exe ile
 // derlenir, program kapanir ve kucuk bir betik yeni exe'yi yerine koyup yeniden baslatir.
@@ -113,9 +113,13 @@ namespace AgfoRemote
                     sb.Append("tasklist /fi \"PID eq " + pid + "\" 2>nul | find /i \"AGFORemote\" >nul && (ping -n 2 127.0.0.1 >nul & goto bekle)\r\n");
                     sb.Append("set n=0\r\n");
                     sb.Append(":kopyala\r\n");
-                    sb.Append("copy /y \"" + outExe + "\" \"" + exe + "\" >nul 2>&1 || (set /a n+=1 & ping -n 2 127.0.0.1 >nul & if !n! lss 15 goto kopyala)\r\n");
-                    sb.Append("del /q \"" + Path.Combine(Config.Dir, "klasik.txt") + "\" >nul 2>&1\r\n");
-                    sb.Append("start \"\" \"" + exe + "\"" + (hidden ? " /gizli" : "") + "\r\n");
+                    // yollar betige yazilmaz (ASCII betikte "ş" gibi harfler bozulur): betigin kendi klasorunden (%~dp0) turetilir
+                    string rel = Path.GetFileName(outExe);
+                    string up = string.Equals(Path.GetFullPath(Path.Combine(dir, "..")).TrimEnd('\\'), Config.Dir.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase) ? "%~dp0..\\" : null;
+                    if (up == null) throw new Exception("guncelleme klasoru beklenen yerde degil");
+                    sb.Append("copy /y \"%~dp0" + rel + "\" \"" + up + "AGFORemote.exe\" >nul 2>&1 || (set /a n+=1 & ping -n 2 127.0.0.1 >nul & if !n! lss 15 goto kopyala)\r\n");
+                    sb.Append("del /q \"" + up + "klasik.txt\" >nul 2>&1\r\n");
+                    sb.Append("start \"\" \"" + up + "AGFORemote.exe\"" + (hidden ? " /gizli" : "") + "\r\n");
                     File.WriteAllText(cmd, sb.ToString(), Encoding.ASCII);
 
                     ProcessStartInfo run = new ProcessStartInfo("cmd.exe", "/v:on /c \"\"" + cmd + "\"\"");

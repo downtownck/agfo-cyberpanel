@@ -15,6 +15,8 @@
 
 
 
+## 2.25.1 — 2026-12-29
+- Güncelleme: kullanıcı klasör adında Türkçe harf (ş, ğ, ı…) olan bilgisayarlarda yeni sürüm kopyalanamıyor ve program yeniden açılamıyordu ("Windows tarafından bulunamıyor"). Düzeltildi.
 ## 2.25.0 — 2026-12-29
 - Kilit ekranı desteği (güvenilir bilgisayarlar, yönetici modu): Windows kilit ekranı ve yönetici onay (UAC) penceresi uzaktan görülür, şifre yazılabilir. Bilgisayar açılışında SYSTEM hesabıyla çalışan "AGFO Remote Sistem" görevi ve oturumdaki ekran yardımcısı ile; sistem kopyası Program Files altında tutulur.
 - Oturum çubuğuna Ctrl+Alt+Del düğmesi.
