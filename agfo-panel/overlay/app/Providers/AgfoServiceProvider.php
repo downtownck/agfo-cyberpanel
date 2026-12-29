@@ -7,6 +7,7 @@ use App\Http\Controllers\AiKeysController;
 use App\Http\Controllers\AiTestController;
 use App\Http\Controllers\AiTextController;
 use App\Support\Ready;
+use App\Support\Tema;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Panel;
 use Filament\Support\Facades\FilamentView;
@@ -48,6 +49,8 @@ class AgfoServiceProvider extends ServiceProvider
         // Eklenti ve tema ZIP'leri: Livewire'in 12 MB siniri yerine motorun siniri (150 MB).
         config(['livewire.temporary_file_upload.rules' => ['required', 'file', 'max:153600']]);
 
+        FilamentView::registerRenderHook(PanelsRenderHook::HEAD_START, fn (): string => Tema::script());
+        FilamentView::registerRenderHook(PanelsRenderHook::USER_MENU_BEFORE, fn () => view('agfo.tema'));
         FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'
             .asset('css/agfo/theme.css').'?v='.@filemtime(public_path('css/agfo/theme.css')).'">');
         FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="apple-touch-icon" href="'.asset('agfo/icon-180.png').'">');
