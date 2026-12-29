@@ -29,6 +29,6 @@ RestartSec=10
 WantedBy=multi-user.target
 E
 systemctl daemon-reload; systemctl enable -q agfo-nas-tls
-$A/acme.sh --issue --server letsencrypt --dns dns_agfopdns --dnssleep 25 -k ec-256 -d "$AD" || [ $? = 2 ]
+$A/acme.sh --issue --server letsencrypt --dns dns_agfopdns --dnssleep 25 -k ec-384 -d "$AD" || [ $? = 2 ]
 $A/acme.sh --install-cert --ecc -d "$AD" --key-file $K/ana.key --fullchain-file $K/zincir.pem --reloadcmd "$S/yenile.sh"
 systemctl is-active agfo-nas-tls
