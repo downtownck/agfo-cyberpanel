@@ -1,3 +1,11 @@
+## 0.8.8 — 2026-12-29
+
+- `POST /mail/accounts` `op=routes`: sunucudaki gelen yönlendirmeler ve giden kopyalar.
+- `op=route-in`: bir adrese gelen postayı en çok 20 adrese yönlendirir; `keep` ile kutuda da kalır; `*@alan` kutusu olmayan bütün adresleri toplar. Hedef boşsa kaldırır. Maili başka yerde olan alan adı bu sunucuya alınmaz.
+- `op=route-out`: bir kutudan gönderilen her postanın gizli kopyası tek adrese gider (Postfix `sender_bcc_maps`).
+- CyberPanel yönlendirme tablosu ya da düz Postfix haritası kullanan sunucularda çalışır; başka satırlara dokunmaz.
+- 0.8.7'nin tüm işlevleri korunur.
+
 ## 0.8.7 — 2026-12-27
 
 - `POST /mail/accounts` `op=webmail-purelymail`: Purelymail'deki kutu için tek kullanımlık SnappyMail giriş bağlantısı. Şifre stdin ile gider; komut satırına, kayda yazılmaz.

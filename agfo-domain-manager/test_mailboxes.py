@@ -184,6 +184,110 @@ class RemoteSecretRules(unittest.TestCase):
     def test_mailboxes_module_is_shipped(self):
         self.assertIn('mailboxes', mail_remote.MODULES)
 
+class RouteTests(unittest.TestCase):
+    """Incoming forwards and sent copies on a CyberPanel server (table) and on a server with a plain map."""
+
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary.cleanup)
+        self.base = Path(self.temporary.name)
+        self.table, self.domains, self.commands = [], ['ornek.test'], []
+        self.conf = {'virtual_alias_maps': 'proxy:mysql:/etc/postfix/mysql-virtual_forwardings.cf', 'sender_bcc_maps': ''}
+        self.mx = '10 ornek.test.\n'
+        for item in (
+            patch.object(mail_template, 'command', side_effect=self.command),
+            patch.object(mail_template, 'mailbox_list', side_effect=lambda name: ['info@ornek.test']),
+            patch.object(mailboxes.mail_config, 'public_settings', return_value={'server_ipv4': '192.0.2.1'}),
+            patch.object(mailboxes.dns_sync, 'db', side_effect=self.db),
+            patch.object(mailboxes, 'POSTFIX', self.base),
+            patch.object(mailboxes, 'SENT_MAP', self.base / 'agfo_gizli_kopya'),
+        ):
+            item.start()
+            self.addCleanup(item.stop)
+
+    def command(self, argv, timeout=20, input_text=None):
+        self.commands.append(argv)
+        if argv[:2] == ['postconf', '-h']:
+            return self.conf[argv[2]] + '\n'
+        if argv[:2] == ['postconf', '-e']:
+            key, value = argv[2].split(' = ', 1)
+            self.conf[key] = value
+        if argv[0] == 'dig':
+            return self.mx if argv[-1] == 'MX' else '192.0.2.1\n' if 'ornek' in argv[-2] else '198.51.100.9\n'
+        return ''
+
+    def db(self, sql):
+        if sql.startswith('SELECT source'):
+            return ''.join('%s\t%s\n' % row for row in self.table)
+        if 'COUNT(*) FROM e_domains' in sql:
+            return str(sum("'" + name + "'" in sql for name in self.domains))
+        if 'websiteFunctions_websites' in sql:
+            return '9' if '.test' in sql and 'yabanci' not in sql else ''
+        if sql.startswith('INSERT INTO e_domains'):
+            self.domains.append(sql.split("('")[1].split("'")[0])
+        if sql.startswith('START TRANSACTION'):
+            source = sql.split("source='")[1].split("'")[0]
+            self.table = [row for row in self.table if row[0] != source]
+            for part in sql.split('VALUES (')[1:]:
+                self.table.append(tuple(part.split("'")[1::2][:2]))
+        return ''
+
+    def change(self, op, email, target, keep=False):
+        return mailboxes.run({'op': op, 'email': email, 'target': target, 'keep': keep, 'confirm': 'CHANGE-MAIL-ROUTE'})
+
+    def test_forward_keeps_a_copy_changes_and_goes(self):
+        self.assertTrue(self.change('route-in', 'info@ornek.test', 'a@baska.test, b@baska.test', True)['keep'])
+        self.assertEqual(mailboxes.run({'op': 'routes'})['incoming'],
+                         [{'email': 'info@ornek.test', 'targets': ['a@baska.test', 'b@baska.test'], 'keep': True}])
+        self.change('route-in', 'info@ornek.test', 'a@baska.test')
+        self.assertEqual(self.table, [('info@ornek.test', 'a@baska.test')])
+        self.change('route-in', 'info@ornek.test', '')
+        self.assertEqual(self.table, [])
+
+    def test_all_addresses_of_a_new_domain_whose_mail_comes_here(self):
+        result = self.change('route-in', '*@ornek2.test', 'info@ornek.test', True)
+        self.assertTrue(result['domain_added'])
+        self.assertFalse(result['keep'])
+        self.assertEqual(self.table, [('@ornek2.test', 'info@ornek.test')])
+
+    def test_domain_with_mail_elsewhere_or_unknown_is_never_claimed(self):
+        self.mx = '0 dis.example.\n'
+        for name in ('ornek2.test', 'yabanci.test'):
+            with self.assertRaises(mail_template.MailError):
+                self.change('route-in', 'info@' + name, 'a@baska.test')
+        self.assertEqual((self.domains, self.table), (['ornek.test'], []))
+
+    def test_bad_input_is_refused(self):
+        for email, target in (("x' OR 1=1@ornek.test", 'a@baska.test'), ('info@ornek.test', "a'b@baska.test"), ('info@ornek.test', 'info@ornek.test')):
+            with self.assertRaises((mail_template.MailError, ValueError)):
+                self.change('route-in', email, target)
+        with self.assertRaises(mail_template.MailError):
+            mailboxes.run({'op': 'route-in', 'email': 'info@ornek.test', 'target': 'a@baska.test'})
+        self.assertEqual(self.table, [])
+
+    def test_plain_map_keeps_every_other_line(self):
+        self.conf['virtual_alias_maps'] = 'hash:/etc/postfix/virtual'
+        path = self.base / 'virtual'
+        path.write_text('# not\npostmaster@ornek.test postmaster@ornek.test\ninfo@ornek.test eski@baska.test\nagfo@ornek.test agfo\n')
+        self.change('route-in', 'info@ornek.test', 'a@baska.test', True)
+        self.assertEqual(path.read_text(), '# not\npostmaster@ornek.test postmaster@ornek.test\nagfo@ornek.test agfo\ninfo@ornek.test info@ornek.test,a@baska.test\n')
+        self.assertEqual([row['email'] for row in mailboxes.run({'op': 'routes'})['incoming']], ['info@ornek.test'])
+        with self.assertRaises(mail_template.MailError):
+            self.change('route-in', '*@ornek.test', 'a@baska.test')
+
+    def test_sent_copy(self):
+        self.change('route-out', 'info@ornek.test', 'a@baska.test')
+        self.assertEqual(self.conf['sender_bcc_maps'], 'hash:' + str(self.base / 'agfo_gizli_kopya'))
+        self.assertEqual(mailboxes.run({'op': 'routes'})['sent'], [{'email': 'info@ornek.test', 'targets': ['a@baska.test']}])
+        for email, target in (('info@ornek.test', 'a@b.test,c@d.test'), ('yok@ornek.test', 'a@baska.test')):
+            with self.assertRaises(mail_template.MailError):
+                self.change('route-out', email, target)
+        self.change('route-out', 'info@ornek.test', '')
+        self.assertEqual(mailboxes.run({'op': 'routes'})['sent'], [])
+        self.conf['sender_bcc_maps'] = 'hash:/etc/postfix/baska'
+        with self.assertRaises(mail_template.MailError):
+            self.change('route-out', 'info@ornek.test', 'a@baska.test')
+
 
 if __name__ == '__main__':
     unittest.main()

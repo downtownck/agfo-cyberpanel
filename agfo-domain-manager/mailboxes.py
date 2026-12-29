@@ -1,6 +1,6 @@
 """Mailbox accounts on one server through the CyberPanel CLI.
 
-list, all, create, password and delete. Netcup runs these locally; Hetzner runs the
+list, all, create, password, delete, and mail routes (incoming forwards, copies of sent mail). Netcup runs these locally; Hetzner runs the
 same module through mail_remote. Passwords are never stored or logged: a
 generated or typed password is returned once to the caller and forgotten.
 CyberPanel's delete keeps the Maildir on disk, so a deleted address can be
@@ -25,9 +25,13 @@ from mail_template import MailError, domain
 LOCAL_PART = re.compile(r'^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9])?$')
 VMAIL = Path('/home/vmail')
 MIN_PASSWORD = 12
-OPS = ('list', 'all', 'create', 'password', 'delete', 'webmail', 'webmail-purelymail', 'probe')
+OPS = ('list', 'all', 'create', 'password', 'delete', 'webmail', 'webmail-purelymail', 'probe', 'routes', 'route-in', 'route-out')
 OWN_NAMES = Path('/var/lib/agfo/webmail-sync.json')
 WEBMAIL_CONFIG = Path('/etc/agfo/webmail.json')
+POSTFIX = Path('/etc/postfix')
+SENT_MAP = POSTFIX / 'agfo_gizli_kopya'
+MAX_TARGETS = 20
+ROUTE_CONFIRM = 'CHANGE-MAIL-ROUTE'
 CONFIRM = {'create': 'CREATE-MAILBOX', 'password': 'CHANGE-MAILBOX-PASSWORD', 'delete': 'DELETE-MAILBOX'}
 
 
@@ -175,6 +179,14 @@ def run(data):
         return webmail_link(data.get('email'), str(data.get('password') or ''), bool(data.get('domain')))
     if op == 'probe':
         return probe(data.get('email'))
+    if op == 'routes':
+        return routes()
+    if op in ('route-in', 'route-out'):
+        if data.get('confirm') != ROUTE_CONFIRM:
+            raise MailError('Bu işlem için açık onay gerekir')
+        if op == 'route-in':
+            return route_in(data.get('email'), data.get('target'), bool(data.get('keep')))
+        return route_out(data.get('email'), data.get('target'))
     if data.get('confirm') != CONFIRM[op]:
         raise MailError('Bu işlem için açık onay gerekir')
     email, user, name = address(data.get('email'))
@@ -230,3 +242,176 @@ def webmail_link(value, secret=None, whole=False):
     if result.returncode or not re.fullmatch(r'[0-9a-f]{20,128}', link):
         raise MailError('Webmail giriş bağlantısı üretilemedi')
     return {'email': email, 'url': url.rstrip('/') + '/?sso&hash=' + link}
+
+
+# ---- mail routes: incoming forwards and blind copies of sent mail
+
+def _postconf(name):
+    return mail_template.command(['postconf', '-h', name], 15).strip()
+
+
+def _reload():
+    mail_template.command(['systemctl', 'reload', 'postfix'], 60)
+
+
+def _targets(value):
+    """Comma or space separated addresses; empty means: remove the route."""
+    out = []
+    for item in re.split(r'[\s,;]+', str(value or '').strip().lower()):
+        if item:
+            email = address(item)[0]
+            if email not in out:
+                out.append(email)
+    if len(out) > MAX_TARGETS:
+        raise MailError('En çok %d hedef adres girilebilir' % MAX_TARGETS)
+    return out
+
+
+def _source(value):
+    """'user@domain', or '*@domain' for every address that has no mailbox of its own."""
+    value = str(value or '').strip().lower()
+    if value.startswith('*@'):
+        name = domain(value[2:])
+        return '@' + name, '', name
+    return address(value)
+
+
+def _forward_store():
+    """('db', None) when Postfix reads CyberPanel's forwarding table, ('file', path) when it reads a plain map."""
+    maps = _postconf('virtual_alias_maps')
+    if 'mysql-virtual_forwardings' in maps:
+        return 'db', None
+    found = re.search(r'(?:hash|lmdb|btree):(/etc/postfix/[A-Za-z0-9._-]+)', maps)
+    if not found:
+        raise MailError('Bu sunucuda yönlendirme tablosu bulunamadı')
+    return 'file', POSTFIX / Path(found.group(1)).name
+
+
+def _file_rows(path):
+    rows = {}
+    for line in (path.read_text(encoding='utf-8').splitlines() if path.is_file() else []):
+        parts = line.split(None, 1)
+        if len(parts) == 2 and not line.startswith(('#', ' ', '\t')):
+            rows.setdefault(parts[0].lower(), [item for item in re.split(r'[\s,]+', parts[1].strip().lower()) if item])
+    return rows
+
+
+def _file_set(path, source, targets):
+    """Replace one entry of a Postfix map and keep every other line as it is."""
+    lines, skipping = [], False
+    for line in (path.read_text(encoding='utf-8').splitlines() if path.is_file() else []):
+        if line[:1] in (' ', '\t') and skipping:
+            continue  # continuation of the replaced entry
+        skipping = not line.startswith('#') and line.split(None, 1)[:1] != [] and line.split(None, 1)[0].lower() == source
+        if not skipping:
+            lines.append(line)
+    if targets:
+        lines.append(source + ' ' + ','.join(targets))
+    mode, owner = 0o644, None
+    if path.is_file():
+        info = path.stat()
+        mode, owner = stat.S_IMODE(info.st_mode), (info.st_uid, info.st_gid)
+    mail_template._atomic_text(path, '\n'.join(lines) + '\n', mode, owner)
+    mail_template.command(['postmap', 'hash:' + str(path)], 30)
+
+
+def _forwards():
+    kind, path = _forward_store()
+    if kind == 'file':
+        return _file_rows(path)
+    rows = {}
+    for line in dns_sync.db('SELECT source, destination FROM e_forwardings ORDER BY id').splitlines():
+        parts = line.split('\t', 1)
+        if len(parts) == 2:
+            rows.setdefault(parts[0].strip().lower(), []).extend(
+                item for item in re.split(r'[\s,]+', parts[1].strip().lower()) if item)
+    return rows
+
+
+def routes():
+    incoming, sent = [], []
+    for source, targets in sorted(_forwards().items()):
+        others = [item for item in targets if item != source and '@' in item]
+        if '@' not in source or not others:
+            continue  # local aliases and identity entries
+        incoming.append({'email': ('*' if source.startswith('@') else '') + source, 'targets': others, 'keep': source in targets})
+    if _postconf('sender_bcc_maps') == 'hash:' + str(SENT_MAP):
+        sent = [{'email': source, 'targets': targets[:1]} for source, targets in sorted(_file_rows(SENT_MAP).items()) if '@' in source and targets]
+    return {'incoming': incoming, 'sent': sent}
+
+
+def _mail_is_here(name):
+    """True when the domain's MX (or, without one, its A record) is this server."""
+    own = str(mail_config.public_settings().get('server_ipv4') or '')
+    answer = mail_template.command(['dig', '+short', '+time=3', '+tries=2', name, 'MX'], 20)
+    hosts = [line.split()[-1].rstrip('.') for line in answer.splitlines() if len(line.split()) == 2] or [name]
+    for host in hosts:
+        if own and own in mail_template.command(['dig', '+short', '+time=3', '+tries=2', host, 'A'], 20).split():
+            return True
+    return False
+
+
+def _accept_domain(name):
+    """Postfix must take mail for the domain. A domain whose mail lives elsewhere is never claimed here."""
+    if dns_sync.db("SELECT COUNT(*) FROM e_domains WHERE domain='" + name + "'").strip() != '0':
+        return False
+    owner = dns_sync.db("SELECT id FROM websiteFunctions_websites WHERE domain='" + name + "'").strip()
+    if not owner.isdigit():
+        raise MailError('Alan adı bu sunucuda CyberPanel sitesi olarak kayıtlı değil')
+    if not _mail_is_here(name):
+        raise MailError('Bu alan adının maili bu sunucuya gelmiyor')
+    dns_sync.db("INSERT INTO e_domains (domain, domainOwner_id) VALUES ('" + name + "', " + owner + ")")
+    return True
+
+
+def route_in(value, target, keep):
+    """Set, change or (without a target) remove the forward of one address."""
+    source, user, name = _source(value)
+    targets = [item for item in _targets(target) if item != source]
+    if str(target or '').strip() and not targets:
+        raise MailError('Hedef, adresin kendisi olamaz')
+    kind, path = _forward_store()
+    accounts = mail_template.mailbox_list(name) if user else []
+    result = {'op': 'route-in', 'email': ('*' if not user else '') + source, 'targets': targets}
+    if targets:
+        if not user and kind == 'file':
+            raise MailError('Bu sunucuda alan adının tümü yönlendirilemez; adresleri tek tek ekleyin')
+        result['domain_added'] = _accept_domain(name)
+        if keep and source in accounts:
+            targets = [source] + targets
+    result['keep'] = source in targets
+    if kind == 'file':
+        _file_set(path, source, targets)
+    else:
+        # every part was validated by address() / domain(): no quotes or backslashes can occur
+        sql = "START TRANSACTION; DELETE FROM e_forwardings WHERE source='" + source + "'; "
+        for item in targets:
+            sql += "INSERT INTO e_forwardings (source, destination) VALUES ('" + source + "', '" + item + "'); "
+        dns_sync.db(sql + 'COMMIT;')
+    _reload()
+    if sorted(_forwards().get(source, [])) != sorted(targets):
+        raise MailError('Yönlendirme yazılamadı')
+    return result
+
+
+def route_out(value, target):
+    """Blind copy of everything one mailbox sends; Postfix allows a single copy address."""
+    email, user, name = address(value)
+    targets = [item for item in _targets(target) if item != email]
+    if len(targets) > 1:
+        raise MailError('Giden kopya için tek adres girilir')
+    if str(target or '').strip() and not targets:
+        raise MailError('Hedef, adresin kendisi olamaz')
+    if targets and email not in mail_template.mailbox_list(name):
+        raise MailError('Adres bu sunucuda yok')
+    want = 'hash:' + str(SENT_MAP)
+    current = _postconf('sender_bcc_maps')
+    if current not in ('', want):
+        raise MailError('Sunucuda başka bir giden kopya ayarı var')
+    _file_set(SENT_MAP, email, targets)
+    if current != want:
+        mail_template.command(['postconf', '-e', 'sender_bcc_maps = ' + want], 15)
+    _reload()
+    if _file_rows(SENT_MAP).get(email, []) != targets:
+        raise MailError('Giden kopya yazılamadı')
+    return {'op': 'route-out', 'email': email, 'targets': targets}

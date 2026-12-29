@@ -217,13 +217,13 @@ class Handler(BaseHTTPRequestHandler):
             if path=='/mail/accounts':
                 server=data.get('server','netcup')
                 if server not in ('netcup','hetzner'):raise ValueError('Sunucu seçimi geçersiz')
-                request={k:data.get(k) for k in ('op','domain','email','password','confirm') if data.get(k) is not None}
+                request={k:data.get(k) for k in ('op','domain','email','password','confirm','target','keep') if data.get(k) is not None}
                 with maintenance_gate():
                     if server=='hetzner':
                         import mail_remote
                         return self.send(200,mail_remote.call('mailbox',request,root=ROOT))
                     import mailboxes
-                    if request.get('op') in ('list','all','webmail','webmail-purelymail'):return self.send(200,mailboxes.run(request))
+                    if request.get('op') in ('list','all','routes','webmail','webmail-purelymail'):return self.send(200,mailboxes.run(request))
                     try:
                         with mail_jobs._lock(ROOT/'mail-signer.lock',fcntl.LOCK_EX|fcntl.LOCK_NB):
                             return self.send(200,mailboxes.run(request))
