@@ -8,6 +8,7 @@ use App\Http\Controllers\AiTestController;
 use App\Http\Controllers\AiTextController;
 use App\Support\Ready;
 use Filament\Http\Middleware\Authenticate;
+use Filament\Panel;
 use Filament\Support\Facades\FilamentView;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Support\Facades\Route;
@@ -20,6 +21,12 @@ class AgfoServiceProvider extends ServiceProvider
         if (is_file(app_path('Providers/DcServiceProvider.php'))) { // ek ekranlar (ayri paket)
             $this->app->register(DcServiceProvider::class);
         }
+
+        Panel::configureUsing(fn (Panel $panel): Panel => $panel // logo ve sekme simgesi
+            ->brandName('AGFO Panel')
+            ->brandLogo(fn () => view('agfo.logo'))
+            ->brandLogoHeight(fn (): string => auth()->check() ? '2.25rem' : '3.5rem')
+            ->favicon(fn (): string => asset('agfo/icon.svg').'?v=1'));
     }
 
     public function boot(): void
@@ -43,6 +50,7 @@ class AgfoServiceProvider extends ServiceProvider
 
         FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="stylesheet" href="'
             .asset('css/agfo/theme.css').'?v='.@filemtime(public_path('css/agfo/theme.css')).'">');
+        FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => '<link rel="apple-touch-icon" href="'.asset('agfo/icon-180.png').'">');
         FilamentView::registerRenderHook(PanelsRenderHook::HEAD_END, fn (): string => Ready::css());
     }
 }

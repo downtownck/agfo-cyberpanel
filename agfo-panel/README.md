@@ -46,5 +46,7 @@ Panel boşta kalınca PHP kapanır ve ilk açılış 1,5 saniye sürer. `/etc/cr
 
 ## Görünüm
 
+Logo: `resources/views/agfo/logo.blade.php` (açık ve koyu zemine kendisi uyar), sekme simgesi `public/agfo/icon.svg`. İkisini de `AgfoServiceProvider` bağlar.
+
 Domain Center renkleri `public/css/agfo/theme.css` içindedir. `App\Providers\AgfoServiceProvider` sayfaya ekler ve ZIP yükleme sınırını 150 MB yapar;
 `bootstrap/providers.php` dosyasına bir kez yazılır. `AdminPanelProvider` içinde birincil renk `Color::hex('#1f63f0')`.
