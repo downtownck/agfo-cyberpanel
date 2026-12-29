@@ -114,8 +114,8 @@ a { text-decoration: none !important; }
 .dark .agfo-tema :focus-visible { outline-color: var(--t-pl); }
 
 /* Filament'in soluk yazilari */
-.fi-select-input-placeholder { color: #5f6473 !important; }
-.dark .fi-select-input-placeholder { color: #a9adb9 !important; }
+:is(.fi-select-input-placeholder, .fi-ta-placeholder) { color: #5f6473 !important; }
+.dark :is(.fi-select-input-placeholder, .fi-ta-placeholder) { color: #a9adb9 !important; }
 .fi-input::placeholder, .fi-fo-textarea textarea::placeholder { color: #5f6473; opacity: 1; }
 .dark .fi-input::placeholder, .dark .fi-fo-textarea textarea::placeholder { color: #a9adb9; }
 html[data-tema=sade] .fi-tabs-item.fi-active .fi-badge { background: var(--t-p); }
