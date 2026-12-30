@@ -233,7 +233,7 @@ function start() {
     S.project = (ps || []).filter(function (p) { return p.title === "Pano"; })[0];
     if (!S.project) { $app.innerHTML = ""; $app.appendChild(el("div", { cls: "login box" }, [el("b", { text: "Pano bulunamadı" }), el("p", { text: "Hesabınız AGFO ekibine eklenmemiş olabilir. Yöneticinize haber verin." }), el("button", { onclick: logout, text: "Çıkış" })])); return; }
     S.admin = S.project.owner && S.project.owner.id === S.me.id;
-    return api("GET", "/projects/" + S.project.id + "/projectusers").then(function (u) { S.users = u || []; }).catch(function () { S.users = []; }).then(function () { return refresh(); }).then(openHash);
+    return api("GET", "/projects/" + S.project.id + "/projectusers").then(function (u) { S.users = u || []; }).catch(function () { S.users = []; }).then(function () { return refresh(); }).then(openHash).then(function () { recordsCheck(); });
   }).catch(function (e) { toast(e.message); });
   clearInterval(start.iv); start.iv = setInterval(function () { if (!document.hidden && S.project) refresh(true); }, 60000);
 }
@@ -247,6 +247,26 @@ function openHash() {
   setTimeout(function () { var k = document.getElementById("k" + id); if (k) { k.scrollIntoView({ block: "center" }); k.classList.add("flash"); } }, 60);
 }
 window.addEventListener("hashchange", function () { if (S.project) openHash(); });
+
+// ---------- AGFO Kayitlar ----------
+// Bağlantı yalnız kayıt yetkisi olan kişiye görünür; sayı, kişiye atanmış açık kayıtlardır.
+var records = { on: false, mine: 0 };
+function recordsCall(action, data) {
+  return fetch("/kayitlar/api/" + action, { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json", "X-AGFO": "1" }, body: JSON.stringify(data) });
+}
+function recordsCheck(again) {
+  if (!S.acc || document.hidden) return;
+  recordsCall("pulse", { site: "all" }).then(function (r) {
+    if (r.status === 401 && !again) return recordsCall("login", { token: S.acc.token }).then(function (l) { if (l.ok) recordsCheck(true); });
+    return r.json().then(function (j) {
+      var on = !!j.success, mine = on ? j.data.counts.mine || 0 : 0;
+      if (on === records.on && mine === records.mine) return;
+      records.on = on; records.mine = mine;
+      var a = document.activeElement; if (S.project && !(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) render();
+    });
+  }).catch(function () {});
+}
+setInterval(function () { recordsCheck(); }, 300000);
 
 // ---------- giris ----------
 function loginView(msg) {
@@ -265,7 +285,7 @@ function loginView(msg) {
   $app.appendChild(el("div", { cls: "login" }, [el("img", { src: "/agfo/logo.svg", alt: "AGFO" }), el("div", { cls: "box" }, [u, p, el("button", { cls: "hot", onclick: go, text: "Giriş" }), err])]));
   u.focus();
 }
-function logout() { S.acc = null; store(null); try { localStorage.setItem("agfoCikis", "1"); localStorage.removeItem("token"); } catch (e) {} clearInterval(start.iv); loginView(); }
+function logout() { recordsCall("logout", {}).catch(function () {}); records.on = false; S.acc = null; store(null); try { localStorage.setItem("agfoCikis", "1"); localStorage.removeItem("token"); } catch (e) {} clearInterval(start.iv); loginView(); }
 
 // ---------- eylemler ----------
 function addTopic(title, body) {
@@ -311,6 +331,7 @@ function render() {
   $app.appendChild(el("header", null, [
     el("img", { src: "/agfo/logo.svg", alt: "AGFO İşler" }), el("b", { text: "Pano" }), el("span", { cls: "sp" }),
     el("a", { cls: "nav", href: "/projects/" + S.project.id, text: "Görevler" }),
+    records.on ? el("a", { cls: "nav", href: "/kayitlar/", title: "Site formlarından gelen kayıtlar", text: "Kayıtlar" + (records.mine ? " (" + records.mine + ")" : "") }) : null,
     el("span", { cls: "me", text: meName + (S.admin ? " · yönetici" : "") }),
     el("button", { cls: "ghost", onclick: logout, text: "Çıkış" })
   ]));

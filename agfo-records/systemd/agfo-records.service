@@ -1,0 +1,28 @@
+[Unit]
+Description=AGFO Kayitlar - records of all AGFO sites
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=agfo-records
+Group=agfo-records
+Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /opt/agfo-records/app/server.py
+Restart=always
+RestartSec=3
+UMask=0077
+MemoryMax=400M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/agfo-records/data
+
+[Install]
+WantedBy=multi-user.target

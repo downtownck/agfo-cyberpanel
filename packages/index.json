@@ -748,7 +748,7 @@
       }
     },
     "agfo-remote": {
-      "latest": "2.25.1",
+      "latest": "2.26.0",
       "versions": {
         "1.0.0": {
           "file": "agfo-remote/agfo-remote-1.0.0.zip",
@@ -1195,6 +1195,12 @@
           "sha256": "4a2f0d60d55a8bad8422f002c297a9d8738cfd634191e85e8b004727fa644592",
           "size": 348220,
           "date": "2026-12-29"
+        },
+        "2.26.0": {
+          "file": "agfo-remote/agfo-remote-2.26.0.zip",
+          "sha256": "be2a3a60e1968a88d906a8afd606379107fbcfe3c810d320904e09cac7f0ef64",
+          "size": 343943,
+          "date": "2026-12-30"
         }
       }
     },
@@ -1219,6 +1225,17 @@
           "sha256": "ffcc10f710a18b6283a23eb504329d5220b6f162a6f001957e2eb013cb9ae1f9",
           "size": 6835,
           "date": "2026-12-29"
+        }
+      }
+    },
+    "agfo-records": {
+      "latest": "1.1.0",
+      "versions": {
+        "1.1.0": {
+          "file": "agfo-records/agfo-records-1.1.0.zip",
+          "sha256": "5d966ec93e3a9f962db5a21eb0965c613d84b18d79c04c66258746d26d0209f0",
+          "size": 76580,
+          "date": "2026-12-30"
         }
       }
     }

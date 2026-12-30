@@ -1,0 +1,9 @@
+[Unit]
+Description=AGFO Kayitlar - connect sites with AGFO Native Forms
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 /opt/agfo-records/app/sync.py
+TimeoutStartSec=3600

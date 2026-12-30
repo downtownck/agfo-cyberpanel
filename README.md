@@ -32,7 +32,8 @@ Ortak tasarım kuralları:
 | [agfo-mail-gate](agfo-mail-gate/) | 1.3.0 | Purelymail anahtarını sunucuda saklar; WordPress sitelerine ve Domain Center'a yalnız izin verilen (ya da tüm) alan adlarında hesap ekleme/kapatma/şifre izni verir (yalnız 127.0.0.1:18127) |
 | [agfo-deploy-center](agfo-deploy-center/) | 2.21.0 | **AGFO WP Control Center** — Netcup: site sağlığı, iki sunucunun araçları tek ekranda, iki sunucudaki WordPress eklentilerinin envanteri, git + ZIP arşivi ve kurulu sitelere sıralı dağıtım (önce agfo.dev, sağlık kontrolü, otomatik geri alma) — port 8829 |
 | [agfo-domain-manager](agfo-domain-manager/) | 0.6.2 | Netcup üzerinden iki sunucu yönetimi, doğrulanmış Tailscale SSH geçişi, mail şablonu, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
-| [agfo-remote](agfo-remote/) | 2.25.1 | AGFO Remote uygulaması (kendi istemcimiz: ekip anahtarı, bilgisayar listesi, ekran/dosya/komut satırı (izinli), mesaj ve dosya gönderme, otomatik güncelleme) + MeshCentral ile Windows PC yönetimi (Netcup, port 8831 + 8832 + 8833) |
+| [agfo-remote](agfo-remote/) | 2.26.0 | AGFO Remote uygulaması (kendi istemcimiz: ekip anahtarı, bilgisayar listesi, ekran/dosya/komut satırı (izinli), mesaj ve dosya gönderme, otomatik güncelleme) + MeshCentral ile Windows PC yönetimi (Netcup, port 8831 + 8832 + 8833) |
+| [agfo-records](agfo-records/) | 1.1.0 | **AGFO Kayıtlar** — bütün AGFO sitelerinin form kayıtları tek ekranda; AGFO Panel içinde sayfa, ekip için `is.agfo.net.tr/kayitlar/` (Netcup, iç port) |
 
 ## Hızlı kurulum
 
