@@ -5,7 +5,7 @@
   const $$ = (s) => Array.from(document.querySelectorAll(s));
   const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   const st = { docs: [], id: null, title: '', sd: null, dirty: false, catalog: null, user: 'AGFO', snap: null,
-    chat: [], lastResult: null, saving: false, autosave: null, opening: false };
+    chat: [], lastResult: null, backend: '', saving: false, autosave: null, opening: false };
 
   // ------------------------------------------------------------------ helpers
   async function api(path, opts) {
@@ -436,6 +436,7 @@
     try {
       const d = await api('/api/ai/info');
       st.catalog = d.catalog;
+      st.backend = d.backend;
       const c = d.catalog;
       opt('#action', c.actions.filter((a) => a.mode !== 'chat' || c.chat_prompts[a.key]), 'rewrite_balanced');
       opt('#auditAction', c.audit);
@@ -444,10 +445,35 @@
       opt('#targetLang', c.languages, 'English');
       opt('#tone', c.tones); opt('#audience', c.audiences); opt('#length', c.lengths);
       const s = $('#aiState');
-      s.className = 'ai-state' + (d.configured ? '' : ' err');
-      s.textContent = d.configured ? 'AI Manager: ' + d.url.replace(/^https:\/\//, '') : 'AI Manager anahtarı yok (⚙ Ayarlar)';
+      s.className = 'ai-state' + (d.backend ? '' : ' err');
+      s.textContent = d.backend === 'panel' ? 'AGFO Panel' : d.backend === 'aim' ? 'AI Manager: ' + d.url.replace(/^https:\/\//, '') : 'AI bağlantısı yok (⚙ Ayarlar)';
+      $('#tabVoice').hidden = !d.aim;
+      $('#modelRow').hidden = d.backend !== 'panel';
+      if (d.backend === 'panel') loadModels(false);
     } catch (e) { $('#aiState').textContent = e.message; }
   }
+  async function loadModels(refresh) {
+    try {
+      const r = await api('/api/ai/models' + (refresh ? '?refresh=1' : ''));
+      const el = $('#model');
+      el.innerHTML = '';
+      r.models.forEach((m) => {
+        const o = document.createElement('option');
+        o.value = m.id;
+        o.textContent = m.id.replace('|', ' · ');
+        el.appendChild(o);
+      });
+      if (!r.models.some((m) => m.id === r.model)) {
+        const o = document.createElement('option'); o.value = r.model; o.textContent = r.model.replace('|', ' · '); el.prepend(o);
+      }
+      el.value = r.model;
+    } catch (e) { $('#aiState').textContent = e.message; $('#aiState').className = 'ai-state err'; }
+  }
+  $('#model').addEventListener('change', async () => {
+    try { await api('/api/settings', { json: { panel_model: $('#model').value } }); status('Model: ' + $('#model').value.replace('|', ' · ')); }
+    catch (e) { status(e.message, true); }
+  });
+  function modelField() { return st.backend === 'panel' && $('#model').value ? { model: $('#model').value } : {}; }
   $('#btnAI').addEventListener('click', () => {
     const p = $('#ai');
     p.hidden = !p.hidden;
@@ -476,7 +502,7 @@
     busy(true, btn);
     status('AI çalışıyor…');
     try {
-      const r = await api('/api/ai/transform', { json: Object.assign({ text: snap.text }, body) });
+      const r = await api('/api/ai/transform', { json: Object.assign({ text: snap.text }, body, modelField()) });
       const html = sanitize(r.html || textToHtml(r.text));
       showResult({ html, text: r.text, mode: r.mode, provider: r.provider, model: r.model, snap });
       status('AI sonucu hazır');
@@ -492,7 +518,7 @@
     busy(true, btn);
     status('AI çalışıyor…');
     try {
-      const r = await api('/api/ai/chat', { json: { messages: [{ role: 'user', content: prompt }], document: text } });
+      const r = await api('/api/ai/chat', { json: Object.assign({ messages: [{ role: 'user', content: prompt }], document: text }, modelField()) });
       showResult({ html: sanitize(textToHtml(r.text)), text: r.text, mode: 'chat', provider: r.provider, model: r.model, snap });
       status('AI sonucu hazır');
     } catch (e) { status(e.message, true); }
@@ -575,8 +601,8 @@
     const btn = e.currentTarget;
     busy(true, btn);
     try {
-      const r = await api('/api/ai/chat', { json: { messages: st.chat.map((m) => ({ role: m.role, content: m.content })),
-        document: $('#chatDoc').checked ? documentText() : '' } });
+      const r = await api('/api/ai/chat', { json: Object.assign({ messages: st.chat.map((m) => ({ role: m.role, content: m.content })),
+        document: $('#chatDoc').checked ? documentText() : '' }, modelField()) });
       st.chat.push({ role: 'assistant', content: r.text });
       renderChat();
       status([r.provider, r.model].filter(Boolean).join(' · '));
@@ -617,8 +643,12 @@
       const ai = await api('/api/ai/info');
       $('#setUser').value = s.user_name || '';
       $('#setAimUrl').value = s.aim_url || '';
+      $('#setPanelUrl').value = s.panel_url || '';
+      $('#setPanelKey').value = '';
+      $('#setPanelKey').placeholder = ai.panel.key_tail ? '…' + ai.panel.key_tail : 'agfoap.…';
+      $('#setPanelClear').checked = false;
       $('#setAimKey').value = '';
-      $('#setAimKey').placeholder = ai.configured ? '…' + ai.key_tail + (ai.source === 'firewall-ai' ? ' (Firewall AI)' : '') : 'agfoed.…';
+      $('#setAimKey').placeholder = ai.aim ? '…' + ai.key_tail + (ai.source === 'firewall-ai' ? ' (Firewall AI)' : '') : 'agfoed.…';
       $('#setAimClear').checked = false;
       $('#setIps').value = (s.allow_ips || []).join(', ');
       $('#setOld').value = ''; $('#setNew').value = '';
@@ -628,10 +658,12 @@
   $('#setCancel').addEventListener('click', () => $('#dlgSettings').close());
   $('#settingsForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { user_name: $('#setUser').value, aim_url: $('#setAimUrl').value,
+    const body = { user_name: $('#setUser').value, aim_url: $('#setAimUrl').value, panel_url: $('#setPanelUrl').value,
       allow_ips: $('#setIps').value.split(/[\s,]+/).filter(Boolean) };
     if ($('#setAimKey').value.trim()) body.aim_key = $('#setAimKey').value.trim();
     if ($('#setAimClear').checked) body.aim_key_clear = true;
+    if ($('#setPanelKey').value.trim()) body.panel_key = $('#setPanelKey').value.trim();
+    if ($('#setPanelClear').checked) body.panel_key_clear = true;
     if ($('#setNew').value) { body.new_password = $('#setNew').value; body.old_password = $('#setOld').value; }
     try {
       await api('/api/settings', { json: body });

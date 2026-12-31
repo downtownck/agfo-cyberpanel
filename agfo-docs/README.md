@@ -14,7 +14,7 @@ işlemlerle aynıdır ve AI Manager üzerinden çalışır.
 
 ## Kurulum
 
-Package Runner'a `agfo-docs-1.0.0.zip` yükleyin ya da:
+Package Runner'a `agfo-docs-1.1.0.zip` yükleyin ya da:
 
 ```bash
 bash install.sh
@@ -23,13 +23,20 @@ bash install.sh
 Ortam değişkenleri (isteğe bağlı): `AGFO_DOCS_PORT`, `AGFO_DOCS_BIND`, `AGFO_DOCS_HOST`, `AGFO_DOCS_CERT`,
 `AGFO_DOCS_KEY`, `AGFO_DOCS_AIM_URL` (varsayılan `https://agfo.app`), `AGFO_DOCS_OPEN_PORT=0` (portu dışa açma).
 
-İlk şifre: `/var/lib/agfo/docs/panel-initial-password`. Şifre panelden (⚙ Ayarlar) değiştirilince bu dosya silinir.
+İlk şifre kurulum çıktısında yazar (`/var/lib/agfo/docs/panel-initial-password`). Şifre panelden (⚙ Ayarlar) değiştirilince bu dosya silinir.
 
-## AI Manager bağlantısı
+## AI bağlantısı
 
-Anahtar sırası: panelde girilen anahtar → `AGFO_DOCS_AIM_KEY` → Firewall AI'daki AI Manager bağlantısı
-(`/opt/agfo-firewall-ai/config/providers.json`). Anahtar bir AI Editor bağlantı anahtarıdır (`agfoed.…`,
-WordPress → AI Manager → AI Editor bağlantısı). Gerekli AI Manager sürümü: 17.13+.
+Metin işleri (İçerik, Denetim, Çeviri, Sohbet) **AGFO Panel**'in AI motoruyla çalışır: `https://panel.agfo.tr/ai/v1`,
+uygulama anahtarı `agfoap.…`. Panel aynı sunucudaysa (`/home/panel.agfo.tr/public_html`) kurulum anahtarı
+`php artisan ai-keys app "AGFO Belgeler"` ile kendisi alır ve istekleri 127.0.0.1 üzerinden gönderir. Uygulama, panelde
+AI Anahtarları › Uygulamalar tablosunda görünür ve oradan kapatılabilir. Panel başka sunucudaysa anahtar ⚙ Ayarlar'dan girilir
+ve o sunucunun adresi panelde `php artisan ai-keys servers <ip>` ile izinli olmalıdır.
+
+Ortam değişkenleri: `AGFO_DOCS_PANEL_DIR`, `AGFO_DOCS_PANEL_URL`.
+
+**Ses** sekmesi AI Manager'ın `speech-quick` ucunu kullanır (panelde seslendirme yok). AI Manager anahtarı sırası: Ayarlar →
+`AGFO_DOCS_AIM_KEY` → Firewall AI bağlantısı. Panel anahtarı yoksa metin işleri de AI Manager'a gider.
 
 ## Kaldırma
 

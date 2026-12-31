@@ -62,9 +62,10 @@
         <button data-tab="audit">Denetim</button>
         <button data-tab="translate">Çeviri</button>
         <button data-tab="chat">Sohbet</button>
-        <button data-tab="voice">Ses</button>
+        <button data-tab="voice" id="tabVoice">Ses</button>
       </nav>
       <div id="aiState" class="ai-state"></div>
+      <div id="modelRow" class="model-row" hidden><label>Model <select id="model"></select></label></div>
       <div class="tab" data-pane="content">
         <label>İşlem <select id="action"></select></label>
         <div class="grid2">
@@ -132,9 +133,12 @@
   <h3>Ayarlar</h3>
   <form id="settingsForm">
     <label>Kullanıcı adı <input id="setUser" maxlength="60"></label>
+    <label>AGFO Panel adresi <input id="setPanelUrl" placeholder="https://panel.agfo.tr"></label>
+    <label>AGFO Panel uygulama anahtarı <input id="setPanelKey" type="password" autocomplete="off"></label>
+    <label class="check"><input id="setPanelClear" type="checkbox"> Panel anahtarını sil</label>
     <label>AI Manager adresi <input id="setAimUrl" placeholder="https://agfo.app"></label>
     <label>AI Manager anahtarı <input id="setAimKey" type="password" autocomplete="off" placeholder=""></label>
-    <label class="check"><input id="setAimClear" type="checkbox"> Kayıtlı anahtarı sil</label>
+    <label class="check"><input id="setAimClear" type="checkbox"> AI Manager anahtarını sil</label>
     <label>İzinli IP adresleri <input id="setIps" placeholder="boş: hepsi"></label>
     <label>Mevcut şifre <input id="setOld" type="password" autocomplete="current-password"></label>
     <label>Yeni şifre <input id="setNew" type="password" autocomplete="new-password" minlength="10"></label>

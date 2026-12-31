@@ -94,3 +94,4 @@ label.check input{width:auto}
 .busy{cursor:progress}
 @media (max-width:1100px){.files{width:220px}.ai-panel{width:310px}.title{width:170px}}
 .editor .superdoc{justify-content:safe center}
+.model-row{padding:6px 12px 0}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AGFO Belgeler (agfo-docs) installer - Netcup. Idempotent; keeps password, token, AI key, sessions and documents.
 set -euo pipefail
-APP_VERSION="1.0.0"
+APP_VERSION="1.1.0"
 SLUG="agfo-docs"
 APP="/opt/$SLUG"
 STATE="/var/lib/agfo/docs"
@@ -11,6 +11,8 @@ HOST="${AGFO_DOCS_HOST:-agfocert.net}"
 CERT="${AGFO_DOCS_CERT:-/usr/local/lscp/conf/cert.pem}"
 KEY="${AGFO_DOCS_KEY:-/usr/local/lscp/conf/key.pem}"
 AIM_URL="${AGFO_DOCS_AIM_URL:-}"
+PANEL_DIR="${AGFO_DOCS_PANEL_DIR:-/home/panel.agfo.tr/public_html}"
+PANEL_URL="${AGFO_DOCS_PANEL_URL:-https://panel.agfo.tr}"
 CP="/usr/local/CyberCP/baseTemplate"
 TAG="$CP/templatetags/agfo_docs_menu.py"
 TPL="$CP/templates/baseTemplate/index.html"
@@ -60,6 +62,34 @@ c["aim"].setdefault("url", "https://agfo.app")
 fd = os.open(p + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 os.write(fd, json.dumps(c, indent=2, ensure_ascii=False).encode()); os.close(fd); os.replace(p + ".tmp", p)
 PY
+
+# --- AGFO Panel AI engine: app key issued by the panel itself (kept on reinstall)
+PANEL_STATE="yok"
+HAS_PANEL_KEY="$(python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print(1 if (c.get("panel") or {}).get("key") else 0)' "$STATE/panel-config.json")"
+if [ "$HAS_PANEL_KEY" = 1 ]; then
+  PANEL_STATE="bagli"
+elif [ -f "$PANEL_DIR/artisan" ]; then
+  P_OWNER="$(stat -c %U "$PANEL_DIR/artisan")"
+  P_PHP="$(ls -d /usr/local/lsws/lsphp*/bin/php 2>/dev/null | sort -V | tail -1)"
+  [ -n "$P_PHP" ] || P_PHP="$(command -v php || true)"
+  P_KEY=""
+  if [ -n "$P_PHP" ] && [ -n "$P_OWNER" ] && [ "$P_OWNER" != root ]; then
+    P_KEY="$(cd "$PANEL_DIR" && runuser -u "$P_OWNER" -- "$P_PHP" artisan ai-keys app "AGFO Belgeler" 2>/dev/null | grep -Eo '^agfoap\.[a-f0-9]{10}\.[a-f0-9]{48}$' | tail -1 || true)"
+  fi
+  if [ -n "$P_KEY" ]; then
+    printf '%s' "$P_KEY" | python3 -c '
+import json, os, sys
+p, url = sys.argv[1], sys.argv[2]
+c = json.load(open(p))
+c.setdefault("panel", {}).update(url=url, key=sys.stdin.read().strip(), local=True)
+fd = os.open(p + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+os.write(fd, json.dumps(c, indent=2, ensure_ascii=False).encode()); os.close(fd); os.replace(p + ".tmp", p)' "$STATE/panel-config.json" "$PANEL_URL"
+    PANEL_STATE="bagli (yeni anahtar)"
+  else
+    PANEL_STATE="anahtar alinamadi"
+  fi
+  unset P_KEY
+fi
 
 cat > /etc/systemd/system/$SLUG.service <<U
 [Unit]
@@ -228,9 +258,8 @@ PY
 sleep 1
 if systemctl is-active -q $SLUG.service; then say "servis: calisiyor"; else say "servis: BASARISIZ"; journalctl -u $SLUG -n 20 --no-pager; exit 1; fi
 say "AGFO Belgeler $APP_VERSION kuruldu: https://$HOST:$PORT/  (menu: $([ $MENU_OK = 1 ] && echo var || echo yok), port: $FW_VIA)"
-[ -f "$STATE/panel-initial-password" ] && say "Ilk sifre: $STATE/panel-initial-password"
+[ -f "$STATE/panel-initial-password" ] && say "Ilk sifre: $(cat "$STATE/panel-initial-password")  (Ayarlar'dan degistirince silinir)"
+say "AGFO Panel AI: $PANEL_STATE"
 if [ -s /opt/agfo-firewall-ai/config/providers.json ] && grep -q '"agfo_aim"' /opt/agfo-firewall-ai/config/providers.json; then
-  say "AI Manager: Firewall AI baglantisi kullanilacak"
-else
-  say "AI Manager: anahtar yok - panelde Ayarlar'dan girin"
+  say "AI Manager (ses): Firewall AI baglantisi"
 fi
