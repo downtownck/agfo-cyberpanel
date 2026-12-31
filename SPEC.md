@@ -67,7 +67,7 @@ kendi kodu (yalnızca menü şablonlarına işaretli blok eklenir).
 | agfo-deploy-center (AGFO Site Center) | 2.0.0 | 8829 (Netcup) | açık |
 | agfo-remote | 2.26.0 | 8831 + 8832 geçit + 8833 doğrudan hub (+ iç 18131, 18132, 18133 Matrix, 18140-18143 Jitsi; UDP 10000) (Netcup) | MeshCentral |
 | agfo-records | 1.1.0 | iç 18150-18199 arasında ilk boş port (Netcup) | AGFO Kayıtlar |
-| agfo-docs (AGFO Belgeler) | 1.2.0 | 8834 (Netcup) | açık |
+| agfo-docs (AGFO Belgeler) | 1.2.1 | 8834 (Netcup) | açık |
 
 **Port kuralı:** yeni araç, bu tablodaki ilk boş portu alır (8825, sonra
 8827…). İç (yalnızca 127.0.0.1) portlar 18000–18999 aralığından seçilir.

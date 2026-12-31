@@ -460,9 +460,27 @@
     let rects = [];
     try { rects = pe.getRangeRects(pos, Math.min(pos + 2, ed.state.doc.content.size), box) || []; } catch (e) { rects = []; }
     if (!rects.length) {
-      try { await pe.scrollToPositionAsync(pos, { block: where === 'start' ? 'start' : 'center' }); } catch (e) { /* ignore */ }
+      // Pages far from view are not drawn: go to the page from the layout first, then measure.
+      let frag = null, page = null;
+      try {
+        const L = pe.getLayoutSnapshot().layout;
+        let best = -1;
+        for (const pg of L.pages || []) {
+          for (const x of pg.fragments || []) {
+            if (typeof x.pmStart === 'number' && x.pmStart <= pos + 1 && x.pmStart > best) { best = x.pmStart; page = pg; frag = x; }
+          }
+        }
+      } catch (e) { page = null; }
+      if (!page) return;
+      try { await pe.scrollToPage(page.number, 'auto'); } catch (e) { /* ignore */ }
+      await new Promise((r) => setTimeout(r, 150));
       try { rects = pe.getRangeRects(pos, Math.min(pos + 2, ed.state.doc.content.size), box) || []; } catch (e) { rects = []; }
-      if (!rects.length) return;
+      if (!rects.length) {
+        let zoom = 1;
+        try { zoom = pe.zoom || 1; } catch (e) { zoom = 1; }
+        box.scrollTo({ top: Math.max(0, box.scrollTop + (frag.y || 0) * zoom - 24) });
+        return;
+      }
     }
     const top = rects[0].top;
     if (where !== 'start' && top > 40 && top < box.clientHeight - 80) return;

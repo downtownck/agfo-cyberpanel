@@ -1,5 +1,8 @@
 # AGFO Belgeler (agfo-docs) — değişiklikler
 
+## 1.2.1 — 2026-12-31
+- Başlıklar: ekranda çizilmemiş uzak sayfalardaki başlıklara da gidilir (önce sayfaya, sonra başlığa).
+
 ## 1.2.0 — 2026-12-31
 - Sol panelde **Başlıklar** sekmesi: açık belgenin Başlık 1–6'ları girintili liste; tıklayınca belge o başlığa gider, yazarken güncellenir. Belge açılınca bu sekme öne gelir.
 - AI işlemi başlayınca seçilen alan belgede turuncu işaretle kalır; sonuç kutusunda "Değişecek" metni görünür, tıklayınca o yere gider.

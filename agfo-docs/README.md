@@ -14,7 +14,7 @@ işlemlerle aynıdır ve AI Manager üzerinden çalışır.
 
 ## Kurulum
 
-Package Runner'a `agfo-docs-1.2.0.zip` yükleyin ya da:
+Package Runner'a `agfo-docs-1.2.1.zip` yükleyin ya da:
 
 ```bash
 bash install.sh
