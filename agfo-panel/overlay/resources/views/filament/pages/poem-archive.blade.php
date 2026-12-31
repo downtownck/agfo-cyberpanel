@@ -1,8 +1,10 @@
 <x-filament-panels::page>
+    @if ($busy)
+        <div wire:poll.3s="tick" style="display:none"></div>
+    @endif
     @if (! $ready)
         <x-filament::section>
-            <p style="margin:0 0 1rem">Poem Translator bağlantısı yok.</p>
-            <x-filament::button tag="a" :href="\App\Filament\Pages\PoemConnection::getUrl()">Şiir Bağlantısı</x-filament::button>
+            <p style="margin:0">Şiir motoru kurulu değil.</p>
         </x-filament::section>
     @else
         <div style="display:grid;grid-template-columns:minmax(16rem,22rem) 1fr;gap:1.5rem;align-items:start">
@@ -18,7 +20,7 @@
                 @endif
                 <div style="display:flex;flex-direction:column;gap:.25rem;max-height:60vh;overflow:auto">
                     @forelse ($items as $it)
-                        <button type="button" wire:click="open({{ (int) $it['id'] }})"
+                        <button type="button" wire:click="pick({{ (int) $it['id'] }})"
                             style="text-align:left;padding:.5rem .75rem;border-radius:.5rem;{{ (int) $it['id'] === $poemId ? 'background:rgba(var(--primary-500),.12);' : '' }}">
                             <div style="font-weight:600">{{ $it['title'] ?: ('#'.$it['id']) }}</div>
                             <div style="font-size:.8rem;opacity:.65">#{{ $it['id'] }} · {{ $it['vezin'] }} · v{{ $it['current_version'] }} · {{ $it['updated_at'] }}</div>
@@ -47,9 +49,8 @@
                                 <textarea wire:model="message" rows="3" maxlength="4000" class="fi-input" style="width:100%;padding:.5rem .75rem;background:transparent" placeholder="Şiir hakkında sorun ya da değişiklik isteyin"></textarea>
                             </x-filament::input.wrapper>
                             <div style="margin-top:1rem">
-                                <x-filament::button type="submit" icon="heroicon-o-chat-bubble-left-right">
-                                    <span wire:loading.remove wire:target="ask">Gönder</span>
-                                    <span wire:loading wire:target="ask">Yanıt bekleniyor…</span>
+                                <x-filament::button type="submit" :disabled="$busy" icon="heroicon-o-chat-bubble-left-right">
+                                    {{ $busy ? 'Yanıt bekleniyor… '.$seconds.' sn' : 'Gönder' }}
                                 </x-filament::button>
                             </div>
                         </form>

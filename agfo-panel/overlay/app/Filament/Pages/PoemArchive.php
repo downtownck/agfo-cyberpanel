@@ -2,7 +2,8 @@
 
 namespace App\Filament\Pages;
 
-use App\Support\PoemTranslator;
+use App\Filament\Concerns\SiirIsi;
+use App\Support\Siir\SiirMotor;
 use BackedEnum;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -11,6 +12,10 @@ use UnitEnum;
 
 class PoemArchive extends Page
 {
+    use SiirIsi;
+
+    private const OP = 'chat';
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-archive-box';
 
     protected static string | UnitEnum | null $navigationGroup = 'Şiir';
@@ -50,11 +55,14 @@ class PoemArchive extends Page
 
     public function mount(): void
     {
-        $this->ready = PoemTranslator::configured();
+        $this->ready = SiirMotor::ready();
         if ($this->ready) {
             $this->load();
             if ($this->poemId) {
                 $this->open($this->poemId);
+                if ($this->jobId) {
+                    $this->tick();
+                }
             }
         }
     }
@@ -63,7 +71,7 @@ class PoemArchive extends Page
     {
         $this->error = null;
         try {
-            $res = PoemTranslator::call('archive_list', ['search' => $this->search]);
+            $res = SiirMotor::run('archive_list', ['search' => $this->search]);
             $this->items = array_values((array) ($res['items'] ?? []));
         } catch (\Throwable $e) {
             $this->error = $e->getMessage();
@@ -73,12 +81,13 @@ class PoemArchive extends Page
     public function open(int $id, int $version = 0): void
     {
         try {
-            $res = PoemTranslator::call('archive_get', array_filter(['poem_id' => $id, 'version_no' => $version]));
+            $res = SiirMotor::run('archive_get', array_filter(['poem_id' => $id, 'version_no' => $version]));
             $this->current = (array) ($res['poem'] ?? []);
             $this->body = (string) ($res['body'] ?? '');
             $this->versionNo = (int) ($res['version_no'] ?? ($this->current['current_version'] ?? 0));
             $this->poemId = $id;
             $this->reply = '';
+            $this->busy = false;
         } catch (\Throwable $e) {
             Notification::make()->danger()->title('Şiir açılamadı')->body($e->getMessage())->send();
         }
@@ -90,16 +99,21 @@ class PoemArchive extends Page
         if ($text === '' || ! $this->poemId) {
             return;
         }
-        try {
-            $res = PoemTranslator::call('chat', [
-                'poem_id' => $this->poemId,
-                'version_no' => $this->versionNo,
-                'message' => $text,
-            ], 280);
-            $this->reply = (string) ($res['reply'] ?? '');
-            $this->message = '';
-        } catch (\Throwable $e) {
-            Notification::make()->danger()->title('Yanıt alınamadı')->body($e->getMessage())->send();
-        }
+        $this->reply = '';
+        $this->begin(self::OP, ['poem_id' => $this->poemId, 'version_no' => $this->versionNo, 'message' => $text]);
+    }
+
+    /** @param  array<string, mixed>  $res */
+    private function finish(array $res): void
+    {
+        $this->reply = (string) ($res['reply'] ?? '');
+        $this->message = '';
+    }
+
+    /** Kullanici baska siiri secince suren is birakilir. */
+    public function pick(int $id): void
+    {
+        $this->jobId = null;
+        $this->open($id);
     }
 }

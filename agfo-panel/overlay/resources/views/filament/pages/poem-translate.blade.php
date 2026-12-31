@@ -1,17 +1,18 @@
 <x-filament-panels::page>
+    @if ($busy)
+        <div wire:poll.3s="tick" style="display:none"></div>
+    @endif
     @if (! $ready)
         <x-filament::section>
-            <p style="margin:0 0 1rem">Poem Translator bağlantısı yok.</p>
-            <x-filament::button tag="a" :href="\App\Filament\Pages\PoemConnection::getUrl()">Şiir Bağlantısı</x-filament::button>
+            <p style="margin:0">Şiir motoru kurulu değil.</p>
         </x-filament::section>
     @else
         <x-filament::section>
             <form wire:submit="translate">
                 {{ $this->form }}
                 <div style="margin-top:1.25rem">
-                    <x-filament::button type="submit" icon="heroicon-o-language">
-                        <span wire:loading.remove wire:target="translate">Çevir</span>
-                        <span wire:loading wire:target="translate">Çevriliyor…</span>
+                    <x-filament::button type="submit" :disabled="$busy" icon="heroicon-o-language">
+                        {{ $busy ? 'Çevriliyor… '.$seconds.' sn' : 'Çevir' }}
                     </x-filament::button>
                 </div>
             </form>

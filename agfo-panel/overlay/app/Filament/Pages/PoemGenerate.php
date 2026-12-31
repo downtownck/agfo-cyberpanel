@@ -2,7 +2,8 @@
 
 namespace App\Filament\Pages;
 
-use App\Support\PoemTranslator;
+use App\Filament\Concerns\SiirIsi;
+use App\Support\Siir\SiirMotor;
 use BackedEnum;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -16,6 +17,10 @@ use UnitEnum;
 
 class PoemGenerate extends Page
 {
+    use SiirIsi;
+
+    private const OP = 'generate';
+
     protected static string | BackedEnum | null $navigationIcon = 'heroicon-o-sparkles';
 
     protected static string | UnitEnum | null $navigationGroup = 'Şiir';
@@ -42,8 +47,11 @@ class PoemGenerate extends Page
 
     public function mount(): void
     {
-        $this->ready = PoemTranslator::configured();
+        $this->ready = SiirMotor::ready();
         $this->form->fill(['vezin' => 'serbest', 'scheme' => 'auto', 'strictness' => 'slant', 'meter' => '', 'rhythm' => '']);
+        if ($this->ready && $this->jobId) {
+            $this->tick();
+        }
     }
 
     public function form(Schema $schema): Schema
@@ -116,28 +124,30 @@ class PoemGenerate extends Page
             'rhythm' => (string) ($data['rhythm'] ?? ''),
             'poem_id' => (string) ($data['poem_id'] ?? ''),
         ], fn ($v) => $v !== '');
-        try {
-            $res = PoemTranslator::call('generate', $payload, 280);
-            $this->poem = (string) ($res['poem'] ?? '');
-            $archive = (array) ($res['archive'] ?? []);
-            $this->poemId = ! empty($archive['saved']) ? (int) $archive['poem_id'] : null;
-            $parts = [];
-            if ($this->poemId) {
-                $parts[] = 'Arşiv #'.$this->poemId.' · v'.(int) ($archive['version_no'] ?? 0);
-            } else {
-                $parts[] = 'Taslak (arşive alınmadı)';
-            }
-            $meter = (array) ($res['meter'] ?? []);
-            if (! empty($meter['target'])) {
-                $parts[] = 'Ölçü '.$meter['target'].' · sapma '.count((array) ($meter['violations'] ?? []));
-            }
-            $quality = $res['generation_review']['status'] ?? null;
-            if ($quality) {
-                $parts[] = 'Denetim: '.($quality === 'passed' ? 'geçti' : 'gözden geçirilmeli');
-            }
-            $this->meta = implode(' · ', $parts);
-        } catch (\Throwable $e) {
-            Notification::make()->danger()->title('Şiir üretilemedi')->body($e->getMessage())->send();
+        $this->poem = '';
+        $this->begin(self::OP, $payload);
+    }
+
+    /** @param  array<string, mixed>  $res */
+    private function finish(array $res): void
+    {
+        $this->poem = (string) ($res['poem'] ?? '');
+        $archive = (array) ($res['archive'] ?? []);
+        $this->poemId = ! empty($archive['saved']) ? (int) $archive['poem_id'] : null;
+        $parts = [];
+        if ($this->poemId) {
+            $parts[] = 'Arşiv #'.$this->poemId.' · v'.(int) ($archive['version_no'] ?? 0);
+        } else {
+            $parts[] = 'Taslak (arşive alınmadı)';
         }
+        $meter = (array) ($res['meter'] ?? []);
+        if (! empty($meter['target'])) {
+            $parts[] = 'Ölçü '.$meter['target'].' · sapma '.count((array) ($meter['violations'] ?? []));
+        }
+        $quality = $res['generation_review']['status'] ?? null;
+        if ($quality) {
+            $parts[] = 'Denetim: '.($quality === 'passed' ? 'geçti' : 'gözden geçirilmeli');
+        }
+        $this->meta = implode(' · ', $parts);
     }
 }
