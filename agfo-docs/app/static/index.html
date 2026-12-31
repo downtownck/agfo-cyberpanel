@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AGFO Belgeler</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/superdoc/style.css?v=__VERSION__">
+<link rel="stylesheet" href="/static/app.css?v=__VERSION__">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="card">
+    <h1>AGFO Belgeler</h1>
+    <label>Şifre <input id="pw" type="password" autocomplete="current-password" required></label>
+    <button class="primary" type="submit">Giriş</button>
+    <div id="loginMsg" class="msg err"></div>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="brand">AGFO Belgeler</div>
+    <button id="btnFiles" class="ghost" title="Belgeler">☰ Belgeler</button>
+    <input id="docTitle" class="title" placeholder="Belge adı" maxlength="120" disabled>
+    <span id="dirty" class="dirty" hidden>●</span>
+    <span class="grow"></span>
+    <button id="btnNew">Yeni</button>
+    <button id="btnUpload">Yükle</button>
+    <input id="fileInput" type="file" accept=".docx" hidden>
+    <button id="btnSave" class="primary" disabled>Kaydet</button>
+    <button id="btnDownload" disabled>İndir</button>
+    <button id="btnVersions" disabled>Sürümler</button>
+    <select id="mode" title="Kip" disabled>
+      <option value="editing">Düzenleme</option>
+      <option value="suggesting">Öneri</option>
+      <option value="viewing">Görüntüleme</option>
+    </select>
+    <button id="btnAI" class="ai" disabled>AI</button>
+    <button id="btnSettings" class="ghost" title="Ayarlar">⚙</button>
+    <button id="btnLogout" class="ghost" title="Çıkış">Çıkış</button>
+  </header>
+  <div id="toolbar" class="toolbar"></div>
+  <main class="main">
+    <section id="files" class="files">
+      <div class="files-head">
+        <input id="search" type="search" placeholder="Ara">
+      </div>
+      <ul id="fileList" class="file-list"></ul>
+      <div id="emptyFiles" class="muted" hidden>Belge yok.</div>
+    </section>
+    <section class="stage">
+      <div id="welcome" class="welcome">
+        <h2>Belge seçin</h2>
+        <div class="row"><button id="btnNew2" class="primary">Yeni belge</button><button id="btnUpload2">DOCX yükle</button></div>
+      </div>
+      <div id="editor" class="editor" hidden></div>
+    </section>
+    <aside id="ai" class="ai-panel" hidden>
+      <nav class="tabs">
+        <button data-tab="content" class="on">İçerik</button>
+        <button data-tab="audit">Denetim</button>
+        <button data-tab="translate">Çeviri</button>
+        <button data-tab="chat">Sohbet</button>
+        <button data-tab="voice">Ses</button>
+      </nav>
+      <div id="aiState" class="ai-state"></div>
+      <div class="tab" data-pane="content">
+        <label>İşlem <select id="action"></select></label>
+        <div class="grid2">
+          <label>Dil <select id="language"></select></label>
+          <label>Ton <select id="tone"></select></label>
+          <label>Okuyucu <select id="audience"></select></label>
+          <label>Uzunluk <select id="length"></select></label>
+        </div>
+        <label>Ek talimat <textarea id="extra" rows="2"></textarea></label>
+        <button id="runContent" class="primary wide">Seçime uygula</button>
+      </div>
+      <div class="tab" data-pane="audit" hidden>
+        <label>İşlem <select id="auditAction"></select></label>
+        <label>Standart <select id="standard"></select></label>
+        <label>Madde <input id="clause" maxlength="120"></label>
+        <label>Ek talimat <textarea id="auditExtra" rows="2"></textarea></label>
+        <button id="runAudit" class="primary wide">Seçime uygula</button>
+      </div>
+      <div class="tab" data-pane="translate" hidden>
+        <label>Hedef dil <select id="targetLang"></select></label>
+        <label>Ek talimat <textarea id="trExtra" rows="2"></textarea></label>
+        <div class="row">
+          <button id="runTranslate" class="primary">Seçimi çevir</button>
+          <button id="runTranslateBelow">Altına ekle</button>
+        </div>
+      </div>
+      <div class="tab chat" data-pane="chat" hidden>
+        <div id="chatLog" class="chat-log"></div>
+        <label class="check"><input id="chatDoc" type="checkbox" checked> Belgeyi gönder</label>
+        <textarea id="chatInput" rows="3" placeholder="Mesaj"></textarea>
+        <div class="row">
+          <button id="chatSend" class="primary">Gönder</button>
+          <button id="chatClear">Temizle</button>
+        </div>
+      </div>
+      <div class="tab" data-pane="voice" hidden>
+        <label>Hız <select id="speed"><option value="0.9">0.9</option><option value="1" selected>1.0</option><option value="1.1">1.1</option><option value="1.25">1.25</option></select></label>
+        <label class="check"><input id="readingScript" type="checkbox"> Okuma metni</label>
+        <button id="runSpeech" class="primary wide">Seçimi sesli oku</button>
+        <audio id="player" controls hidden></audio>
+        <a id="audioDl" class="dl" hidden download="ses.mp3">MP3 indir</a>
+      </div>
+      <div id="aiResult" class="ai-result" hidden>
+        <div class="res-head"><span>Sonuç</span><span id="resModel" class="muted"></span></div>
+        <div id="resBody" class="res-body"></div>
+        <div class="row">
+          <button id="resApply" class="primary">Değiştir</button>
+          <button id="resInsert">Altına ekle</button>
+          <button id="resCopy">Kopyala</button>
+          <button id="resClose" class="ghost">Kapat</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+  <footer class="status"><span id="status"></span><span class="grow"></span><span class="muted">AGFO Belgeler __VERSION__ · SuperDoc (AGPL-3.0)</span></footer>
+</div>
+
+<dialog id="dlgVersions" class="dlg">
+  <h3>Sürümler</h3>
+  <ul id="versionList" class="version-list"></ul>
+  <div class="row end"><button value="close" id="verClose">Kapat</button></div>
+</dialog>
+
+<dialog id="dlgSettings" class="dlg">
+  <h3>Ayarlar</h3>
+  <form id="settingsForm">
+    <label>Kullanıcı adı <input id="setUser" maxlength="60"></label>
+    <label>AI Manager adresi <input id="setAimUrl" placeholder="https://agfo.app"></label>
+    <label>AI Manager anahtarı <input id="setAimKey" type="password" autocomplete="off" placeholder=""></label>
+    <label class="check"><input id="setAimClear" type="checkbox"> Kayıtlı anahtarı sil</label>
+    <label>İzinli IP adresleri <input id="setIps" placeholder="boş: hepsi"></label>
+    <label>Mevcut şifre <input id="setOld" type="password" autocomplete="current-password"></label>
+    <label>Yeni şifre <input id="setNew" type="password" autocomplete="new-password" minlength="10"></label>
+    <div id="setMsg" class="msg"></div>
+    <div class="row end"><button type="button" id="setCancel">Vazgeç</button><button class="primary" type="submit">Kaydet</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgName" class="dlg">
+  <h3 id="nameTitle">Belge adı</h3>
+  <form id="nameForm">
+    <input id="nameInput" maxlength="120" required>
+    <div class="row end"><button type="button" id="nameCancel">Vazgeç</button><button class="primary" type="submit">Tamam</button></div>
+  </form>
+</dialog>
+
+<script src="/static/vendor/superdoc/superdoc.min.js?v=__VERSION__"></script>
+<script src="/static/app.js?v=__VERSION__"></script>
+</body>
+</html>

@@ -34,6 +34,7 @@ Ortak tasarım kuralları:
 | [agfo-domain-manager](agfo-domain-manager/) | 0.6.2 | Netcup üzerinden iki sunucu yönetimi, doğrulanmış Tailscale SSH geçişi, mail şablonu, kalıcı iş kuyruğu ve DNS Sync (HTTPS 8825) |
 | [agfo-remote](agfo-remote/) | 2.26.0 | AGFO Remote uygulaması (kendi istemcimiz: ekip anahtarı, bilgisayar listesi, ekran/dosya/komut satırı (izinli), mesaj ve dosya gönderme, otomatik güncelleme) + MeshCentral ile Windows PC yönetimi (Netcup, port 8831 + 8832 + 8833) |
 | [agfo-records](agfo-records/) | 1.1.0 | **AGFO Kayıtlar** — bütün AGFO sitelerinin form kayıtları tek ekranda; AGFO Panel içinde sayfa, ekip için `is.agfo.net.tr/kayitlar/` (Netcup, iç port) |
+| [agfo-docs](agfo-docs/) | 1.0.0 | **AGFO Belgeler** — web Word (.docx) editörü, SuperDoc 1.x (AGPL-3.0) tabanlı; sürüm geçmişi, öneri kipi, AI Manager ile içerik/denetim/çeviri/sohbet/sesli okuma (Netcup, port 8834) |
 
 ## Hızlı kurulum
 
