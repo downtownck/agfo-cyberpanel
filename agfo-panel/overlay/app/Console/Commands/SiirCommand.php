@@ -47,9 +47,16 @@ class SiirCommand extends Command
                 foreach ($items as $it) {
                     $n += SiirMotor::run('archive_get', ['poem_id' => $it['id']])['body'] !== '' ? 1 : 0;
                 }
-                $this->line($n.'/'.count($items));
+                // Arka plan yolu: olmayan siire sohbet, AI'ya gitmeden "bulunamadi" ile biter.
+                $id = SiirMotor::start('chat', ['poem_id' => 999999999, 'message' => 'deneme']);
+                for ($i = 0; $i < 20 && ! ($error = (string) DB::table('siir_isler')->where('id', $id)->value('error')); $i++) {
+                    sleep(1);
+                }
+                DB::table('siir_isler')->where('id', $id)->delete();
+                $back = str_contains($error, 'arşivden açın');
+                $this->line($n.'/'.count($items).' arka plan '.($back ? 'tamam' : 'HATA '.$error));
 
-                return $items && $n === count($items) ? 0 : 1;
+                return $items && $n === count($items) && $back ? 0 : 1;
             default:
                 return 1;
         }
