@@ -95,3 +95,23 @@ label.check input{width:auto}
 @media (max-width:1100px){.files{width:220px}.ai-panel{width:310px}.title{width:170px}}
 .editor .superdoc{justify-content:safe center}
 .model-row{padding:6px 12px 0}
+.side-tabs{display:flex;border-bottom:1px solid var(--line)}
+.side-tabs button{flex:1;border:0;border-radius:0;padding:8px 2px;background:transparent;color:var(--fg-dim);border-bottom:2px solid transparent}
+.side-tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+.outline{list-style:none;margin:0;padding:6px 6px 10px;overflow-y:auto;overflow-x:hidden;flex:1}
+.outline li{padding:5px 8px;border-radius:6px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13.5px}
+.outline li:hover{background:var(--surface-2)}
+.outline li.l1{font-weight:600}
+.outline li.l2{padding-left:22px}
+.outline li.l3{padding-left:36px;color:var(--fg-dim)}
+.outline li.l4,.outline li.l5,.outline li.l6{padding-left:50px;color:var(--fg-dim);font-size:13px}
+.files #emptyOutline{padding:10px 14px}
+.agfo-marks{position:absolute;inset:0;pointer-events:none;z-index:3}
+.agfo-mark{position:absolute;border-radius:2px;mix-blend-mode:multiply}
+.agfo-mark.pending{background:rgba(245,158,11,.28);box-shadow:0 0 0 1px rgba(217,119,6,.55)}
+.agfo-mark.changed{background:rgba(16,185,129,.14);border-bottom:1px solid rgba(5,150,105,.45)}
+.res-src{display:block;width:auto;margin:8px 10px 0;padding:5px 8px;text-align:left;white-space:normal;font-size:12.5px;color:var(--fg-dim);
+ background:rgba(245,158,11,.12);border:1px solid rgba(217,119,6,.35);border-radius:6px;max-height:4.6em;overflow:hidden}
+.res-src::before{content:"Değişecek: ";font-weight:600;color:#92400e}
+.res-src.append::before{content:"Altına eklenecek: "}
+button.mini{padding:0 8px;font-size:12px;color:#047857}

@@ -119,7 +119,7 @@
     const ul = $('#fileList');
     ul.innerHTML = '';
     const rows = st.docs.filter((d) => !q || d.title.toLocaleLowerCase('tr-TR').includes(q));
-    $('#emptyFiles').hidden = rows.length > 0;
+    $('#emptyFiles').hidden = rows.length > 0 || st.side !== 'docs';
     rows.forEach((d) => {
       const li = document.createElement('li');
       li.className = d.id === st.id ? 'on' : '';
@@ -176,6 +176,8 @@
     st.sd = null; st.id = null; st.title = ''; st.dirty = false;
     $('#editor').innerHTML = ''; $('#toolbar').innerHTML = '';
     $('#editor').hidden = true; $('#welcome').hidden = false;
+    marks.list = []; marks.ed = null; marks.layer = null;
+    $('#btnMarks').hidden = true; $('#tabOutline').disabled = true; setSide('docs');
     setDocUI(false);
     renderFiles();
   }
@@ -193,6 +195,7 @@
   }
   function mount(file, title, id) {
     if (st.sd) { try { st.sd.destroy(); } catch (e) { /* ignore */ } }
+    marks.list = []; marks.ed = null; marks.layer = null; $('#btnMarks').hidden = true;
     $('#editor').innerHTML = '<div id="sd"></div>';
     $('#toolbar').innerHTML = '<div id="sdbar"></div>';
     $('#welcome').hidden = true;
@@ -210,6 +213,7 @@
       disablePiniaDevtools: true,
       onReady: () => {
         st.opening = false; setDocUI(true); status(title + ' açıldı');
+        bindMarks(); $('#tabOutline').disabled = false; setSide('outline');
         setTimeout(() => { try { if (document.activeElement && document.activeElement.tagName === 'BUTTON') document.activeElement.blur(); const ed = editor(); if (typeof ed.focus === 'function') ed.focus(); else ed.view.focus(); } catch (e) { /* ignore */ } }, 80);
       },
       onEditorUpdate: () => { if (!st.opening) markDirty(true); },
@@ -330,6 +334,142 @@
   });
   $('#verClose').addEventListener('click', () => $('#dlgVersions').close());
 
+  // ------------------------------------------------------------------ side panel: documents / headings
+  st.side = 'docs';
+  function setSide(name) {
+    st.side = name;
+    $$('.side-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.side === name));
+    $$('[data-sidepane]').forEach((el) => { el.hidden = el.dataset.sidepane !== name; });
+    $('#emptyFiles').hidden = name !== 'docs' || $('#fileList').children.length > 0;
+    $('#emptyOutline').hidden = name !== 'outline' || $('#outline').children.length > 0;
+    if (name === 'outline') buildOutline();
+  }
+  $$('.side-tabs button').forEach((b) => b.addEventListener('click', () => { if (!b.disabled) setSide(b.dataset.side); }));
+  function styleLevel(styleId) {
+    const m = String(styleId || '').match(/^(?:heading|balk|başlık|titre|berschrift|encabezado|ttulo)\s*([1-6])$/i);
+    if (m) return parseInt(m[1], 10);
+    return /^(title|konuBal|kapak)$/i.test(String(styleId || '')) ? 1 : 0;
+  }
+  async function buildOutline() {
+    const ed = editor();
+    const ul = $('#outline');
+    if (!ed || st.side !== 'outline') return;
+    const levels = new Map();
+    try {
+      let offset = 0;
+      for (let i = 0; i < 20; i++) {
+        const r = await ed.doc.blocks.list({ nodeTypes: ['heading'], offset, limit: 500 });
+        (r.blocks || []).forEach((b) => { if (b.nodeType === 'heading') levels.set(b.nodeId, b.headingLevel || 1); });
+        offset += (r.blocks || []).length;
+        if (!r.blocks || !r.blocks.length || offset >= (r.total || 0)) break;
+      }
+    } catch (e) { /* style names are used instead */ }
+    const items = [];
+    ed.state.doc.descendants((n, pos) => {
+      if (!n.isTextblock) return true;
+      const a = n.attrs || {};
+      const lvl = levels.get(a.paraId) || levels.get(a.sdBlockId) || styleLevel(a.paragraphProperties && a.paragraphProperties.styleId);
+      const text = n.textContent.trim();
+      if (lvl && text) items.push({ pos, lvl, text });
+      return false;
+    });
+    ul.innerHTML = '';
+    items.forEach((it) => {
+      const li = document.createElement('li');
+      li.className = 'l' + Math.min(6, it.lvl);
+      li.textContent = it.text;
+      li.title = it.text;
+      li.addEventListener('click', () => {
+        scrollToPos(it.pos + 1, 'start');
+      });
+      ul.appendChild(li);
+    });
+    $('#emptyOutline').hidden = items.length > 0;
+  }
+  let outlineTimer = null;
+  function outlineSoon() { clearTimeout(outlineTimer); outlineTimer = setTimeout(buildOutline, 700); }
+
+  // ------------------------------------------------------------------ marks: AI target and changed text (screen only, not saved)
+  const marks = { list: [], layer: null, unsub: null, ed: null };
+  function markLayer() {
+    const ed = editor();
+    const pe = ed && ed.presentationEditor;
+    const ov = pe && pe.overlayElement;
+    if (!ov || !ov.parentElement) return null;
+    if (!marks.layer || marks.layer.parentElement !== ov.parentElement) {
+      marks.layer = document.createElement('div');
+      marks.layer.className = 'agfo-marks';
+      ov.parentElement.insertBefore(marks.layer, ov);
+    }
+    return marks.layer;
+  }
+  function renderMarks() {
+    const layer = markLayer();
+    const ed = editor();
+    if (!layer || !ed) return;
+    layer.innerHTML = '';
+    const pe = ed.presentationEditor;
+    marks.list.forEach((m) => {
+      let rects = [];
+      try { rects = pe.getRangeRects(m.from, m.to, layer.parentElement) || []; } catch (e) { rects = []; }
+      rects.forEach((r) => {
+        if (r.width < 1 || r.height < 1) return;
+        const d = document.createElement('div');
+        d.className = 'agfo-mark ' + m.kind;
+        d.style.left = r.left + 'px'; d.style.top = r.top + 'px';
+        d.style.width = r.width + 'px'; d.style.height = r.height + 'px';
+        layer.appendChild(d);
+      });
+    });
+    const n = marks.list.filter((m) => m.kind === 'changed').length;
+    $('#btnMarks').hidden = n === 0;
+    $('#btnMarks').textContent = 'AI işaretlerini kaldır (' + n + ')';
+  }
+  function bindMarks() {
+    const ed = editor();
+    if (!ed || marks.ed === ed) return;
+    marks.ed = ed;
+    marks.list = [];
+    ed.on('transaction', (p) => {
+      const tr = p && p.transaction;
+      if (!tr || !tr.docChanged) return;
+      marks.list.forEach((m) => { m.from = tr.mapping.map(m.from, 1); m.to = tr.mapping.map(m.to, -1); });
+      marks.list = marks.list.filter((m) => m.to > m.from);
+      requestAnimationFrame(renderMarks);
+    });
+    ed.on('update', () => { if (!st.opening) outlineSoon(); });
+    try { if (marks.unsub) marks.unsub(); marks.unsub = ed.presentationEditor.onLayoutUpdated(() => requestAnimationFrame(renderMarks)); } catch (e) { /* ignore */ }
+  }
+  function setMark(kind, from, to, replace) {
+    if (from === null || to === null || to <= from) return null;
+    if (replace) marks.list = marks.list.filter((m) => m.kind !== kind);
+    const m = { kind, from, to };
+    marks.list.push(m);
+    renderMarks();
+    return m;
+  }
+  function clearMarks(kind) { marks.list = marks.list.filter((m) => kind && m.kind !== kind); renderMarks(); }
+  $('#btnMarks').addEventListener('click', () => clearMarks('changed'));
+  window.addEventListener('resize', () => requestAnimationFrame(renderMarks));
+  // where: 'start' puts the position near the top, 'center' only scrolls when it is out of view.
+  async function scrollToPos(pos, where) {
+    const ed = editor();
+    const box = $('#editor');
+    if (!ed) return;
+    const pe = ed.presentationEditor;
+    let rects = [];
+    try { rects = pe.getRangeRects(pos, Math.min(pos + 2, ed.state.doc.content.size), box) || []; } catch (e) { rects = []; }
+    if (!rects.length) {
+      try { await pe.scrollToPositionAsync(pos, { block: where === 'start' ? 'start' : 'center' }); } catch (e) { /* ignore */ }
+      try { rects = pe.getRangeRects(pos, Math.min(pos + 2, ed.state.doc.content.size), box) || []; } catch (e) { rects = []; }
+      if (!rects.length) return;
+    }
+    const top = rects[0].top;
+    if (where !== 'start' && top > 40 && top < box.clientHeight - 80) return;
+    const target = box.scrollTop + top - (where === 'start' ? 24 : box.clientHeight / 3);
+    box.scrollTo({ top: Math.max(0, target), behavior: 'smooth' });
+  }
+
   // ------------------------------------------------------------------ selection
   function editor() { return st.sd && st.sd.activeEditor; }
   async function readSelection() {
@@ -374,7 +514,31 @@
     return out.length ? out.join('\n\n') : doc.body.textContent.trim();
   }
   // Suggesting mode: SuperDoc tracks plain-text edits only, so the result goes in as text there.
+  function docSize() { try { return editor().state.doc.content.size; } catch (e) { return 0; } }
+  function livePending(snap) {
+    const m = marks.list.find((x) => x.kind === 'pending');
+    return m ? { from: m.from, to: m.to } : { from: snap.from, to: snap.to };
+  }
   async function replaceSelection(snap, html) {
+    const r = livePending(snap);
+    const before = docSize();
+    await replaceSelectionRaw(snap, html, r);
+    clearMarks('pending');
+    if (r.from !== null) setMark('changed', r.from, r.to + (docSize() - before));
+  }
+  async function insertAfter(snap, html) {
+    const r = livePending(snap);
+    let at = null;
+    try { const $p = editor().state.doc.resolve(r.to); at = $p.after($p.depth); } catch (e) { at = null; }
+    const before = docSize();
+    await insertAfterRaw(snap, html, r);
+    clearMarks('pending');
+    if (at !== null) {
+      const start = changeOpts() ? at - 1 : at;
+      setMark('changed', start, start + (docSize() - before));
+    }
+  }
+  async function replaceSelectionRaw(snap, html, r) {
     const ed = editor();
     const target = snap.info && toSelectionTarget(snap.info.target);
     const tracked = changeOpts();
@@ -394,13 +558,13 @@
         if (deleted) { try { await ed.doc.history.undo(); } catch (e2) { throw new Error('Seçim değiştirilemedi; Geri Al ile dönün.'); } }
       }
     }
-    if (snap.from !== null && ed.commands && ed.commands.insertContentAt) {
-      ed.commands.insertContentAt({ from: snap.from, to: snap.to }, html);
+    if (r.from !== null && ed.commands && ed.commands.insertContentAt) {
+      ed.commands.insertContentAt({ from: r.from, to: r.to }, html);
       return;
     }
     throw new Error('Seçim değiştirilemedi.');
   }
-  async function insertAfter(snap, html) {
+  async function insertAfterRaw(snap, html, r) {
     const ed = editor();
     const t = snap.info && snap.info.target;
     const last = t && t.segments && t.segments[t.segments.length - 1];
@@ -416,9 +580,9 @@
         return;
       } catch (e) { console.warn('doc api insert', e); }
     }
-    if (snap.to !== null && ed.commands && ed.commands.insertContentAt) {
-      const $pos = ed.state.doc.resolve(snap.to);
-      const end = $pos.depth > 0 ? $pos.after(1) : snap.to;
+    if (r.to !== null && ed.commands && ed.commands.insertContentAt) {
+      const $pos = ed.state.doc.resolve(r.to);
+      const end = $pos.depth > 0 ? $pos.after($pos.depth) : r.to;
       ed.commands.insertContentAt(end, html);
       return;
     }
@@ -484,11 +648,17 @@
     $$('.tabs button').forEach((x) => x.classList.toggle('on', x === b));
     $$('.tab').forEach((t) => { t.hidden = t.dataset.pane !== b.dataset.tab; });
     $('#aiResult').hidden = true;
+    clearMarks('pending');
   }));
 
   function showResult(res) {
     st.lastResult = res;
     $('#resBody').innerHTML = res.html;
+    const src = res.snap && res.mode !== 'chat' ? res.snap.text.replace(/\s+/g, ' ').trim() : '';
+    $('#resSrc').hidden = !src;
+    $('#resSrc').classList.toggle('append', res.mode === 'append');
+    $('#resSrc').textContent = src.length > 180 ? src.slice(0, 180) + '…' : src;
+    if (src) { const m = marks.list.find((x) => x.kind === 'pending'); if (m) scrollToPos(m.from); }
     $('#resModel').textContent = [res.provider, res.model].filter(Boolean).join(' · ');
     $('#resApply').hidden = res.mode === 'append' || res.mode === 'chat';
     $('#resInsert').textContent = res.mode === 'append' ? 'Ekle' : 'Altına ekle';
@@ -499,6 +669,8 @@
   async function runTransform(body, btn) {
     const snap = await selection();
     if (!snap) { status('Önce belgede metin seçin.', true); return; }
+    setMark('pending', snap.from, snap.to, true);
+    $('#aiResult').hidden = true;
     busy(true, btn);
     status('AI çalışıyor…');
     try {
@@ -507,7 +679,7 @@
       showResult({ html, text: r.text, mode: r.mode, provider: r.provider, model: r.model, snap });
       status('AI sonucu hazır');
       return r;
-    } catch (e) { status(e.message, true); }
+    } catch (e) { status(e.message, true); clearMarks('pending'); }
     finally { busy(false, btn); }
   }
   async function runChatAction(key, btn) {
@@ -567,7 +739,8 @@
       status('Kopyalandı');
     } catch (e) { status('Kopyalanamadı', true); }
   });
-  $('#resClose').addEventListener('click', () => { $('#aiResult').hidden = true; });
+  $('#resClose').addEventListener('click', () => { $('#aiResult').hidden = true; clearMarks('pending'); });
+  $('#resSrc').addEventListener('click', () => { const m = marks.list.find((x) => x.kind === 'pending'); if (m) scrollToPos(m.from); });
 
   // chat
   function renderChat() {

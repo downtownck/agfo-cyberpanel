@@ -43,11 +43,17 @@
   <div id="toolbar" class="toolbar"></div>
   <main class="main">
     <section id="files" class="files">
-      <div class="files-head">
+      <nav class="side-tabs">
+        <button data-side="docs" class="on">Belgeler</button>
+        <button data-side="outline" id="tabOutline" disabled>Başlıklar</button>
+      </nav>
+      <div class="files-head" data-sidepane="docs">
         <input id="search" type="search" placeholder="Ara">
       </div>
-      <ul id="fileList" class="file-list"></ul>
+      <ul id="fileList" class="file-list" data-sidepane="docs"></ul>
       <div id="emptyFiles" class="muted" hidden>Belge yok.</div>
+      <ul id="outline" class="outline" data-sidepane="outline" hidden></ul>
+      <div id="emptyOutline" class="muted" hidden>Başlık yok.</div>
     </section>
     <section class="stage">
       <div id="welcome" class="welcome">
@@ -110,6 +116,7 @@
       </div>
       <div id="aiResult" class="ai-result" hidden>
         <div class="res-head"><span>Sonuç</span><span id="resModel" class="muted"></span></div>
+        <button id="resSrc" class="res-src" title="Belgede göster"></button>
         <div id="resBody" class="res-body"></div>
         <div class="row">
           <button id="resApply" class="primary">Değiştir</button>
@@ -120,7 +127,7 @@
       </div>
     </aside>
   </main>
-  <footer class="status"><span id="status"></span><span class="grow"></span><span class="muted">AGFO Belgeler __VERSION__ · SuperDoc (AGPL-3.0)</span></footer>
+  <footer class="status"><span id="status"></span><span class="grow"></span><button id="btnMarks" class="ghost mini" hidden></button><span class="muted">AGFO Belgeler __VERSION__ · SuperDoc (AGPL-3.0)</span></footer>
 </div>
 
 <dialog id="dlgVersions" class="dlg">

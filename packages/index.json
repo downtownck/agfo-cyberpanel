@@ -1240,7 +1240,7 @@
       }
     },
     "agfo-docs": {
-      "latest": "1.1.0",
+      "latest": "1.2.0",
       "versions": {
         "1.0.0": {
           "file": "agfo-docs/agfo-docs-1.0.0.zip",
@@ -1252,6 +1252,12 @@
           "file": "agfo-docs/agfo-docs-1.1.0.zip",
           "sha256": "679e18165c570f39bb134dc6a793e4bd0503d83610b4a82ebb6100191694a0bc",
           "size": 1782575,
+          "date": "2026-12-31"
+        },
+        "1.2.0": {
+          "file": "agfo-docs/agfo-docs-1.2.0.zip",
+          "sha256": "f3706db48279c54e5e42a73923f089729e5424d1c3cb419f925ced55c130b3c8",
+          "size": 1785528,
           "date": "2026-12-31"
         }
       }

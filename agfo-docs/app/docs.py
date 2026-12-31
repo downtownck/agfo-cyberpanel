@@ -19,7 +19,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlsplit
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APP = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(APP, "static")
 STATE = os.environ.get("AGFO_DOCS_STATE", "/var/lib/agfo/docs")

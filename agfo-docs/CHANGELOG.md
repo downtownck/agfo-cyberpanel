@@ -1,5 +1,10 @@
 # AGFO Belgeler (agfo-docs) — değişiklikler
 
+## 1.2.0 — 2026-12-31
+- Sol panelde **Başlıklar** sekmesi: açık belgenin Başlık 1–6'ları girintili liste; tıklayınca belge o başlığa gider, yazarken güncellenir. Belge açılınca bu sekme öne gelir.
+- AI işlemi başlayınca seçilen alan belgede turuncu işaretle kalır; sonuç kutusunda "Değişecek" metni görünür, tıklayınca o yere gider.
+- AI'nın değiştirdiği ya da eklediği yerler açık yeşil zemin ve ince alt çizgiyle işaretlenir. İşaretler yalnız ekranda durur, DOCX'e yazılmaz; alt çubuktaki "AI işaretlerini kaldır" ile silinir. Metin düzenlendikçe işaretler yerinde kalır.
+
 ## 1.1.0 — 2026-12-31
 - AI artık AGFO Panel'in AI motorundan çalışır (`/ai/v1`, uygulama anahtarı `agfoap.…`). Kurulum, panel aynı sunucudaysa anahtarı panelden kendisi alır; istekler 127.0.0.1 üzerinden gider.
 - AI panelinde model seçimi (panelin model listesi; seçilen model kaydedilir, varsayılan `openai|gpt-6.2-sol`).

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # AGFO Belgeler (agfo-docs) installer - Netcup. Idempotent; keeps password, token, AI key, sessions and documents.
 set -euo pipefail
-APP_VERSION="1.1.0"
+APP_VERSION="1.2.0"
 SLUG="agfo-docs"
 APP="/opt/$SLUG"
 STATE="/var/lib/agfo/docs"
