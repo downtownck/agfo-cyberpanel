@@ -1,7 +1,7 @@
 <?php
 $T=getenv('T'); $R='/home/panel.agfo.tr/public_html';
 require $R.'/vendor/autoload.php';
-foreach(['Support/Siir/SiirYanit','Support/Siir/SiirMotor','Filament/Concerns/SiirIsi','Filament/Pages/PoemArchive','Filament/Pages/PoemGenerate','Filament/Pages/PoemTranslate','Console/Commands/SiirCommand'] as $f) { if(!str_contains($f,'Pages')) require "$T/app/$f.php"; }
+foreach(['Support/Siir/SiirYanit','Support/Siir/SiirMotor','Filament/Concerns/SiirIsi','Filament/Pages/PoemArchive','Filament/Pages/PoemGenerate','Filament/Pages/PoemTranslate','Console/Commands/SiirCommand'] as $f) require "$T/app/$f.php";
 $app=require $R.'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
 config(['database.connections.mem'=>['driver'=>'sqlite','database'=>':memory:','prefix'=>''],'cache.default'=>'array','session.driver'=>'array','view.compiled'=>"$T/v",'logging.default'=>'null']);
@@ -24,6 +24,7 @@ Http::fake(function($q)use(&$n){$n++;$in=json_encode($q->data(),JSON_UNESCAPED_U
  elseif(str_contains($i,'master poet and songwriter'))$t="Denizin sesi gelir uzaktan\nBir kuş geçer akşam olurken\nSöz düşer dalgın dudaktan\nGün biter ışık solurken";
  elseif(str_contains($i,'award-level'))$t='{"mode":"translate","rhyme_scheme":"ABAB","lines":["The sea is calling","A bird goes by"]}';
  elseif(str_contains($i,'senior poetry editor'))$t='{"reply":"Ilk dizeyi degistirdim","result_summary":"s","patches":[{"line":1,"text":"Yeni bir dize"}],"note":"n"}';
+ elseif(str_contains($i,'adversarial senior'))$t=json_encode(['quality'=>array_fill_keys(['narrative_claim','causal_progression','image_function','natural_language','rhyme_integrity','form_integrity'],9),'defects'=>[],'self_check'=>array_fill_keys(['one_claim','story_progresses','images_have_roles','no_concept_catalog','ending_prepared','living_language','rhyme_not_driving_meaning','form_verified','publication_ready'],true)+['confidence'=>0.9]]);
  else $t='{"status":"passed","lines":[],"quality":{"overall":9.2},"scores":{},"defects":[],"self_check":{}}';
  return Http::response(['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$t]]]],'usage'=>['input_tokens'=>1,'output_tokens'=>1]]);});
 $l=M::run('archive_list')['items']; $ok=0; foreach($l as $p)$ok+=M::run('archive_get',['poem_id'=>$p['id']])['body']!==''?1:0; echo "arsiv $ok/",count($l),"\n";
@@ -34,9 +35,9 @@ $c=M::run('chat',['poem_id'=>$l[0]['id'],'message'=>'ilk dizeyi degistir']); ech
 echo "ai istegi $n\n";
 $id=DB::table('siir_isler')->insertGetId(['op'=>'translate','state'=>'queued','payload'=>json_encode(['poem'=>"Deniz\nKus",'src_lang'=>'Türkçe','tgt_lang'=>'English']),'created_at'=>now(),'updated_at'=>now()]);
 echo 'is ',var_export(M::work($id),true),' ',M::job($id,'translate')['state'],"\n";
+$g2=DB::table('siir_isler')->insertGetId(['op'=>'generate','state'=>'queued','payload'=>'{}','created_at'=>now(),'updated_at'=>now()]);
 /* ekranlar */
 app('view')->getFinder()->prependLocation("$T/resources/views");
-foreach(['PoemArchive','PoemGenerate','PoemTranslate'] as $p) require "$T/app/Filament/Pages/$p.php";
 @mkdir("$T/v"); auth()->login($user); Filament\Facades\Filament::setCurrentPanel(Filament\Facades\Filament::getPanel('admin'));
 app('view')->share('errors',new Illuminate\Support\ViewErrorBag);
-foreach(['PoemArchive'=>['poemId'=>(int)$l[0]['id']],'PoemGenerate'=>[],'PoemTranslate'=>['jobId'=>$id]] as $p=>$a){ try{ $h=app('livewire')->mount('App\\Filament\\Pages\\'.$p,$a); echo $p,' html ',strlen($h),' ',str_contains($h,'motoru kurulu değil')?'(motor yok gorunumu)':'',"\n"; }catch(Throwable $e){echo $p,' HATA ',$e->getMessage(),' ',basename($e->getFile()),':',$e->getLine(),"\n";} }
+foreach(['PoemArchive'=>['poemId'=>(int)$l[0]['id']],'PoemGenerate'=>['jobId'=>$g2],'PoemTranslate'=>['jobId'=>$id]] as $p=>$a){ try{ $h=app('livewire')->mount('App\\Filament\\Pages\\'.$p,$a); file_put_contents("$T/$p.html",$h); echo $p,' html ',strlen($h),' ',str_contains($h,'The sea')?'ceviri var':'',' ',str_contains($h,'motoru kurulu değil')?'(motor yok gorunumu)':'',"\n"; }catch(Throwable $e){echo $p,' HATA ',$e->getMessage(),' ',basename($e->getFile()),':',$e->getLine(),"\n";} }
