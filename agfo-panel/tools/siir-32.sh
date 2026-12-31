@@ -1,5 +1,6 @@
 #!/bin/bash
 # AGFO Panel: siir ekranlari cemalkara.com'a baglanmaz, panelin kendi motoruyla calisir.
+ana() {
 set -u
 H=f98b094a4dbc92dc6817048b0f881e8f148ce543
 SUM=b8127f22b36dd28af0cfd5395fb8d1ba1556aadfb170ba71dc2aed373af4cda9
@@ -69,3 +70,5 @@ ls /al.php /arsiv.json >/dev/null 2>&1 && echo "duruyor" || echo "silindi"
 EOS
 rm -rf "$T"
 echo TAMAM
+}
+ana < /dev/null
