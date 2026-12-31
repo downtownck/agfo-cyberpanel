@@ -14,16 +14,15 @@ foreach(['2026_12_04_000001_create_agfo_settings_table','2026_12_26_000001_creat
 (require "$T/database/migrations/2026_12_31_000001_create_siir_tables.php")->up();
 foreach($keys as $r)DB::table('ai_keys')->insert($r); foreach($set as $r)DB::table('agfo_settings')->insert($r);
 echo 'php ',PHP_VERSION,' model ',App\Support\AiClient::defaultModel(),"\n";
-$code=M::convert(file_get_contents("$T/motor-kaynak.php")); file_put_contents("$T/motor.php",$code);
+$code=M::convert(file_get_contents("$T/motor-kaynak.php")); $app->useStoragePath("$T/depo"); @mkdir("$T/depo/app/siir",0700,true); file_put_contents(M::path(),$code);
 $d=json_decode(file_get_contents("$T/arsiv.json"),true);
 foreach($d as $t=>$rows){foreach($rows as $r)DB::table($t)->insert($r); echo $t,' ',count($rows),"\n";}
-require "$T/app/Support/Siir/uyum.php"; require "$T/motor.php";
 $n=0;Http::preventStrayRequests();
 Http::fake(function($q)use(&$n){$n++;$in=json_encode($q->data(),JSON_UNESCAPED_UNICODE);$i=(string)($q['instructions']??'');
  if(str_contains($i,'literary dramaturg'))$t=json_encode(['central_claim'=>'Deniz bekler','speaker_situation'=>'kiyida','story_arc'=>['a','b','c'],'image_roles'=>[],'line_jobs'=>['x','y'],'rhyme_strategy'=>'aabb','ending_preparation'=>'z']);
  elseif(str_contains($i,'master poet and songwriter'))$t="Denizin sesi gelir uzaktan\nBir kuş geçer akşam olurken\nSöz düşer dalgın dudaktan\nGün biter ışık solurken";
  elseif(str_contains($i,'award-level'))$t='{"mode":"translate","rhyme_scheme":"ABAB","lines":["The sea is calling","A bird goes by"]}';
- elseif(str_contains($i,'senior poetry editor'))$t='{"reply":"Ilk dizeyi degistirdim","result_summary":"s","patches":[{"line":1,"text":"Yeni bir dize"}],"note":"n"}';
+ elseif(str_contains($i,'You are a senior poetry editor'))$t='{"reply":"Ilk dizeyi degistirdim","result_summary":"s","patches":[{"line":1,"text":"Yeni bir dize"}],"note":"n"}';
  elseif(str_contains($i,'adversarial senior'))$t=json_encode(['quality'=>array_fill_keys(['narrative_claim','causal_progression','image_function','natural_language','rhyme_integrity','form_integrity'],9),'defects'=>[],'self_check'=>array_fill_keys(['one_claim','story_progresses','images_have_roles','no_concept_catalog','ending_prepared','living_language','rhyme_not_driving_meaning','form_verified','publication_ready'],true)+['confidence'=>0.9]]);
  else $t='{"status":"passed","lines":[],"quality":{"overall":9.2},"scores":{},"defects":[],"self_check":{}}';
  return Http::response(['status'=>'completed','output'=>[['type'=>'message','content'=>[['type'=>'output_text','text'=>$t]]]],'usage'=>['input_tokens'=>1,'output_tokens'=>1]]);});
